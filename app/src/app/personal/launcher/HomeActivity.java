@@ -39,6 +39,12 @@ public class HomeActivity extends Activity {
     private static final int HOST_ID = 1024;
 
     public Pal pal;
+    /** Colours for Prism's own screens: Noctilucent Glow when on (see {@link Pal#pane}). */
+    public Pal panePal;
+    /** Waiting for the notification permission before turning on the quick-note notification. */
+    private boolean pendingNoteBar;
+    /** Settings scroll position to come back to after {@link #recreateInSettings}; -1 for none. */
+    private static int reopenSettingsY = -1;
     public int insetTop, insetBottom, insetLeft, insetRight, imeBottom;
     public HomeSurface surface;
     public AppWidgetHost widgetHost;
@@ -77,6 +83,7 @@ public class HomeActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         pal = Pal.of(this);
+        panePal = Pal.pane(this);
         I = this;
         Tint.changed(); // settings may have been restored from a backup
         try {
@@ -199,6 +206,30 @@ public class HomeActivity extends Activity {
         setBlur(0f);
         Torch.listen(this);
         handleIntent(getIntent(), false);
+        if (reopenSettingsY >= 0) {
+            // recreated after a theme change from Settings: put Settings back where it was
+            SettingsView sv = new SettingsView(this);
+            sv.restoreScrollY = reopenSettingsY;
+            reopenSettingsY = -1;
+            sv.instantly();
+            pushPane(sv);
+        }
+    }
+
+    /** Recreates the activity (for a theme change) and reopens Settings at this scroll position. */
+    void recreateInSettings(int scrollY) {
+        reopenSettingsY = Math.max(0, scrollY);
+        recreate();
+    }
+
+    /** Turns on the quick-note notification, asking for the notification permission first if needed. */
+    void turnOnNoteBar() {
+        if (NoteBar.allowed(this)) {
+            NoteBar.set(this, true);
+        } else {
+            pendingNoteBar = true;
+            requestPerms(new String[]{android.Manifest.permission.POST_NOTIFICATIONS});
+        }
     }
 
     @Override
@@ -347,7 +378,11 @@ public class HomeActivity extends Activity {
             else surface.pager.snapTo(0, 0f);
             return;
         }
-        if (fromNew && Intent.ACTION_MAIN.equals(i.getAction())) {
+        if (NoteBar.ACTION_TURN_ON.equals(i.getAction())) {
+            // from the "Note in shade" tile when the permission is still needed
+            i.setAction(null);
+            turnOnNoteBar();
+        } else if (fromNew && Intent.ACTION_MAIN.equals(i.getAction())) {
             dismissPanes();
             surface.goHome();
         }
@@ -448,7 +483,7 @@ public class HomeActivity extends Activity {
 
     // ------------------------------------------------------------------ panes
 
-    private Pane topPane() {
+    Pane topPane() {
         for (int i = panes.size() - 1; i >= 0; i--) if (!panes.get(i).isClosing()) return panes.get(i);
         return null;
     }
@@ -481,6 +516,8 @@ public class HomeActivity extends Activity {
                 panes.remove(p);
                 updateAurora();
                 updateSystemBars();
+                Pane top = topPane();
+                if (top != null) top.onUncovered();
                 if (Tint.pendingRefresh && panes.isEmpty()) {
                     // new colours: rebuild Home so backgrounds, controls and icons all pick them up
                     Tint.pendingRefresh = false;
@@ -525,6 +562,12 @@ public class HomeActivity extends Activity {
         if ("Colours & Gradient".equals(title)) {
             openSettings();
             pushPane(new ColoursPane(this));
+            return;
+        }
+        // searching for a setting while Settings is open scrolls it instead of stacking a second copy
+        Pane top = topPane();
+        if (top instanceof SettingsView) {
+            ((SettingsView) top).focusOn(title);
             return;
         }
         SettingsView sv = new SettingsView(this);
@@ -633,6 +676,15 @@ public class HomeActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int req, String[] perms, int[] results) {
         super.onRequestPermissionsResult(req, perms, results);
+        if (pendingNoteBar) {
+            pendingNoteBar = false;
+            if (NoteBar.allowed(this)) {
+                NoteBar.set(this, true);
+            } else {
+                LauncherApp.I.prefs.setNoteBar(false);
+                Util.toast(this, "Notifications are off for Prism, so the note can't be shown there");
+            }
+        }
         surface.search.refresh();
         for (Pane p : new ArrayList<Pane>(panes)) p.onPermissionResult(req, perms, results);
     }
@@ -660,6 +712,8 @@ public class HomeActivity extends Activity {
                 if (res == RESULT_OK && data != null && data.getData() != null) {
                     FileIndex.addRoot(this, data.getData());
                     Util.toast(this, "Indexing folder…");
+                    Pane top = topPane();
+                    if (top != null) top.onUncovered();
                     LauncherApp.I.main.postDelayed(new Runnable() {
                         @Override
                         public void run() {

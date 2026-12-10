@@ -41,20 +41,33 @@ public final class Calc {
     }
 
     private double expr() {
+        int start = pos;
         double v = term();
+        boolean pct = barePercent(start);
         while (pos < s.length()) {
             char c = s.charAt(pos);
-            if (c == '+') {
-                pos++;
-                complex = true;
-                v += term();
-            } else if (c == '-') {
-                pos++;
-                complex = true;
-                v -= term();
-            } else break;
+            if (c != '+' && c != '-') break;
+            pos++;
+            complex = true;
+            int from = pos;
+            double t = term();
+            boolean tPct = barePercent(from);
+            // "50 + 10%" means 50 plus 10% of 50 (55), as on a pocket calculator
+            if (tPct && !pct) t *= v;
+            v = c == '+' ? v + t : v - t;
+            pct &= tPct;
         }
         return v;
+    }
+
+    /** Whether the term just read (from {@code from} to here) is a plain number followed by %. */
+    private boolean barePercent(int from) {
+        if (pos - from < 2 || s.charAt(pos - 1) != '%') return false;
+        for (int i = from; i < pos - 1; i++) {
+            char ch = s.charAt(i);
+            if (!Character.isDigit(ch) && ch != '.') return false;
+        }
+        return true;
     }
 
     private double term() {

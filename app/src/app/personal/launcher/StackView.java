@@ -344,7 +344,7 @@ final class StackView extends FrameLayout {
                         return false;
                     }
                     if (pages.size() > 1) {
-                        beginDrag();
+                        beginDrag(e.getRawY());
                         return true;
                     }
                 }
@@ -378,7 +378,11 @@ final class StackView extends FrameLayout {
         return false;
     }
 
-    private void beginDrag() {
+    /** Where the finger was when the drag took over, so the card doesn't jump by the touch slop. */
+    private float dragY;
+
+    private void beginDrag(float y) {
+        dragY = y;
         dragging = true;
         removeCallbacks(fire);
         spring.cancel();
@@ -402,10 +406,10 @@ final class StackView extends FrameLayout {
             case MotionEvent.ACTION_MOVE: {
                 if (!dragging) {
                     float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
-                    if (pages.size() > 1 && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx) * 1.2f) beginDrag();
+                    if (pages.size() > 1 && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx) * 1.2f) beginDrag(e.getRawY());
                     else return true;
                 }
-                float p = startPos - (e.getRawY() - downY) / Math.max(1, getHeight());
+                float p = startPos - (e.getRawY() - dragY) / Math.max(1, getHeight());
                 float max = pages.size() - 1;
                 if (p < 0) p *= 0.3f;
                 else if (p > max) p = max + (p - max) * 0.3f;

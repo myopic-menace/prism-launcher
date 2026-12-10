@@ -82,6 +82,8 @@ public final class HtmlBlocks {
             String tag = m.group(2).toLowerCase(Locale.ROOT);
             String attrs = m.group(3) == null ? "" : m.group(3);
 
+            // inside <pre>, inline formatting tags are dropped so the code keeps its layout
+            if (inPre && isInlineTag(tag)) continue;
             if (tag.equals("a")) {
                 if (close) buf.append("</a>");
                 else {
@@ -213,6 +215,12 @@ public final class HtmlBlocks {
                 || t.equals("form") || t.equals("fieldset");
     }
 
+    private static boolean isInlineTag(String t) {
+        return t.equals("a") || t.equals("b") || t.equals("strong") || t.equals("i") || t.equals("em")
+                || t.equals("cite") || t.equals("dfn") || t.equals("u") || t.equals("ins") || t.equals("code")
+                || t.equals("tt") || t.equals("kbd") || t.equals("samp") || t.equals("sup") || t.equals("sub");
+    }
+
     private static void flush(List<Block> out, StringBuilder buf, int headLevel, int quoteDepth, boolean inPre,
                               boolean inLi, String liMarker, int listDepth) {
         String text = buf.toString();
@@ -222,9 +230,21 @@ public final class HtmlBlocks {
             while (text.startsWith("<br>")) text = text.substring(4).trim();
             while (text.endsWith("<br>")) text = text.substring(0, text.length() - 4).trim();
         } else {
-            text = text.replace("&", "&amp;").replace("<", "&lt;");
-            text = text.replace("&amp;amp;", "&amp;").replace("&amp;lt;", "&lt;").replace("&amp;gt;", "&gt;");
-            text = text.replaceAll("^\\n+|\\n+$", "").replace("\n", "<br>").replace("  ", "&nbsp;&nbsp;");
+            // entities stay as they are; leading spaces and tabs keep their indentation
+            String raw = text.replace("\r", "").replace("<", "&lt;").replace("\t", "    ").replaceAll("^\\n+|\\n+$", "");
+            StringBuilder sb = new StringBuilder(raw.length() + 32);
+            String[] lines = raw.split("\n", -1);
+            for (int i = 0; i < lines.length; i++) {
+                if (i > 0) sb.append("<br>");
+                String ln = lines[i];
+                int k = 0;
+                while (k < ln.length() && ln.charAt(k) == ' ') {
+                    sb.append("&nbsp;");
+                    k++;
+                }
+                sb.append(ln.substring(k).replace("  ", "&nbsp; "));
+            }
+            text = sb.toString();
         }
         String visible = text.replaceAll("<[^>]+>", "").replace("&nbsp;", " ").trim();
         if (visible.length() == 0) return;

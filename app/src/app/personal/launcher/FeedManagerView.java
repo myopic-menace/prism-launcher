@@ -357,7 +357,13 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
                 Prompts.text(c, "Rename Category", "Name", cat, "Save", new Prompts.TextCallback() {
                     @Override
                     public void onText(String t) {
-                        if (t.length() > 0) db.renameCategory(cat, t);
+                        String name = t.trim();
+                        if (name.length() == 0) return;
+                        // keep the feed page on this category under its new name
+                        if (LauncherApp.I.prefs.getString("feed_scope", "").equals("c:" + cat)) {
+                            LauncherApp.I.prefs.putString("feed_scope", "c:" + name);
+                        }
+                        db.renameCategory(cat, name);
                     }
                 }).show();
             }
@@ -384,7 +390,7 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
         LinearLayout r = Rows.row(c, pal, Glyphs.RSS, f.displayTitle(), sub.toString(), false);
         if (f.error != null && f.error.length() > 0) {
             TextView st = (TextView) r.findViewWithTag("sub");
-            if (st != null) st.setTextColor(Rows.RED);
+            if (st != null) st.setTextColor(pal.danger);
         }
         final Ui.IconButton bell = new Ui.IconButton(c, Glyphs.BELL, f.notify ? pal.accent : pal.text3, 22f);
         bell.set(Glyphs.BELL, f.notify);
@@ -589,7 +595,7 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
                                     go.setText("Add");
                                     go.setAlpha(1f);
                                     msg.setText(e.getMessage() != null ? e.getMessage() : "That didn’t work. Check the address and try again.");
-                                    msg.setTextColor(Rows.RED);
+                                    msg.setTextColor(pal.danger);
                                 }
                             });
                         }
@@ -675,7 +681,8 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
                         } finally {
                             if (out != null) out.close();
                         }
-                        message = "Exported " + db.feeds().size() + " feeds";
+                        int n = db.feeds().size();
+                        message = "Exported " + n + (n == 1 ? " feed" : " feeds");
                     }
                 } catch (Exception e) {
                     message = "That didn’t work: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());

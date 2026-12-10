@@ -556,6 +556,8 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         final Context c = getContext();
         final AppRepo r = LauncherApp.I.apps;
         final boolean locked = r.privateLocked();
+        // folded: just the header, apps hidden but the space still unlocked
+        final boolean min = !locked && LauncherApp.I.prefs.privateMin();
         LinearLayout card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(Gfx.glassCard(c, pal, 26f));
@@ -563,14 +565,36 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         LinearLayout head = new LinearLayout(c);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setPadding(Util.dp(c, 14), Util.dp(c, 8), Util.dp(c, 8), Util.dp(c, locked ? 4 : 2));
+        head.setPadding(Util.dp(c, 14), Util.dp(c, 8), Util.dp(c, 8), Util.dp(c, locked || min ? 4 : 2));
         Ui.IconButton g = new Ui.IconButton(c, Glyphs.EYEOFF, pal.text2, 16f);
         g.setClickable(false);
         head.addView(g, new LinearLayout.LayoutParams(Util.dp(c, 20), Util.dp(c, 20)));
-        TextView t = Ui.text(c, locked ? "Private · Locked" : "Private", 15f, pal.text, Ui.semibold());
-        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, -2, 1f);
+        int count = locked ? 0 : r.privateApps().size();
+        TextView t = Ui.text(c, locked ? "Private · Locked" : min && count > 0 ? "Private · " + count : "Private",
+                15f, pal.text, Ui.semibold());
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-2, -2);
         tl.leftMargin = Util.dp(c, 8);
         head.addView(t, tl);
+        if (!locked) {
+            // tap the header to fold the space down or open it again
+            Ui.IconButton chev = new Ui.IconButton(c, Glyphs.CHEVRON, pal.text3, 14f);
+            chev.setClickable(false);
+            chev.setRotation(min ? 0f : 90f);
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(Util.dp(c, 16), Util.dp(c, 20));
+            cl.leftMargin = Util.dp(c, 6);
+            head.addView(chev, cl);
+            head.setContentDescription(min ? "Private, minimized. Tap to show apps" : "Private. Tap to minimize");
+            Ui.pressable(head);
+            head.setOnClickListener(new OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Util.tick(v);
+                    LauncherApp.I.prefs.setPrivateMin(!min);
+                    rebuild();
+                }
+            });
+        }
+        head.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1f));
         TextView btn = Ui.text(c, locked ? "Unlock" : "Lock", 13.5f, locked ? pal.onAccent : pal.text, Ui.medium());
         btn.setPadding(Util.dp(c, 14), Util.dp(c, 7), Util.dp(c, 14), Util.dp(c, 7));
         btn.setBackground(locked ? Gfx.pill(c, pal.accent) : (pal.night
@@ -587,7 +611,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         });
         head.addView(btn, new LinearLayout.LayoutParams(-2, -2));
         card.addView(head, new LinearLayout.LayoutParams(-1, -2));
-        if (!locked) {
+        if (!locked && !min) {
             List<AppEntry> apps = r.privateApps();
             if (apps.isEmpty()) {
                 TextView e = Ui.text(c, "No apps in your private space yet", 14f, pal.text2, null);

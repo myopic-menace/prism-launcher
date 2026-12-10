@@ -155,6 +155,14 @@ public final class FeedParser {
         String medium = p.getAttributeValue(null, "medium");
         String type = p.getAttributeValue(null, "type");
         if ("image".equals(medium) || (type != null && type.startsWith("image/"))) return url;
+        if (medium == null && type == null) {
+            // untyped media:content: go by the file extension
+            String path = url.toLowerCase(java.util.Locale.ROOT);
+            int q = path.indexOf('?');
+            if (q >= 0) path = path.substring(0, q);
+            if (path.endsWith(".jpg") || path.endsWith(".jpeg") || path.endsWith(".png") || path.endsWith(".webp")
+                    || path.endsWith(".gif") || path.endsWith(".avif")) return url;
+        }
         return null;
     }
 

@@ -265,7 +265,11 @@ public final class FeedSync {
     private static Bitmap thumbnail(Article a) {
         if (a.image == null || a.image.length() == 0) return null;
         try {
-            Bitmap src = LauncherApp.I.images.loadNow(a.image, 320);
+            Bitmap loaded = LauncherApp.I.images.loadNow(a.image, 320);
+            if (loaded == null) return null;
+            // hardware bitmaps can't be drawn into a software canvas; this is why
+            // notification pictures never showed before 3.10.1
+            Bitmap src = loaded.getConfig() == Bitmap.Config.HARDWARE ? loaded.copy(Bitmap.Config.ARGB_8888, false) : loaded;
             if (src == null) return null;
             int side = Math.min(src.getWidth(), src.getHeight());
             if (side < 48) return null;

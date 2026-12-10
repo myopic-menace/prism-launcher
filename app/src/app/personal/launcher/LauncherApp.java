@@ -60,6 +60,7 @@ public class LauncherApp extends Application {
         feedDb = new FeedDb(this);
         images = new ImageLoader(this);
         FeedSync.schedule(this);
+        NoteBar.sync(this); // re-post the optional quick-note notification
     }
 
     /**

@@ -156,7 +156,8 @@ public final class Gfx {
         public void draw(android.graphics.Canvas cv) {
             android.graphics.Rect b = getBounds();
             if (g1 == null) onBoundsChange(b);
-            float t = drift ? (android.os.SystemClock.uptimeMillis() % 120000L) / 1000f : 0f;
+            // seconds as a double: wrapping the clock (as before 3.10.1) made the aurora snap every two minutes
+            double t = drift ? android.os.SystemClock.uptimeMillis() / 1000.0 : 0;
             float w = b.width(), h = b.height();
             // two slow, unrelated loops (about 26 s and 37 s) so the motion never visibly repeats
             float dx1 = (float) Math.sin(t * 0.24) * w * 0.10f, dy1 = (float) Math.cos(t * 0.17) * h * 0.05f;

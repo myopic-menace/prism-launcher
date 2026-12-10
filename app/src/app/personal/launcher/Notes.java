@@ -3,7 +3,7 @@ package app.personal.launcher;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/** Quick Note text, kept in preferences (and so in backups). */
+/** Quick Note text and names, kept in preferences (and so in backups). */
 final class Notes {
     private Notes() {}
 
@@ -58,12 +58,86 @@ final class Notes {
         unsaved.clear();
     }
 
-    /** Adds a line to the end of a note (from a typed "note …" command). */
-    static void append(String id, String line) {
+    /**
+     * Adds a line to a note from outside its editor (quick note box, notification, share, search).
+     * It goes at the bottom (the default since 3.13.1) or the top (Settings › Quick Note), and
+     * continues a bullet or checklist found there.
+     */
+    static void add(String id, String line) {
+        String t = line.trim();
+        if (t.length() == 0) return;
         String cur = get(id).replaceAll("\\s+$", "");
-        set(id, cur.length() == 0 ? line : cur + "\n" + NoteText.markerForAppend(cur) + line);
+        if (cur.trim().length() == 0) set(id, t);
+        else if (LauncherApp.I.prefs.noteTop()) set(id, NoteText.markerForTop(cur) + t + "\n" + cur);
+        else set(id, cur + "\n" + NoteText.markerForAppend(cur) + t);
         lastTouched = id;
         lastTouchedAt = System.currentTimeMillis();
+        touched(id);
+    }
+
+    /** Toast text after adding: "Added to Groceries", or "Added to your note" for an unnamed note. */
+    static String addedTo(String id) {
+        String n = name(id);
+        return n.length() > 0 ? "Added to " + n : "Added to your note";
+    }
+
+    // ------------------------------------------------------------------ names (3.13)
+
+    /** A note's optional name (up to 24 characters, set at the top of its editor), or "". */
+    static String name(String id) {
+        return LauncherApp.I.prefs.getString("notename_" + id, "");
+    }
+
+    /** The name, or "Note" when it has none (the widget header). */
+    static String label(String id) {
+        String n = name(id);
+        return n.length() > 0 ? n : "Note";
+    }
+
+    static void setName(String id, String name) {
+        String t = name == null ? "" : name.trim();
+        if (t.equals(name(id))) return;
+        if (t.length() == 0) LauncherApp.I.prefs.edit().remove("notename_" + id).apply();
+        else LauncherApp.I.prefs.putString("notename_" + id, t);
+        for (Listener l : listeners) l.onNoteChanged(id);
+    }
+
+    /** The note on Home with this name (case ignored), or null. */
+    static String byName(String name) {
+        String t = name.trim();
+        if (t.length() == 0) return null;
+        for (String id : onHome()) {
+            if (name(id).equalsIgnoreCase(t)) return id;
+        }
+        return null;
+    }
+
+    /** Clears a removed widget's note and its name. */
+    static void forget(String id) {
+        set(id, "");
+        setName(id, "");
+    }
+
+    // ------------------------------------------------------------------ where quick notes go
+
+    /** Quick Note widgets on Home, in layout order. */
+    static List<String> onHome() {
+        HomeActivity a = HomeActivity.I;
+        return a == null || a.surface == null ? new java.util.ArrayList<String>() : a.surface.noteIds();
+    }
+
+    /** The note last written in, if it is still on Home; otherwise the first note there. */
+    static String target() {
+        String last = LauncherApp.I.prefs.getString("qn_target", null);
+        HomeActivity a = HomeActivity.I;
+        if (a == null || a.surface == null) return last != null ? last : MAIN;
+        return last != null && a.surface.hasNote(last) ? last : a.surface.targetNoteId();
+    }
+
+    /** Remembers the note just written in as the target for the next quick note. */
+    static void touched(String id) {
+        if (id.equals(LauncherApp.I.prefs.getString("qn_target", null))) return;
+        LauncherApp.I.prefs.putString("qn_target", id);
     }
 
     static String newId() {

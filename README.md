@@ -4,23 +4,21 @@ Ev's custom Android home-screen launcher (package `app.personal.launcher`): home
 
 **Latest release: 3.13.1 (versionCode 36).**
 
-## What's in this repo, and what's missing
+## What's in this repo
 
-The full editable source of the newest versions was never saved outside the session that built them, so this backup is in three parts:
+| Folder | What it is |
+|---|---|
+| `app/` | Complete, buildable 3.13.1 source (Java, resources, manifest, custom packers, signer) |
+| `releases/` | The signed APK of the current release, published by the release workflow |
+| `archive/` | Older APKs (3.8) |
 
-| Folder | What it is | Version |
-|---|---|---|
-| `app/` | Complete, buildable source (Java, resources, custom packers, signer) | **3.8** (last source zip, 2026-11-10) |
-| `releases/` | Signed APKs: `prism-launcher-3.13.1.apk` (install this) and `prism-3.8.apk` | 3.13.1, 3.8 |
-| `decompiled-3.13.1/` | The 3.13.1 APK decompiled with jadx 1.5.1: Java for every class plus `resources/` (manifest, res) | 3.13.1 |
-
-The changes from 3.9 to 3.13.1 (private space folding, hidden apps on Home, Noctilucent Glow, the 3.10.1 bug sweep, the Prism Launcher rename and icon, quick-note tiles/notification/share, named notes, feed long-press unsubscribe, notes added at the bottom) exist only in the APK and its decompiled Java. About 20 methods across 12 classes (SearchView, AppRepo, Backup, StackView, FeedPageView, HtmlBlocks, FeedManagerView, Tilt, SettingsView, Customize, Sheet, ResizeOverlay) did not decompile cleanly and are marked in the output. Comments and original local variable names are lost in decompiled code. To continue from 3.13.1, port the decompiled changes into `app/`, and keep a source copy of every future release here.
+Only the 3.8 source had been saved, so the 3.9 to 3.13.1 changes were ported back from a jadx decompile of the signed 3.13.1 APK (2026-12-10). Checks: the rebuilt APK's manifest, resources.arsc and every resource file are byte-identical to 3.13.1, and decompiling the rebuilt classes.dex matches the 3.13.1 classes except for compiler-level differences (inlined private helpers, constant folding). The port has not been run on a phone yet, so treat the next release as the real test.
 
 Release notes: [`docs/prism-notes.md`](docs/prism-notes.md) (3.12 onward) and [`docs/prism-notes-3.8-3.11.md`](docs/prism-notes-3.8-3.11.md).
 
-## Build (3.8 source)
+## Build
 
-`app/build.sh <name>`: javac, dx, then `tools/mkres.py` and `tools/axml.py` (own resource and manifest packers), `tools/mkapk.py`, and `tools/sign.py` (APK Signature Scheme v3 signer, needs Python `cryptography`). Set `KEY` (path to the .p12) and `KEY_PASS`. Paths at the top assume `/home/claude/launcher`; edit `ROOT` for your machine. No lambdas or method references (dx).
+`TC=<toolchain dir> KEY=<path to .p12> KEY_PASS=<password> app/build.sh [name]`: javac, dx, then `tools/mkres.py` and `tools/axml.py` (own resource and manifest packers), `tools/mkapk.py`, `tools/sign.py` (APK Signature Scheme v3 signer, needs Python `cryptography`) and `apksigtool verify` (`pip install apksigtool`). `TC` needs `aj/android-36/android.jar` and `bt/common/framework/dx.jar`. Output: `app/build/out/<name>.apk`. No lambdas or method references (dx).
 
 ## Signing key
 
@@ -31,3 +29,12 @@ Not in this repository, on purpose. Every release must be signed with the same k
 Gradle-free, no Android SDK. Set up the toolchain described in [`docs/android-build-toolchain.md`](docs/android-build-toolchain.md) (dx, zipalign, android.jar, aapt2, apksig, all from GitHub/PyPI), restore the key, then run the build script as shown above. Conventions shared by all of Ev's apps (target device, versioning, look) are in [`docs/app-conventions.md`](docs/app-conventions.md); the default palette is in [`docs/noctilucent-zen-palette.md`](docs/noctilucent-zen-palette.md).
 
 Target: Pixel 10 on GrapheneOS, sideloaded APK.
+
+## Releasing (Obtainium)
+
+Installs and updates come from this repo's GitHub Releases, which Obtainium watches (add the app in Obtainium with this repo's URL).
+
+1. Bump the version in `AndroidManifest.xml` (`versionCode` must go up).
+2. Build and sign with the same key as every earlier release (see Signing key). A different key can't install over the old app.
+3. Commit the APK as `releases/PrismLauncher-<version>.apk`, with optional notes in `releases/notes-<version>.md`, along with the source changes. Move the previous APK to `archive/` or delete it.
+4. Push to `main`. `.github/workflows/release.yml` creates release `v<version>` with the APK attached, and Obtainium offers the update.

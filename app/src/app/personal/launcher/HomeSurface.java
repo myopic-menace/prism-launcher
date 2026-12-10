@@ -419,9 +419,16 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
             @Override
             public void run() {
                 deleteWidgetsOf(it);
-                for (String n : notes) if (!hasNote(n)) Notes.set(n, "");
+                for (String n : notes) if (!hasNote(n)) Notes.forget(n);
             }
         } : null);
+    }
+
+    /** Ids of every Quick Note widget on Home, including ones inside stacks, in layout order. */
+    List<String> noteIds() {
+        List<String> out = new ArrayList<String>();
+        for (HomeItem it : model.items) out.addAll(notesOf(it));
+        return out;
     }
 
     /** Shows a message with Undo that puts Home back exactly as it was. */
@@ -792,19 +799,12 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                     act.toast(e.label + " is no longer hidden", null, null, null);
                     return;
                 }
-                final String before = model.snapshot();
+                // hiding only takes the app out of the drawer's list; it stays on Home (3.9)
                 repo.setHidden(e, true);
-                model.removeApp(e);
-                syncHome(true);
-                final int rev = model.revision;
-                act.toast("Hid " + e.label, "Undo", new Runnable() {
+                act.toast("Hid " + e.label + " from the drawer", "Undo", new Runnable() {
                     @Override
                     public void run() {
                         repo.setHidden(e, false);
-                        if (model.revision == rev) {
-                            model.restore(before);
-                            syncHome(true);
-                        }
                     }
                 }, null);
             }
@@ -1285,7 +1285,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         if (resizer == null) return;
         final ResizeOverlay ro = resizer;
         resizer = null;
-        model.save();
+        ro.commit();
         ro.animate().alpha(0f).setDuration(140).withEndAction(new Runnable() {
             @Override
             public void run() {
@@ -1495,6 +1495,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
     public void goHome() {
         dismissMenu();
         if (drag.active) drag.end(0, 0, true);
+        if (editing) exitEdit(); // the Home button leaves edit mode too
         if (folderView != null) closeFolder();
         if (resizer != null) closeResize();
         if (drawerP > 0.02f) closeDrawer();

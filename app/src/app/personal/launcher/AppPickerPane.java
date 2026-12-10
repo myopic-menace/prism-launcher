@@ -17,7 +17,7 @@ public class AppPickerPane extends ListPane {
     public AppPickerPane(Context c, String title, final Picked cb) {
         super(c, title);
         Rows.Group g = new Rows.Group(c, pal);
-        for (final AppEntry e : LauncherApp.I.apps.visible()) {
+        for (final AppEntry e : LauncherApp.I.apps.all()) {
             LinearLayout row = new LinearLayout(c);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);

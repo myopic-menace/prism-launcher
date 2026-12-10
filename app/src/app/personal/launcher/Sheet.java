@@ -60,7 +60,7 @@ public class Sheet extends Pane {
         float r = Util.dpf(c, 28f);
         if (pal.night) {
             // frosted glass, like every other panel, dense enough to read on
-            card.setBackground(new GlassDrawable(0xF0161A22, pal.cardStroke, Util.dpf(c, 0.8f), r).frosted().squareBottom());
+            card.setBackground(new GlassDrawable(pal.glow ? pal.surface : 0xF0161A22, pal.cardStroke, Util.dpf(c, 0.8f), r).frosted().squareBottom());
         } else {
             GradientDrawable bg = new GradientDrawable();
             bg.setColor(pal.surface);

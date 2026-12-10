@@ -177,6 +177,8 @@ public final class Ui {
         private Listener listener;
         private final int onColor, offColor;
         private float gradW = -1;
+        /** Thumb colour when on (blended in as it slides); white unless set. */
+        private int thumbOn = Color.WHITE;
         private String gradSig;
         private boolean gradOn;
         private android.graphics.Shader gradShader;
@@ -202,6 +204,12 @@ public final class Ui {
 
         public void setListener(Listener l) {
             listener = l;
+        }
+
+        /** A thumb colour for the on state, for accents too light for a white thumb (Noctilucent Glow). */
+        public IosSwitch thumbOn(int color) {
+            thumbOn = color;
+            return this;
         }
 
         public boolean isChecked() {
@@ -261,7 +269,8 @@ public final class Ui {
             float pad = Util.dpf(getContext(), 2f);
             float r = h / 2f - pad;
             float cx = pad + r + t * (w - 2 * pad - 2 * r);
-            p.setColor(Color.WHITE);
+            // over the gradient the thumb stays white; over a plain accent it takes thumbOn
+            p.setColor(grad == null && thumbOn != Color.WHITE ? Util.mix(Color.WHITE, thumbOn, t) : Color.WHITE);
             p.setShadowLayer(Util.dpf(getContext(), 2f), 0, Util.dpf(getContext(), 1f), 0x40000000);
             c.drawCircle(cx, h / 2f, r, p);
         }

@@ -34,6 +34,7 @@ public class ReaderView extends Pane {
     private final ScrollView scroll;
     private final LinearLayout body;
     private final Ui.IconButton saveBtn, fullBtn;
+    private Ui.IconButton backBtn, textBtn, moreBtn;
     private final View progressDot;
     private Article article;
     private List<Prepared> prepared;
@@ -84,6 +85,37 @@ public class ReaderView extends Pane {
         return lightTheme ? Tint.startDeep() : Tint.start();
     }
 
+    /**
+     * Accent for the reader's own controls: the pane accent when the reader theme matches the
+     * phone's light/dark mode, otherwise one that reads on the page (3.10.1: on Paper or Sepia in
+     * dark mode the toolbar, links and Previous/Next were nearly invisible).
+     */
+    private int accent() {
+        return lightTheme == !pal.night ? pal.accent : accentA();
+    }
+
+    /** Recolours the toolbar and progress line for the current reader theme. */
+    private void tintBar() {
+        int a = accent();
+        backBtn.setColor(a);
+        textBtn.setColor(a);
+        moreBtn.setColor(a);
+        saveBtn.setColor(a);
+        fullBtn.setColor(fullLoaded ? tx3 : a);
+        if (lightTheme == !pal.night) {
+            progressDot.setBackground(Gfx.accentFill(getContext(), pal, 0));
+        } else {
+            progressDot.setBackground(new android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, new int[]{accentA(), accentB()}));
+        }
+    }
+
+    /** Noctilucent Glow behind the reader's default theme; a flat page colour otherwise. */
+    private void paintBackground() {
+        if (pal.glow && LauncherApp.I.prefs.getInt("reader_theme", 0) == 0) setBackground(new GlowDrawable(getContext()));
+        else setBackgroundColor(bgc);
+    }
+
     private int accentB() {
         if (!Gfx.gradientOn()) return accentA();
         return lightTheme ? Tint.endDeep() : Tint.end();
@@ -96,7 +128,7 @@ public class ReaderView extends Pane {
         this.ids = ids;
         this.index = index;
         applyTheme();
-        setBackgroundColor(bgc);
+        paintBackground();
         column = new LinearLayout(c);
         column.setOrientation(LinearLayout.VERTICAL);
         addView(column, new FrameLayout.LayoutParams(-1, -1));
@@ -106,6 +138,7 @@ public class ReaderView extends Pane {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(Util.dp(c, 6), 0, Util.dp(c, 6), 0);
         Ui.IconButton back = new Ui.IconButton(c, Glyphs.BACK, pal.accent, 24f);
+        backBtn = back;
         back.setContentDescription("Back");
         back.setOnClickListener(new OnClickListener() {
             @Override
@@ -121,9 +154,9 @@ public class ReaderView extends Pane {
         saveBtn.setContentDescription("Save");
         fullBtn = new Ui.IconButton(c, Glyphs.PAGE, pal.accent, 22f);
         fullBtn.setContentDescription("Load full article");
-        Ui.IconButton textBtn = new Ui.IconButton(c, Glyphs.TEXT, pal.accent, 24f);
+        textBtn = new Ui.IconButton(c, Glyphs.TEXT, pal.accent, 24f);
         textBtn.setContentDescription("Text size");
-        Ui.IconButton moreBtn = new Ui.IconButton(c, Glyphs.MORE, pal.accent, 22f);
+        moreBtn = new Ui.IconButton(c, Glyphs.MORE, pal.accent, 22f);
         moreBtn.setContentDescription("More");
         bar.addView(fullBtn, new LinearLayout.LayoutParams(Util.dp(c, 44), Util.dp(c, 48)));
         bar.addView(textBtn, new LinearLayout.LayoutParams(Util.dp(c, 44), Util.dp(c, 48)));
@@ -131,7 +164,7 @@ public class ReaderView extends Pane {
         bar.addView(moreBtn, new LinearLayout.LayoutParams(Util.dp(c, 44), Util.dp(c, 48)));
         column.addView(bar, new LinearLayout.LayoutParams(-1, Util.dp(c, 48)));
         // reading progress: a hairline under the toolbar that fills as you scroll
-        progressDot.setBackground(Gfx.accentFill(c, pal, 0));
+        tintBar();
         progressDot.setPivotX(0f);
         progressDot.setScaleX(0f);
         column.addView(progressDot, new LinearLayout.LayoutParams(-1, Math.max(2, Util.dp(c, 2))));
@@ -303,7 +336,7 @@ public class ReaderView extends Pane {
                         @Override
                         public void run() {
                             fullLoaded = false;
-                            fullBtn.setColor(pal.accent);
+                            fullBtn.setColor(accent());
                             if (!destroyed && manual) Util.toast(getContext(), msg);
                         }
                     });
@@ -343,7 +376,7 @@ public class ReaderView extends Pane {
         int pad = Util.dp(c, 22);
         float sp = textSp();
 
-        TextView meta = Ui.ellipsized(c, a.feedTitle == null ? "" : a.feedTitle.toUpperCase(), 12.5f, pal.accent, Ui.semibold(), 1);
+        TextView meta = Ui.ellipsized(c, a.feedTitle == null ? "" : a.feedTitle.toUpperCase(), 12.5f, accent(), Ui.semibold(), 1);
         meta.setLetterSpacing(0.05f);
         LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-1, -2);
         mlp.setMargins(pad, Util.dp(c, 6), pad, 0);
@@ -509,7 +542,7 @@ public class ReaderView extends Pane {
             }
             case HtmlBlocks.HR: {
                 View d = new View(c);
-                d.setBackgroundColor(pal.divider);
+                d.setBackgroundColor(Util.withAlpha(tx, 0x24));
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Math.max(1, Util.dp(c, 1)));
                 lp.setMargins(pad, Util.dp(c, 18), pad, Util.dp(c, 18));
                 d.setLayoutParams(lp);
@@ -669,7 +702,7 @@ public class ReaderView extends Pane {
     private TextView textView(CharSequence text, float sp, Typeface tf) {
         TextView t = Ui.text(getContext(), text, sp, tx, tf);
         t.setLineSpacing(0, serif ? 1.38f : 1.32f);
-        t.setLinkTextColor(pal.accent);
+        t.setLinkTextColor(accent());
         t.setMovementMethod(LinkMovementMethod.getInstance());
         t.setTextIsSelectable(false);
         return t;
@@ -708,9 +741,9 @@ public class ReaderView extends Pane {
 
     private View navButton(String label, final int target) {
         Context c = getContext();
-        TextView t = Ui.text(c, label, 15f, pal.accent, Ui.semibold());
+        TextView t = Ui.text(c, label, 15f, accent(), Ui.semibold());
         t.setGravity(Gravity.CENTER);
-        t.setBackground(Gfx.pill(c, pal.accentSoft));
+        t.setBackground(Gfx.pill(c, lightTheme == !pal.night ? pal.accentSoft : Util.withAlpha(accent(), 0x2E)));
         t.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -794,7 +827,8 @@ public class ReaderView extends Pane {
 
     private void restyle() {
         applyTheme();
-        setBackgroundColor(bgc);
+        paintBackground();
+        tintBar();
         render();
         HomeActivity.I.updateSystemBars();
     }

@@ -96,6 +96,7 @@ public final class AppRepo {
     }
 
     public void reload() {
+        retries = 0; // a fresh change gets a fresh set of retries
         LauncherApp.I.main.removeCallbacks(reloadRunnable);
         LauncherApp.I.main.postDelayed(reloadRunnable, 250);
     }
@@ -114,6 +115,9 @@ public final class AppRepo {
                 // a profile whose apps couldn't be read: the list is then incomplete, and must
                 // not be taken to mean those apps are gone
                 boolean failed = false;
+                // an app listed with a stand-in label because its own couldn't be read yet:
+                // the list is complete, but worth reading again shortly
+                boolean partial = false;
                 try {
                     // LauncherApps lists the private space too, but only for a launcher Android lets see it
                     List<UserHandle> users;
@@ -142,10 +146,19 @@ public final class AppRepo {
                         }
                         for (LauncherActivityInfo i : infos) {
                             try {
-                                if (i.getComponentName().getPackageName().equals(ctx.getPackageName())) continue;
-                                String label = String.valueOf(i.getLabel());
-                                int cat = Categories.classify(i.getComponentName().getPackageName(), label,
-                                        i.getApplicationInfo().category);
+                                String pkg = i.getComponentName().getPackageName();
+                                if (pkg.equals(ctx.getPackageName())) continue;
+                                String label;
+                                int sysCat = -1;
+                                try {
+                                    label = String.valueOf(i.getLabel());
+                                    sysCat = i.getApplicationInfo().category;
+                                } catch (Exception e) {
+                                    // keep the app, named by its package, rather than drop it
+                                    label = pkg;
+                                    partial = true;
+                                }
+                                int cat = Categories.classify(pkg, label, sysCat);
                                 if (isPriv) {
                                     priv.add(new AppEntry(i, label, label, serial, false, true, cat));
                                     continue;
@@ -162,6 +175,7 @@ public final class AppRepo {
                     failed = true;
                 }
                 final boolean fFailed = failed;
+                final boolean fPartial = partial;
                 final UserHandle fpu = pu;
                 final boolean fLocked = pLocked, fHidden = pHidden;
                 final Collator col = Collator.getInstance();
@@ -183,14 +197,14 @@ public final class AppRepo {
                     public void run() {
                         // an older reload that finished late must not replace a newer list
                         if (g != reloadGen.get()) return;
-                        if (fFailed && retries < 3) {
+                        if ((fFailed || fPartial) && retries < 3) {
                             // try again shortly; meanwhile keep the last good list if there is one
                             retries++;
                             LauncherApp.I.main.removeCallbacks(reloadRunnable);
                             LauncherApp.I.main.postDelayed(reloadRunnable, 1500);
                             if (loaded) return;
                         }
-                        if (!fFailed) retries = 0;
+                        if (!fFailed && !fPartial) retries = 0;
                         complete = !fFailed;
                         apps = list;
                         privateApps = priv;

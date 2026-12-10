@@ -14,38 +14,45 @@ public final class Categories {
         "Travel & Maps", "Money & Shopping", "Utilities"
     };
 
+    /**
+     * Keywords per category, matched against "package label". A plain key matches anywhere; the
+     * prefixed ones match whole words only, so short keys stop catching letters inside other words
+     * (3.10.1: Calculator, Aurora Store and Battery Monitor were landing in Internet & News):
+     * {@code =} the whole word, {@code ^} the start of a word, {@code ~} the start or end of a word.
+     */
     private static final String[][] KEYS = {
         // COMMUNICATION
-        {"dialer", "phone", "contacts", "messag", "sms", "mms", "mail", "signal", "whatsapp", "telegram",
-            "element", "threema", "discord", "slack", "zoom", "meet", "duo", "teams", "conversations",
-            "skype", "viber", "session", "simplex", "k9", "fairemail", "thunderbird", "proton"},
+        {"dialer", "^phone", "contacts", "messag", "~sms", "=mms", "~mail", "signal", "whatsapp",
+            "telegram", "=element", "threema", "discord", "=slack", "^zoom", "^meet", "=duo", "=teams",
+            "conversations", "skype", "viber", "=session", "simplex", "=k9", "thunderbird"},
         // SOCIAL
         {"instagram", "facebook", "twitter", "tiktok", "reddit", "mastodon", "snapchat", "linkedin",
-            "pinterest", "bluesky", "threads", "tumblr", "fedilab", "tusky", "megalodon", "pixelfed",
-            "lemmy", "infinity", "boost", "sync", "wefriends", "friendica"},
+            "pinterest", "bluesky", "=threads", "tumblr", "fedilab", "tusky", "megalodon", "pixelfed",
+            "lemmy", "=infinity", "=boost", "=sync", "wefriends", "friendica"},
         // MEDIA
-        {"camera", "gallery", "photos", "photo", "music", "spotify", "youtube", "video", "player", "vlc",
-            "podcast", "audio", "radio", "newpipe", "netflix", "twitch", "recorder", "pocketcasts",
-            "antennapod", "tidal", "soundcloud", "plex", "jellyfin", "mpv", "movie", "stream"},
+        {"camera", "gallery", "~photo", "~music", "spotify", "youtube", "~video", "player", "=vlc",
+            "podcast", "~audio", "~radio", "newpipe", "netflix", "twitch", "recorder", "pocketcasts",
+            "antennapod", "=tidal", "soundcloud", "=plex", "jellyfin", "=mpv", "^movie", "stream",
+            "kindle", "audible"},
         // GAMES
-        {"game", "chess", "puzzle", "minecraft", "sudoku", "solitaire", "2048", "arcade", "racing"},
+        {"~game", "~chess", "puzzle", "minecraft", "sudoku", "solitaire", "2048", "arcade", "racing"},
         // PRODUCTIVITY
-        {"calendar", "notes", "keep", "docs", "office", "pdf", "todo", "task", "drive", "sheets",
+        {"calendar", "~notes", "=keep", "=docs", "office", "~pdf", "^todo", "^task", "=drive", "=sheets",
             "writer", "obsidian", "notion", "bitwarden", "authenticator", "joplin", "markor", "organizer",
-            "reminder", "planner", "slides", "excel", "word", "onenote", "evernote", "simplenote"},
+            "reminder", "planner", "=slides", "=excel", "=word", "onenote", "evernote", "simplenote"},
         // INTERNET
-        {"browser", "vanadium", "chrome", "firefox", "brave", "duckduckgo", "news", "reader", "feed",
-            "capy", "fennec", "bromite", "mull", "tor", "opera", "edge", "wikipedia", "weather"},
+        {"browser", "vanadium", "=chrome", "firefox", "=brave", "duckduckgo", "~news", "reader", "=feed",
+            "=feeds", "feeder", "feedly", "=rss", "^capy", "fennec", "bromite", "=mull", "=tor",
+            "torproject", "=opera", "=edge", "=emmx", "wikipedia", "weather"},
         // TRAVEL
-        {"maps", "transit", "uber", "lyft", "airbnb", "booking", "travel", "flight", "waze", "osmand",
-            "organic", "magic earth", "bus", "train", "metro", "taxi", "hotel", "navigation", "gps"},
+        {"~maps", "transit", "^uber", "=lyft", "airbnb", "booking", "travel", "flight", "=waze", "osmand",
+            "magic earth", "=bus", "=train", "trainline", "~taxi", "~hotel", "navigation", "^gps"},
         // FINANCE
-        {"bank", "pay", "wallet", "finance", "amazon", "shop", "ebay", "venmo", "paypal", "coin",
-            "invest", "stock", "crypto", "budget", "money", "card", "market", "store", "cash"}
+        {"~bank", "~pay", "wallet", "finance", "amazon", "^shop", "=ebay", "venmo", "~coin", "invest",
+            "^stock", "crypto", "budget", "~money", "=card", "market", "~cash"}
     };
 
     public static int classify(String pkg, String label, int androidCategory) {
-        String hay = (pkg + " " + label).toLowerCase();
         // Android-declared category wins when it is clear
         switch (androidCategory) {
             case ApplicationInfo.CATEGORY_GAME: return GAMES;
@@ -58,11 +65,25 @@ public final class Categories {
             case ApplicationInfo.CATEGORY_PRODUCTIVITY: return PRODUCTIVITY;
             default: break;
         }
+        String hay = ((pkg == null ? "" : pkg) + " " + (label == null ? "" : label)).toLowerCase(java.util.Locale.ROOT);
+        String[] words = hay.split("[^\\p{L}\\p{N}]+");
         for (int c = 0; c < KEYS.length; c++) {
             for (int i = 0; i < KEYS[c].length; i++) {
-                if (hay.contains(KEYS[c][i])) return c;
+                if (matches(hay, words, KEYS[c][i])) return c;
             }
         }
         return UTILITIES;
+    }
+
+    private static boolean matches(String hay, String[] words, String key) {
+        char mode = key.charAt(0);
+        if (mode != '=' && mode != '^' && mode != '~') return hay.contains(key);
+        String k = key.substring(1);
+        for (String w : words) {
+            if (w.equals(k)) return true;
+            if (mode != '=' && w.startsWith(k)) return true;
+            if (mode == '~' && w.endsWith(k)) return true;
+        }
+        return false;
     }
 }

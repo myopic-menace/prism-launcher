@@ -1,7 +1,9 @@
 #!/bin/bash
 # Builds, signs and verifies the launcher APK without Gradle/aapt2.
 set -euo pipefail
-ROOT=/home/claude/launcher; TC=$ROOT/tc; APP=$ROOT/app
+APP=$(cd "$(dirname "$0")" && pwd); ROOT=$(dirname "$APP")
+# toolchain folder with aj/android-36/android.jar and bt/common/framework/dx.jar (see docs/android-build-toolchain.md)
+TC=${TC:-$HOME/tc}
 AJ=$TC/aj/android-36/android.jar
 OUT=$APP/build/out; NAME=${1:-launcher}
 export JAVA_TOOL_OPTIONS=""

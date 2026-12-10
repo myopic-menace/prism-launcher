@@ -72,6 +72,9 @@ public final class Prefs {
     public void setUniformIcons(boolean b) { sp.edit().putBoolean("uniform_icons", b).apply(); }
     /** Glass tiles with every glyph drawn in the accent colour (the default look). */
     public boolean glassTint() { return glassTint; }
+    /** Noctilucent Glow behind Prism's own screens (dark mode only). */
+    public boolean glow() { return sp.getBoolean("glow", true); }
+    public void setGlow(boolean b) { sp.edit().putBoolean("glow", b).apply(); }
     public void setGlassTint(boolean b) { glassTint = b; sp.edit().putBoolean("glass_tint", b).apply(); }
     /** Tinted glyphs blend the accent into a second hue (cyan into violet). */
     public boolean glassGradient() { return sp.getBoolean("glass_gradient", true); }
@@ -92,6 +95,15 @@ public final class Prefs {
     /** Whether the drawer shows the Private section (toggled from the drawer's menu). */
     public boolean privateShown() { return sp.getBoolean("private_shown", true); }
     public void setPrivateShown(boolean b) { sp.edit().putBoolean("private_shown", b).apply(); }
+    /** Private space folded down to its header in the drawer (without locking it). */
+    public boolean privateMin() { return sp.getBoolean("private_min", false); }
+    public void setPrivateMin(boolean b) { sp.edit().putBoolean("private_min", b).apply(); }
+    /** Quick note: new lines at the top of the note (false: at the bottom, the default since 3.13.1). */
+    public boolean noteTop() { return sp.getBoolean("qn_top", false); }
+    public void setNoteTop(boolean b) { sp.edit().putBoolean("qn_top", b).apply(); }
+    /** Quick note notification with a Jot reply box. */
+    public boolean noteBar() { return sp.getBoolean("qn_bar", false); }
+    public void setNoteBar(boolean b) { sp.edit().putBoolean("qn_bar", b).apply(); }
     /** The drawer's search and category chips sit in a glass dock at the bottom. */
     public boolean drawerSearchBottom() { return sp.getBoolean("drawer_search_bottom", true); }
     public void setDrawerSearchBottom(boolean b) { sp.edit().putBoolean("drawer_search_bottom", b).apply(); }

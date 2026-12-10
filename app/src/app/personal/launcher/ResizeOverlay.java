@@ -50,6 +50,22 @@ final class ResizeOverlay extends View {
         grab = Util.dpf(c, 34f);
         hr = Util.dpf(c, 9f);
         handleShadow = new BlurMaskFilter(hr * 0.5f, BlurMaskFilter.Blur.NORMAL);
+        savedCx = it.cx;
+        savedCy = it.cy;
+        savedSx = it.sx;
+        savedSy = it.sy;
+    }
+
+    /** Placement last saved; a tap on a handle without resizing saves nothing (and keeps a pending Undo). */
+    private int savedCx, savedCy, savedSx, savedSy;
+
+    void commit() {
+        if (it.cx == savedCx && it.cy == savedCy && it.sx == savedSx && it.sy == savedSy) return;
+        savedCx = it.cx;
+        savedCy = it.cy;
+        savedSx = it.sx;
+        savedSy = it.sy;
+        s.model.save();
     }
 
     private final BlurMaskFilter handleShadow;
@@ -143,7 +159,7 @@ final class ResizeOverlay extends View {
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 handle = -1;
-                s.model.save();
+                commit();
                 invalidate();
                 return true;
             default:

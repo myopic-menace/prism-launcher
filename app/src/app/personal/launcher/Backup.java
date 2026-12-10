@@ -91,7 +91,12 @@ final class Backup {
         }
     }
 
-    static void restore(Context c, JSONObject root) throws Exception {
+    /**
+     * Restores a backup. Settings and Home must restore; after that each part is restored on its
+     * own, so one bad part doesn't stop the rest (3.10.1).
+     * @return null if everything came back, else the parts that didn't (e.g. "feeds, saved articles")
+     */
+    static String restore(Context c, JSONObject root) throws Exception {
         if (!"prism".equals(root.optString("app")) || root.optJSONObject("prefs") == null) {
             throw new Exception("This isn’t a Prism backup");
         }
@@ -116,24 +121,40 @@ final class Backup {
             }
         }
         ed.commit();
+        StringBuilder failed = new StringBuilder();
         Customize.reset(); // forget cached labels, icons and glyph styles from before the restore
-        JSONObject custom = root.optJSONObject("custom");
-        if (custom != null) Customize.importJson(c, custom);
-        FeedDb db = LauncherApp.I.feedDb;
-        JSONArray feeds = root.optJSONArray("feeds");
-        if (feeds != null) {
-            for (int i = 0; i < feeds.length(); i++) {
-                JSONObject o = feeds.getJSONObject(i);
-                String url = o.optString("url");
-                if (url.length() == 0) continue;
-                // a blank site, category or icon means unknown: kept as "", a refresh would never fill it in
-                long id = db.addFeed(url, o.optString("title"), blankNull(o.optString("site")), blankNull(o.optString("category")),
-                        blankNull(o.optString("icon")));
-                if (o.optBoolean("notify")) db.setNotify(id, true);
-            }
+        try {
+            JSONObject custom = root.optJSONObject("custom");
+            if (custom != null) Customize.importJson(c, custom);
+        } catch (Exception e) {
+            ErrorLog.record("Restoring custom icons", e);
+            failed.append("custom icons");
         }
-        JSONArray saved = root.optJSONArray("saved");
-        if (saved != null) db.importSaved(saved);
+        FeedDb db = LauncherApp.I.feedDb;
+        try {
+            JSONArray feeds = root.optJSONArray("feeds");
+            if (feeds != null) {
+                for (int i = 0; i < feeds.length(); i++) {
+                    JSONObject o = feeds.optJSONObject(i);
+                    String url = o == null ? "" : o.optString("url");
+                    if (url.length() == 0) continue;
+                    // a blank title, site, category or icon means unknown: kept as "", a refresh would never fill it in
+                    long id = db.addFeed(url, blankNull(o.optString("title")), blankNull(o.optString("site")),
+                            blankNull(o.optString("category")), blankNull(o.optString("icon")));
+                    if (o.optBoolean("notify")) db.setNotify(id, true);
+                }
+            }
+        } catch (Exception e) {
+            ErrorLog.record("Restoring feeds", e);
+            failed.append(failed.length() > 0 ? ", " : "").append("feeds");
+        }
+        try {
+            JSONArray saved = root.optJSONArray("saved");
+            if (saved != null) db.importSaved(saved);
+        } catch (Exception e) {
+            ErrorLog.record("Restoring saved articles", e);
+            failed.append(failed.length() > 0 ? ", " : "").append("saved articles");
+        }
         db.changed();
         LauncherApp.I.apps.invalidateCounts();
         LauncherApp.I.main.post(new Runnable() {
@@ -143,5 +164,6 @@ final class Backup {
                 LauncherApp.I.apps.reload();
             }
         });
+        return failed.length() == 0 ? null : failed.toString();
     }
 }

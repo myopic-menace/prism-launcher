@@ -19,7 +19,8 @@ public class ListPane extends Pane {
 
     public ListPane(Context c, String title) {
         super(c, PUSH);
-        setBackgroundColor(pal.paneBg);
+        if (pal.glow) setBackground(new GlowDrawable(c));
+        else setBackgroundColor(pal.paneBg);
         column = new LinearLayout(c);
         column.setOrientation(LinearLayout.VERTICAL);
         addView(column, new FrameLayout.LayoutParams(-1, -1));

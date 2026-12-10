@@ -203,6 +203,7 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
             @Override
             public boolean onItemLongClick(android.widget.AdapterView<?> p, View v, int pos, long id) {
                 // the list plays the system long-press haptic itself
+                if (pos < 0 || pos >= items.size()) return false;
                 showArticleMenu(items.get(pos));
                 return true;
             }
@@ -483,9 +484,27 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
         chips.addView(t, lp);
     }
 
+    private void unsubscribe(final long feedId, final String name) {
+        Prompts.confirm(getContext(), "Unsubscribe from " + name + "?", "Its articles go too, except the ones you saved.",
+                "Unsubscribe", new Runnable() {
+                    @Override
+                    public void run() {
+                        if (LauncherApp.I.prefs.getString("feed_scope", "").equals("f:" + feedId)) {
+                            LauncherApp.I.prefs.putString("feed_scope", "");
+                        }
+                        LauncherApp.I.io.execute(new Runnable() {
+                            @Override
+                            public void run() {
+                                LauncherApp.I.feedDb.deleteFeed(feedId);
+                            }
+                        });
+                        act.toast("Unsubscribed from " + name, null, null, null);
+                    }
+                }).show();
+    }
+
     private void showFeedMenu(final long feedId, final String name) {
-        final Context c = getContext();
-        Sheet s = new Sheet(c, name);
+        Sheet s = new Sheet(getContext(), name);
         s.row(Glyphs.CHECKALL, "Mark All as Read", null, false, new Runnable() {
             @Override
             public void run() {
@@ -506,22 +525,7 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
         s.row(Glyphs.TRASH, "Unsubscribe", "Removes the feed and its articles; saved ones are kept", true, new Runnable() {
             @Override
             public void run() {
-                Prompts.confirm(c, "Unsubscribe from " + name + "?", "Its articles go too, except the ones you saved.",
-                        "Unsubscribe", new Runnable() {
-                            @Override
-                            public void run() {
-                                if (LauncherApp.I.prefs.getString("feed_scope", "").equals("f:" + feedId)) {
-                                    LauncherApp.I.prefs.putString("feed_scope", "");
-                                }
-                                LauncherApp.I.io.execute(new Runnable() {
-                                    @Override
-                                    public void run() {
-                                        LauncherApp.I.feedDb.deleteFeed(feedId);
-                                    }
-                                });
-                                act.toast("Unsubscribed from " + name, null, null, null);
-                            }
-                        }).show();
+                unsubscribe(feedId, name);
             }
         });
         s.show();
@@ -774,6 +778,15 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
                 @Override
                 public void run() {
                     act.share(a.title, a.link);
+                }
+            });
+        }
+        if (a.feedId > 0 && a.feedTitle != null && a.feedTitle.trim().length() > 0) {
+            final String src = a.feedTitle.trim();
+            s.row(Glyphs.TRASH, "Unsubscribe from " + src, "Removes this source and its articles; saved ones are kept", true, new Runnable() {
+                @Override
+                public void run() {
+                    unsubscribe(a.feedId, src);
                 }
             });
         }

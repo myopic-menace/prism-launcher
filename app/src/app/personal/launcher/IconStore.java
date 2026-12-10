@@ -656,7 +656,9 @@ public final class IconStore {
         p.setTextAlign(Paint.Align.CENTER);
         p.setTextSize(s * 0.46f);
         p.setTypeface(Ui.semibold());
-        String ch = label == null || label.isEmpty() ? "?" : label.substring(0, 1).toUpperCase();
+        // First character of the trimmed label, keeping surrogate pairs (emoji, some scripts) whole.
+        String t = label == null ? "" : label.trim();
+        String ch = t.isEmpty() ? "?" : t.substring(0, Character.charCount(t.codePointAt(0))).toUpperCase();
         c.drawText(ch, s / 2f, s / 2f - (p.ascent() + p.descent()) / 2f, p);
     }
 

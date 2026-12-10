@@ -117,6 +117,33 @@ final class NoteText {
         return (note.charAt(ls) == BULLET ? BULLET : TODO) + " ";
     }
 
+    /** Marker for a line added at the top of the note, continuing a list that starts there. */
+    static String markerForTop(String note) {
+        int le = lineEnd(note, 0);
+        if (le == 0 || !marked(note, 0, le)) return "";
+        return (note.charAt(0) == BULLET ? BULLET : TODO) + " ";
+    }
+
+    /** Drops blank (or bare-marker) lines from the start and end, e.g. an unused fresh line. */
+    static String tidy(String text) {
+        String[] lines = text.split("\n", -1);
+        int a = 0, b = lines.length;
+        while (a < b && emptyLine(lines[a])) a++;
+        while (b > a && emptyLine(lines[b - 1])) b--;
+        if (a == 0 && b == lines.length) return text;
+        StringBuilder sb = new StringBuilder();
+        for (int i = a; i < b; i++) {
+            if (i > a) sb.append('\n');
+            sb.append(lines[i]);
+        }
+        return sb.toString();
+    }
+
+    private static boolean emptyLine(String line) {
+        String t = line.trim();
+        return t.length() == 0 || (t.length() == 1 && isMarker(t.charAt(0)));
+    }
+
     // ------------------------------------------------------------------ editing rules
 
     /**

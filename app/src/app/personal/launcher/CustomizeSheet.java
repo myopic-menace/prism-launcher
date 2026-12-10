@@ -69,7 +69,7 @@ final class CustomizeSheet {
 
     /** Picks how this app's glyph is drawn, with a preview of each style. */
     static void glyphStyles(final Context c, final AppEntry e) {
-        final Pal pal = HomeActivity.I.pal;
+        final Pal pal = HomeActivity.I.panePal;
         final Sheet sh = new Sheet(c, "Glyph style");
         android.widget.LinearLayout row = new android.widget.LinearLayout(c);
         row.setOrientation(android.widget.LinearLayout.HORIZONTAL);

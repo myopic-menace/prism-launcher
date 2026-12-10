@@ -85,7 +85,7 @@ final class ErrorLog {
 
     /** Shows the log with Share and Clear. */
     static void show(final Context c) {
-        final Pal pal = HomeActivity.I.pal;
+        final Pal pal = HomeActivity.I.panePal;
         final String log = read();
         final Sheet s = new Sheet(c, "Error log");
         android.widget.TextView t = Ui.text(c, log.length() == 0 ? "No errors recorded." : log, 11.5f, pal.text2, android.graphics.Typeface.MONOSPACE);

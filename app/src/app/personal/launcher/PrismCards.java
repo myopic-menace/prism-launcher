@@ -63,6 +63,8 @@ final class PrismCards {
     static final class NoteCard extends FrameLayout implements Notes.Listener {
         private final String id;
         private final TextView body;
+        /** The header label: the note's name, or "NOTE". */
+        private final TextView title;
         private String shown = "";
         private float downX, downY;
 
@@ -73,7 +75,11 @@ final class PrismCards {
             setPadding(Util.dp(c, 14), Util.dp(c, 12), Util.dp(c, 14), Util.dp(c, 12));
             LinearLayout col = new LinearLayout(c);
             col.setOrientation(LinearLayout.VERTICAL);
-            col.addView(header(c, Glyphs.NOTE, "Note", null), new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout head = header(c, Glyphs.NOTE, Notes.label(id), null);
+            title = (TextView) head.getChildAt(1);
+            title.setSingleLine(true);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            col.addView(head, new LinearLayout.LayoutParams(-1, -2));
             body = Ui.text(c, "", 15f, 0xFFF2F6FF, null);
             body.setLineSpacing(0, 1.15f);
             body.setEllipsize(TextUtils.TruncateAt.END);
@@ -99,7 +105,6 @@ final class PrismCards {
                     edit(getContext(), id);
                 }
             });
-            setContentDescription("Quick note");
             bind();
         }
 
@@ -150,6 +155,9 @@ final class PrismCards {
         }
 
         private void bind() {
+            String label = Notes.label(id);
+            if (!label.toUpperCase().contentEquals(title.getText())) title.setText(label.toUpperCase());
+            setContentDescription(Notes.name(id).length() > 0 ? label + " note" : "Quick note");
             shown = NoteText.normalize(Notes.get(id));
             if (shown.trim().length() == 0) {
                 shown = "";
@@ -269,7 +277,7 @@ final class PrismCards {
 
     /** The note editor: a sheet that saves as you type, with bullet and checklist buttons. */
     static void edit(Context c, final String id) {
-        final Pal pal = HomeActivity.I.pal;
+        final Pal pal = HomeActivity.I.panePal;
         final NoteEdit f = new NoteEdit(c);
         f.setBackground(Gfx.round(pal.field, Util.dpf(c, 16f)));
         f.setTextColor(pal.text);
@@ -285,14 +293,28 @@ final class PrismCards {
         f.setMaxLines(14);
         f.setVerticalScrollBarEnabled(true);
         f.setPadding(Util.dp(c, 16), Util.dp(c, 14), Util.dp(c, 16), Util.dp(c, 14));
-        final int accent = pal.homeAccent;
+        final int accent = pal.accent;
         final boolean[] busy = {false};
         final int[] ch = new int[3];
-        String init = NoteText.normalize(Notes.get(id));
+        String init = NoteText.tidy(NoteText.normalize(Notes.get(id)));
+        Notes.set(id, init);
+        Notes.touched(id);
+        // open on a fresh line where quick notes go (top or bottom), continuing a list there;
+        // an unused fresh line is dropped again on close (NoteText.tidy)
+        int cursor = 0;
+        if (init.length() > 0) {
+            if (LauncherApp.I.prefs.noteTop()) {
+                String m = NoteText.markerForTop(init);
+                init = m + "\n" + init;
+                cursor = m.length();
+            } else {
+                init = init + "\n" + NoteText.markerForAppend(init);
+                cursor = init.length();
+            }
+        }
         f.setText(init);
         NoteText.style(f.getText(), f.getPaint(), f.getTextSize(), pal.text, accent);
-        Notes.set(id, init);
-        f.setSelection(f.getText().length());
+        f.setSelection(cursor);
         f.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int a, int b, int d) {
@@ -330,9 +352,39 @@ final class PrismCards {
             public void onHidden() {
                 super.onHidden();
                 // finish checking off tasks even if the sheet closed before the short delay ran
-                Notes.set(id, NoteText.sweepDone(Notes.get(id)));
+                Notes.set(id, NoteText.tidy(NoteText.sweepDone(Notes.get(id))));
             }
         };
+        // optional name (3.13): shown on the widget, the quick note chips and in toasts
+        EditText name = Prompts.field(c, pal, "Name (optional), like Groceries", Notes.name(id));
+        name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        name.setTextSize(15f);
+        name.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
+        name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(24)});
+        name.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int a, int b, int d) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int a, int b, int d) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable e) {
+                Notes.setName(id, e.toString());
+            }
+        });
+        name.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override
+            public boolean onEditorAction(TextView v, int action, android.view.KeyEvent e) {
+                f.requestFocus();
+                return true;
+            }
+        });
+        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(-1, Util.dp(c, 42));
+        nlp.setMargins(Util.dp(c, 16), Util.dp(c, 4), Util.dp(c, 16), Util.dp(c, 6));
+        s.body.addView(name, nlp);
         LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-1, -2);
         flp.setMargins(Util.dp(c, 16), Util.dp(c, 4), Util.dp(c, 16), Util.dp(c, 4));
         s.body.addView(f, flp);
@@ -380,6 +432,7 @@ final class PrismCards {
             }
         });
         s.show();
+        Prompts.focus(f); // keyboard comes up with the sheet, not after it
     }
 
     // ------------------------------------------------------------------ feed

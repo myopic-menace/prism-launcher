@@ -577,7 +577,7 @@ public final class FeedDb extends SQLiteOpenHelper {
     public List<Article> articles(String filter, long feedId, String category, String query, int limit) {
         List<String> args = new ArrayList<String>();
         String sql = "SELECT " + ARTICLE_LIST_COLS + where(filter, feedId, category, query, args)
-                + (SAVED.equals(filter) ? " ORDER BY a.saved_at DESC" : " ORDER BY a.published DESC") + " LIMIT " + limit;
+                + (SAVED.equals(filter) ? " ORDER BY a.saved_at DESC, a.id DESC" : " ORDER BY a.published DESC, a.id DESC") + " LIMIT " + limit;
         List<Article> out = new ArrayList<Article>();
         Cursor c = getReadableDatabase().rawQuery(sql, args.toArray(new String[0]));
         try {

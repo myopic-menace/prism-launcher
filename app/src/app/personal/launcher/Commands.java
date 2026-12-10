@@ -198,15 +198,26 @@ final class Commands {
 
         m = NOTE.matcher(q);
         if (m.find()) {
-            final String line = m.group(1).trim();
+            String body = m.group(1).trim();
+            // "note groceries: milk" goes to the note named Groceries; otherwise to the usual target
+            int colon = body.indexOf(':');
+            String named = colon > 0 ? Notes.byName(body.substring(0, colon)) : null;
+            final String line;
+            if (named != null && body.substring(colon + 1).trim().length() > 0) {
+                line = body.substring(colon + 1).trim();
+            } else {
+                named = null;
+                line = body;
+            }
+            final String id = named != null ? named : Notes.target();
             if (line.length() > 0) {
-                out.add(new Command(Glyphs.NOTE, "Add to Quick Note", "“" + line + "”", new Runnable() {
+                String label = Notes.name(id).length() > 0 ? Notes.name(id) : "Quick Note";
+                out.add(new Command(Glyphs.NOTE, "Add to " + label, "“" + line + "”", new Runnable() {
                     @Override
                     public void run() {
-                        String id = act.surface.targetNoteId();
-                        Notes.append(id, line);
+                        Notes.add(id, line);
                         if (act.surface.hasNote(id)) {
-                            act.toast("Added to your note", null, null, null);
+                            act.toast(Notes.addedTo(id), null, null, null);
                             act.surface.onReturn();
                         } else {
                             act.toast("Added to your note. Add a Quick Note widget to see it on Home.", null, null, null);
@@ -380,8 +391,17 @@ final class Commands {
             return null;
         }
         Unit from = findUnit(m.group(2));
-        if (from == null) return null;
         Unit to = m.group(3) != null ? findUnit(m.group(3)) : null;
+        if (from == null && m.group(3) == null) {
+            // "5 in cm": the pattern took "in cm" as one unit; read it as from-unit, to-unit
+            String[] parts = m.group(2).trim().split("\\s+");
+            if (parts.length == 2) {
+                from = findUnit(parts[0]);
+                to = findUnit(parts[1]);
+                if (to == null) return null;
+            }
+        }
+        if (from == null) return null;
         if (m.group(3) != null && to == null) return null;
         if (to == null) {
             String d = DEFAULT_TO.get(from.name);

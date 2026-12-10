@@ -22,7 +22,7 @@ public class HiddenAppsPane extends ListPane {
         while (body.getChildCount() > 1) body.removeViewAt(1);
         List<AppEntry> hidden = LauncherApp.I.apps.hiddenApps();
         if (hidden.isEmpty()) {
-            TextView t = Ui.text(c, "No hidden apps.\nTouch and hold an app in the drawer, then choose Hide App.", 15f,
+            TextView t = Ui.text(c, "No hidden apps.\nTouch and hold an app, then choose Hide App.", 15f,
                     pal.text2, null);
             t.setGravity(Gravity.CENTER);
             t.setLineSpacing(0, 1.15f);
@@ -44,6 +44,31 @@ public class HiddenAppsPane extends ListPane {
             row.addView(iv, ilp);
             TextView name = Ui.ellipsized(c, e.label, 16f, pal.text, Ui.medium(), 1);
             row.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
+            // tap the row to open the app without unhiding it
+            row.setClickable(true);
+            Rows.dim(row);
+            row.setContentDescription("Open " + e.label);
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    LauncherApp.I.apps.launch(e, v);
+                }
+            });
+            TextView add = Ui.text(c, "Add to Home", 14f, pal.text, Ui.medium());
+            add.setGravity(Gravity.CENTER);
+            add.setBackground(Gfx.pill(c, pal.field));
+            add.setPadding(Util.dp(c, 14), Util.dp(c, 8), Util.dp(c, 14), Util.dp(c, 8));
+            add.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Util.tick(v);
+                    HomeActivity.I.surface.addToHome(e);
+                }
+            });
+            Ui.pressable(add);
+            LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-2, -2);
+            alp.rightMargin = Util.dp(c, 8);
+            row.addView(add, alp);
             TextView btn = Ui.text(c, "Unhide", 14f, pal.onAccent, Ui.semibold());
             btn.setGravity(Gravity.CENTER);
             btn.setBackground(Gfx.pill(c, pal.accent));
@@ -61,6 +86,6 @@ public class HiddenAppsPane extends ListPane {
             g.add(row, false);
         }
         addGroup(g);
-        body.addView(Rows.footer(c, pal, "Hidden apps don’t appear in the drawer or on Home, but you can still find them in search."));
+        body.addView(Rows.footer(c, pal, "Hidden apps stay out of the drawer’s list. Tap one here to open it, find it in search, or keep it on Home."));
     }
 }

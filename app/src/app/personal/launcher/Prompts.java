@@ -60,7 +60,7 @@ public final class Prompts {
 
     /** A sheet with one text field and a button. */
     public static Sheet text(Context c, String title, String hint, String initial, String button, final TextCallback cb) {
-        final Pal pal = HomeActivity.I.pal;
+        final Pal pal = HomeActivity.I.panePal;
         final EditText f = field(c, pal, hint, initial);
         f.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         final Sheet s = new Sheet(c, title) {
@@ -101,7 +101,7 @@ public final class Prompts {
     }
 
     public static Sheet confirm(Context c, String title, String message, String button, final Runnable action) {
-        Pal pal = HomeActivity.I.pal;
+        Pal pal = HomeActivity.I.panePal;
         final Sheet s = new Sheet(c, title);
         if (message != null) {
             TextView m = Ui.text(c, message, 14.5f, pal.text2, null);
@@ -110,9 +110,9 @@ public final class Prompts {
             m.setPadding(Util.dp(c, 28), 0, Util.dp(c, 28), Util.dp(c, 12));
             s.body.addView(m, new LinearLayout.LayoutParams(-1, -2));
         }
-        TextView b = Ui.text(c, button, 16.5f, 0xFFFFFFFF, Ui.semibold());
+        TextView b = Ui.text(c, button, 16.5f, pal.onDanger, Ui.semibold());
         b.setGravity(Gravity.CENTER);
-        b.setBackground(Gfx.pill(c, Rows.RED));
+        b.setBackground(Gfx.pill(c, pal.danger));
         Ui.pressable(b);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, Util.dp(c, 50));
         blp.setMargins(Util.dp(c, 16), 0, Util.dp(c, 16), Util.dp(c, 8));

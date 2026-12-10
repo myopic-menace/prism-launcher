@@ -27,7 +27,7 @@ public class SettingsView extends ListPane {
     private TextView dtVal;
 
     private static LinearLayout segRow(Context c, String label, String[] opts, int sel, Rows.Choice ch) {
-        Pal pal = HomeActivity.I.pal;
+        Pal pal = HomeActivity.I.panePal;
         LinearLayout r = new LinearLayout(c);
         r.setOrientation(LinearLayout.VERTICAL);
         r.setPadding(Util.dp(c, 16), Util.dp(c, 12), Util.dp(c, 16), Util.dp(c, 12));
@@ -258,6 +258,7 @@ public class SettingsView extends ListPane {
 
             @Override
             public void onStop(int v) {
+                if (v == p.iconSizeDp()) return;
                 p.setIconSizeDp(v);
                 surface().refreshIcons();
             }
@@ -269,6 +270,7 @@ public class SettingsView extends ListPane {
 
             @Override
             public void onStop(int v) {
+                if (v == p.labelSizeSp()) return;
                 p.setLabelSizeSp(v);
                 surface().refreshIcons();
             }
@@ -284,9 +286,19 @@ public class SettingsView extends ListPane {
             public void onChoice(int i) {
                 if (p.theme() == i) return;
                 p.setTheme(i);
-                HomeActivity.I.recreate();
+                HomeActivity.I.recreateInSettings(scroll.getScrollY());
             }
         }));
+        if (pal.night) {
+            hg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Noctilucent Glow", "Navy glass on a soft ribbon of light, behind Settings, Feeds and the reader", p.glow(),
+                    new Ui.IosSwitch.Listener() {
+                        @Override
+                        public void onChanged(boolean on) {
+                            p.setGlow(on);
+                            HomeActivity.I.recreateInSettings(scroll.getScrollY());
+                        }
+                    }));
+        }
         hg.add(new Rows.SwitchRow(c, pal, Glyphs.PAGE, "Clock & feed card", "Big clock and a feed preview on the first page", p.clockHeader(),
                 new Ui.IosSwitch.Listener() {
                     @Override
@@ -415,6 +427,7 @@ public class SettingsView extends ListPane {
             }
         });
         dg.add(hidden);
+        hiddenRow = hidden;
         LinearLayout ps = Rows.row(c, pal, Glyphs.EYEOFF, "Private space", LauncherApp.I.apps.privateStatus(), false);
         ps.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -477,9 +490,40 @@ public class SettingsView extends ListPane {
             }
         });
         src.add(folders);
+        foldersRow = folders;
         addGroup(src);
         body.addView(Rows.footer(c, pal, "Contacts and messages ask for permission the first time you search. "
                 + "Files are only searched in folders you choose."));
+
+        // ---------------------------------------------------------- quick note
+        body.addView(Rows.sectionHeader(c, pal, "Quick Note"));
+        Rows.Group ng = new Rows.Group(c, pal);
+        ng.add(segRow(c, "New lines go to", new String[]{"Top", "Bottom"}, p.noteTop() ? 0 : 1, new Rows.Choice() {
+            @Override
+            public void onChoice(int i) {
+                p.setNoteTop(i == 0);
+            }
+        }));
+        noteBarRow = new Rows.SwitchRow(c, pal, Glyphs.NOTE, "Note in notifications", "Keeps a Quick note box in the shade: tap Jot and type, in any app", NoteBar.on(c),
+                new Ui.IosSwitch.Listener() {
+                    @Override
+                    public void onChanged(boolean on) {
+                        if (on) act.turnOnNoteBar();
+                        else NoteBar.set(c, false);
+                    }
+                });
+        ng.add(noteBarRow);
+        LinearLayout tiles = Rows.row(c, pal, Glyphs.GRID, "Add Quick Settings tiles", "Quick note opens a note box over any app. Note in shade turns the notification on and off.", false);
+        tiles.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                addNoteTiles();
+            }
+        });
+        ng.add(tiles);
+        addGroup(ng);
+        body.addView(Rows.footer(c, pal, "Also: share text to Save to Prism, or choose Add to note after selecting text in any app. "
+                + "Lines go to the note you last wrote in."));
 
         // ---------------------------------------------------------- feed
         body.addView(Rows.sectionHeader(c, pal, "Feed"));
@@ -493,6 +537,7 @@ public class SettingsView extends ListPane {
             }
         });
         fg.add(feeds);
+        feedsRow = feeds;
         fg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Show images", null, p.feedImages(), new Ui.IosSwitch.Listener() {
             @Override
             public void onChanged(boolean on) {
@@ -637,7 +682,7 @@ public class SettingsView extends ListPane {
         addGroup(bg);
         body.addView(Rows.footer(c, pal, "Widgets keep their place and size. After restoring onto a new install, tap each one on Home to set it up again."));
 
-        TextView about = Ui.text(c, "Prism Launcher 3.8", 12.5f, pal.text3, null);
+        TextView about = Ui.text(c, "Prism Launcher 3.13.1", 12.5f, pal.text3, null);
         about.setGravity(Gravity.CENTER);
         about.setPadding(0, Util.dp(c, 26), 0, 0);
         body.addView(about, new LinearLayout.LayoutParams(-1, -2));
@@ -872,8 +917,8 @@ public class SettingsView extends ListPane {
                         } finally {
                             if (in != null) in.close();
                         }
-                        Backup.restore(app, new org.json.JSONObject(new String(bo.toByteArray(), "UTF-8")));
-                        msg = "Restored";
+                        String failed = Backup.restore(app, new org.json.JSONObject(new String(bo.toByteArray(), "UTF-8")));
+                        msg = failed == null ? "Restored" : "Restored, except " + failed;
                         restored = true;
                     }
                 } catch (Exception e) {
@@ -886,7 +931,7 @@ public class SettingsView extends ListPane {
                     @Override
                     public void run() {
                         Util.toast(app, m);
-                        if (re) HomeActivity.I.recreate();
+                        if (re && HomeActivity.I != null) HomeActivity.I.recreate();
                     }
                 });
             }
@@ -896,6 +941,10 @@ public class SettingsView extends ListPane {
 
     /** A setting to scroll to and highlight once the pane is open (from search). */
     String pendingFocus;
+    /** Scroll position to return to after the activity is recreated from Settings (theme, Glow). */
+    int restoreScrollY = -1;
+    private View hiddenRow, foldersRow, feedsRow;
+    private Rows.SwitchRow noteBarRow;
 
     @Override
     public void onShown() {
@@ -903,6 +952,72 @@ public class SettingsView extends ListPane {
         if (pendingFocus != null) {
             focusOn(pendingFocus);
             pendingFocus = null;
+        }
+        if (restoreScrollY >= 0) {
+            final int y = restoreScrollY;
+            restoreScrollY = -1;
+            scroll.post(new Runnable() {
+                @Override
+                public void run() {
+                    scroll.scrollTo(0, y);
+                }
+            });
+        }
+    }
+
+    /** Back from a sub-page (Hidden apps, Folders, Feeds): refresh the counts it may have changed. */
+    @Override
+    public void onUncovered() {
+        setSub(hiddenRow, hiddenSummary());
+        setSub(foldersRow, folderSummary());
+        setSub(feedsRow, feedSummary());
+        syncNoteBar();
+    }
+
+    @Override
+    public void onPermissionResult(int req, String[] perms, int[] results) {
+        super.onPermissionResult(req, perms, results);
+        syncNoteBar();
+    }
+
+    private void syncNoteBar() {
+        if (noteBarRow == null || noteBarRow.sw.isChecked() == NoteBar.on(getContext())) return;
+        noteBarRow.sw.setChecked(NoteBar.on(getContext()), true);
+    }
+
+    private static void setSub(View row, String sub) {
+        if (row == null) return;
+        View t = row.findViewWithTag("sub");
+        if (t instanceof TextView) ((TextView) t).setText(sub);
+    }
+
+    /** Asks Android to add the Quick note and Note in shade tiles, one after the other. */
+    private void addNoteTiles() {
+        final Context c = getContext();
+        final android.app.StatusBarManager sbm = c.getSystemService(android.app.StatusBarManager.class);
+        if (sbm == null) return;
+        final android.graphics.drawable.Icon icon = android.graphics.drawable.Icon.createWithBitmap(NoteBar.glyph());
+        final java.util.concurrent.Executor main = c.getMainExecutor();
+        try {
+            sbm.requestAddTileService(new android.content.ComponentName(c, QuickNoteTile.class), "Quick note", icon, main,
+                    new java.util.function.Consumer<Integer>() {
+                        @Override
+                        public void accept(Integer result) {
+                            try {
+                                sbm.requestAddTileService(new android.content.ComponentName(c, NoteBarTile.class), "Note in shade", icon, main,
+                                        new java.util.function.Consumer<Integer>() {
+                                            @Override
+                                            public void accept(Integer r2) {
+                                            }
+                                        });
+                            } catch (Exception e) {
+                                ErrorLog.record("Adding the Note in shade tile", e);
+                            }
+                        }
+                    });
+        } catch (Exception e) {
+            ErrorLog.record("Adding the Quick note tile", e);
+            Util.toast(c, "Add them from the Quick Settings editor instead");
         }
     }
 
@@ -953,7 +1068,7 @@ public class SettingsView extends ListPane {
     private static TextView findText(android.view.ViewGroup g, String title) {
         for (int i = 0; i < g.getChildCount(); i++) {
             View c = g.getChildAt(i);
-            if (c instanceof TextView && title.contentEquals(((TextView) c).getText())) return (TextView) c;
+            if (c instanceof TextView && title.equalsIgnoreCase(String.valueOf(((TextView) c).getText()))) return (TextView) c;
             if (c instanceof android.view.ViewGroup) {
                 TextView r = findText((android.view.ViewGroup) c, title);
                 if (r != null) return r;

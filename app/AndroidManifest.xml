@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="app.personal.launcher"
-    android:versionCode="29"
-    android:versionName="3.8">
+    android:versionCode="36"
+    android:versionName="3.13.1">
     <uses-sdk android:minSdkVersion="36" android:targetSdkVersion="36" />
 
     <uses-permission android:name="android.permission.INTERNET" />
@@ -21,7 +21,7 @@
 
     <application
         android:name=".LauncherApp"
-        android:label="Prism"
+        android:label="Prism Launcher"
         android:icon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.DeviceDefault.Wallpaper.NoTitleBar"
         android:allowBackup="false"
@@ -31,7 +31,7 @@
 
         <activity
             android:name=".HomeActivity"
-            android:label="Prism"
+            android:label="Prism Launcher"
             android:icon="@mipmap/ic_launcher"
             android:exported="true"
             android:launchMode="singleTask"
@@ -66,6 +66,59 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".QuickNoteActivity"
+            android:label="Quick note"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:windowSoftInputMode="adjustResize|stateAlwaysVisible"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" />
+
+        <activity
+            android:name=".AddToNoteActivity"
+            android:label="Add to note"
+            android:icon="@mipmap/ic_launcher"
+            android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".QuickNoteTile"
+            android:label="Quick note"
+            android:icon="@drawable/qs_note"
+            android:exported="true"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".NoteBarTile"
+            android:label="Note in shade"
+            android:icon="@drawable/qs_notebar"
+            android:exported="true"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name=".NoteBarReceiver"
+            android:exported="false" />
 
         <service
             android:name=".BadgeService"

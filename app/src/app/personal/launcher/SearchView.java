@@ -626,7 +626,14 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
         final LinearLayout secPeople = newSection();
         final Commands.PersonQuery person = Commands.person(q);
         if (person != null) people(secPeople, person, g);
-        final String calc = Calc.eval(q);
+        // a typed command that already answers (calculator "= …" or a unit conversion) wins,
+        // so the same sum or conversion doesn't show twice with different rounding
+        boolean cmdCalc = false, cmdConv = false;
+        for (Commands.Command cmd : cmds) {
+            if (cmd.title != null && cmd.title.startsWith("= ")) cmdCalc = true;
+            if (cmd.glyph == Glyphs.SLIDERS && cmd.title != null && cmd.title.contains(" = ")) cmdConv = true;
+        }
+        final String calc = cmdCalc ? null : Calc.eval(q);
         if (calc != null) {
             top.add(resultRow(Glyphs.PLUS, "= " + calc, "Tap to copy", new Runnable() {
                 @Override
@@ -641,7 +648,7 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
                 }
             };
         }
-        final String conv = calc == null ? Units.convert(q) : null;
+        final String conv = calc == null && !cmdCalc && !cmdConv ? Units.convert(q) : null;
         if (conv != null) {
             top.add(resultRow(Glyphs.PLUS, "= " + conv, "Tap to copy", new Runnable() {
                 @Override
@@ -870,12 +877,18 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
                             fillFewData(secMessages, "Messages", hits, new Maker<String[]>() {
                                 @Override
                                 public View make(final String[] h) {
-                                    String who = h[3] != null ? h[3] : h[0];
+                                    // a draft has no address
+                                    String who = h[3] != null ? h[3] : h[0] != null ? h[0] : "Draft";
                                     String when = Util.relativeTime(Long.parseLong(h[2]));
                                     return resultRow(Glyphs.PAGE, who + "  ·  " + when, h[1], new Runnable() {
                                         @Override
                                         public void run() {
-                                            act.startSafely(new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + h[0])));
+                                            if (h[0] != null) {
+                                                act.startSafely(new Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", h[0], null)));
+                                            } else {
+                                                act.startSafely(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN,
+                                                        Intent.CATEGORY_APP_MESSAGING).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                                            }
                                         }
                                     });
                                 }
