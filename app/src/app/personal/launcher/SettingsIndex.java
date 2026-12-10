@@ -1,0 +1,107 @@
+package app.personal.launcher;
+
+import android.content.Intent;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/** Searchable index of system settings pages (and this launcher's own). */
+public final class SettingsIndex {
+    private SettingsIndex() {}
+
+    public static final class Entry {
+        public final String title, keywords, action;
+        public final int glyph;
+        public final boolean own;
+
+        Entry(String title, String keywords, String action, int glyph, boolean own) {
+            this.title = title;
+            this.keywords = keywords.toLowerCase(Locale.ROOT);
+            this.action = action;
+            this.glyph = glyph;
+            this.own = own;
+        }
+
+        public Intent intent() {
+            return new Intent(action);
+        }
+    }
+
+    private static final List<Entry> ALL = new ArrayList<Entry>();
+
+    private static void s(String title, String kw, String action) {
+        ALL.add(new Entry(title, kw, action, Glyphs.SLIDERS, false));
+    }
+
+    private static void own(String title, String kw, int glyph) {
+        ALL.add(new Entry(title, kw, null, glyph, true));
+    }
+
+    static {
+        s("Wi‑Fi", "wifi wi-fi wireless network internet hotspot", "android.settings.WIFI_SETTINGS");
+        s("Network & internet", "network internet mobile data sim cellular roaming", "android.settings.WIRELESS_SETTINGS");
+        s("Bluetooth", "bluetooth pair devices headphones", "android.settings.BLUETOOTH_SETTINGS");
+        s("Airplane mode", "airplane flight mode radio", "android.settings.AIRPLANE_MODE_SETTINGS");
+        s("Display", "display brightness dark theme screen timeout font size", "android.settings.DISPLAY_SETTINGS");
+        s("Sound & vibration", "sound volume ringtone vibration silent", "android.settings.SOUND_SETTINGS");
+        s("Notifications", "notifications alerts", "android.settings.NOTIFICATION_SETTINGS");
+        s("Do Not Disturb", "do not disturb dnd focus zen priority", "android.settings.ZEN_MODE_SETTINGS");
+        s("Battery", "battery power saver usage charging", "android.settings.BATTERY_SAVER_SETTINGS");
+        s("Storage", "storage space files free", "android.settings.INTERNAL_STORAGE_SETTINGS");
+        s("Apps", "apps applications permissions installed", "android.settings.MANAGE_ALL_APPLICATIONS_SETTINGS");
+        s("Default apps", "default apps browser launcher home sms dialer", "android.settings.MANAGE_DEFAULT_APPS_SETTINGS");
+        s("Permission manager", "permissions privacy microphone camera location access", "android.intent.action.MANAGE_PERMISSIONS");
+        s("Location", "location gps", "android.settings.LOCATION_SOURCE_SETTINGS");
+        s("Security", "security lock screen fingerprint face unlock pin password", "android.settings.SECURITY_SETTINGS");
+        s("Privacy", "privacy dashboard clipboard", "android.settings.PRIVACY_SETTINGS");
+        s("Accessibility", "accessibility talkback magnification", "android.settings.ACCESSIBILITY_SETTINGS");
+        s("Date & time", "date time clock timezone", "android.settings.DATE_SETTINGS");
+        s("Languages", "language locale region", "android.settings.LOCALE_SETTINGS");
+        s("Keyboard", "keyboard input method typing", "android.settings.INPUT_METHOD_SETTINGS");
+        s("NFC", "nfc tap pay tap to pay contactless", "android.settings.NFC_SETTINGS");
+        s("VPN", "vpn private network", "android.settings.VPN_SETTINGS");
+        s("Accounts & sync", "accounts sync backup", "android.settings.SYNC_SETTINGS");
+        s("Developer options", "developer options usb debugging adb", "android.settings.APPLICATION_DEVELOPMENT_SETTINGS");
+        s("About phone", "about phone device info version build model", "android.settings.DEVICE_INFO_SETTINGS");
+        s("Wallpaper", "wallpaper background", "android.intent.action.SET_WALLPAPER");
+        s("Settings", "settings system", "android.settings.SETTINGS");
+        own("Launcher settings", "launcher settings prism home screen", Glyphs.SLIDERS);
+        own("Icon style", "icon style glass themed material you original", Glyphs.GRID);
+        own("Hidden apps", "hidden apps unhide", Glyphs.EYEOFF);
+        own("Search engine", "search engine web duckduckgo google brave", Glyphs.SEARCH);
+        own("RSS feeds", "rss feeds subscriptions opml import export", Glyphs.RSS);
+        // every Prism setting, so typing its name goes straight to it
+        String[][] mine = {
+            {"Colours & Gradient", "colors colours gradient presets hue look glass smoked clear frosted neon holographic chrome orbs hud engraved floating prism shimmer tilt shimmer floor reflection category hues dock style dock strength"},
+            {"Uniform tiles", "uniform tiles same tile"}, {"Tinted glyphs", "tinted glyphs accent colour"},
+            {"Gradient glyphs", "gradient glyphs"}, {"Icon pack", "icon pack theme"},
+            {"Notification badges", "notification badges dots counts"}, {"Icon labels", "icon labels names text"},
+            {"Theme", "theme cyan material you mono"}, {"Clock & feed card", "clock feed card header"},
+            {"Tilt-reactive glass", "tilt reactive glass motion sensor light"}, {"Icon depth", "icon depth parallax 3d float"},
+            {"Search pill", "search pill bar dock"}, {"Columns", "columns grid size"}, {"Rows", "rows grid size"},
+            {"Folders", "folders"}, {"Double-tap Home", "double tap home gesture assistant"},
+            {"Categories", "categories chips drawer groups"}, {"Search at the bottom", "search bottom drawer bar"},
+            {"Private space", "private space hidden profile"}, {"Web suggestions", "web suggestions autocomplete"},
+            {"Show images", "feed images pictures"}, {"Settle-in", "settle in animation unlock"},
+            {"Wallpaper parallax", "wallpaper parallax scroll"}, {"Moving aurora", "aurora moving glow background"},
+            {"Charging glow", "charging glow plug in"}, {"Drawer wave", "drawer wave animation"}, {"Glyph lift", "glyph lift launch open animation"},
+            {"Background blur", "background blur"}, {"Haptic feedback", "haptic feedback vibration"},
+            {"Error log", "error log crash bug"}, {"Reset Home layout", "reset home layout"},
+            {"Back up…", "backup back up export"}, {"Restore…", "restore import backup"},
+        };
+        for (String[] m : mine) own(m[0], m[1].toLowerCase(Locale.ROOT), Glyphs.SLIDERS);
+    }
+
+    public static List<Entry> match(String q) {
+        String ql = q.toLowerCase(Locale.ROOT);
+        List<Entry> first = new ArrayList<Entry>(), rest = new ArrayList<Entry>();
+        for (Entry e : ALL) {
+            String t = e.title.toLowerCase(Locale.ROOT);
+            if (t.startsWith(ql)) first.add(e);
+            else if (t.contains(ql) || e.keywords.contains(ql)) rest.add(e);
+        }
+        first.addAll(rest);
+        return first.size() > 5 ? new ArrayList<Entry>(first.subList(0, 5)) : first;
+    }
+}

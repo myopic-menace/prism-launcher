@@ -1,0 +1,148 @@
+package app.personal.launcher;
+
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.util.Locale;
+
+/** Tiny expression evaluator for the search bar. */
+public final class Calc {
+    private final String s;
+    private int pos;
+    private boolean complex;
+
+    private Calc(String s) {
+        this.s = s;
+    }
+
+    /** @return formatted result, or null if the text is not a calculation worth showing. */
+    public static String eval(String input) {
+        if (input == null) return null;
+        String t = input.toLowerCase(Locale.ROOT).replace(" ", "").replace(",", "").replace('×', '*')
+                .replace('÷', '/').replace('−', '-');
+        if (t.length() < 2 || t.length() > 80) return null;
+        boolean hasDigit = false;
+        for (int i = 0; i < t.length(); i++) if (Character.isDigit(t.charAt(i))) hasDigit = true;
+        if (!hasDigit) return null;
+        if (t.endsWith("=")) t = t.substring(0, t.length() - 1);
+        Calc c = new Calc(t);
+        try {
+            double v = c.expr();
+            if (c.pos != t.length() || !c.complex) return null;
+            if (Double.isNaN(v) || Double.isInfinite(v)) return null;
+            return format(v);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    static String format(double v) {
+        if (Math.abs(v - Math.rint(v)) < 1e-9 && Math.abs(v) < 1e15) return String.valueOf((long) Math.rint(v));
+        return new BigDecimal(v).round(new MathContext(10)).stripTrailingZeros().toPlainString();
+    }
+
+    private double expr() {
+        double v = term();
+        while (pos < s.length()) {
+            char c = s.charAt(pos);
+            if (c == '+') {
+                pos++;
+                complex = true;
+                v += term();
+            } else if (c == '-') {
+                pos++;
+                complex = true;
+                v -= term();
+            } else break;
+        }
+        return v;
+    }
+
+    private double term() {
+        double v = power();
+        while (pos < s.length()) {
+            char c = s.charAt(pos);
+            if (c == '*') {
+                pos++;
+                complex = true;
+                v *= power();
+            } else if (c == '/') {
+                pos++;
+                complex = true;
+                v /= power();
+            } else break;
+        }
+        return v;
+    }
+
+    private double power() {
+        double b = unary();
+        if (pos < s.length() && s.charAt(pos) == '^') {
+            pos++;
+            complex = true;
+            return Math.pow(b, power());
+        }
+        return b;
+    }
+
+    private double unary() {
+        if (pos < s.length()) {
+            char c = s.charAt(pos);
+            if (c == '-') {
+                pos++;
+                return -unary();
+            }
+            if (c == '+') {
+                pos++;
+                return unary();
+            }
+        }
+        double v = primary();
+        while (pos < s.length() && s.charAt(pos) == '%') {
+            pos++;
+            complex = true;
+            v /= 100.0;
+        }
+        return v;
+    }
+
+    private double primary() {
+        if (pos >= s.length()) throw new IllegalArgumentException();
+        char c = s.charAt(pos);
+        if (c == '(') {
+            pos++;
+            complex = true;
+            double v = expr();
+            if (pos >= s.length() || s.charAt(pos) != ')') throw new IllegalArgumentException();
+            pos++;
+            return v;
+        }
+        if (Character.isDigit(c) || c == '.') {
+            int st = pos;
+            while (pos < s.length() && (Character.isDigit(s.charAt(pos)) || s.charAt(pos) == '.')) pos++;
+            return Double.parseDouble(s.substring(st, pos));
+        }
+        if (Character.isLetter(c)) {
+            int st = pos;
+            while (pos < s.length() && Character.isLetter(s.charAt(pos))) pos++;
+            String id = s.substring(st, pos);
+            if (id.equals("pi")) return Math.PI;
+            if (id.equals("e")) return Math.E;
+            if (pos < s.length() && s.charAt(pos) == '(') {
+                pos++;
+                double a = expr();
+                if (pos >= s.length() || s.charAt(pos) != ')') throw new IllegalArgumentException();
+                pos++;
+                complex = true;
+                if (id.equals("sqrt")) return Math.sqrt(a);
+                if (id.equals("sin")) return Math.sin(Math.toRadians(a));
+                if (id.equals("cos")) return Math.cos(Math.toRadians(a));
+                if (id.equals("tan")) return Math.tan(Math.toRadians(a));
+                if (id.equals("ln")) return Math.log(a);
+                if (id.equals("log")) return Math.log10(a);
+                if (id.equals("abs")) return Math.abs(a);
+                if (id.equals("round")) return Math.rint(a);
+            }
+        }
+        throw new IllegalArgumentException();
+    }
+}

@@ -1,0 +1,95 @@
+package app.personal.launcher;
+
+import android.content.ComponentName;
+import android.content.pm.LauncherActivityInfo;
+import android.os.UserHandle;
+
+public final class AppEntry {
+    public final ComponentName cn;
+    public final String pkg, cls, label, origLabel;
+    /** Keys built once: hiding/grouping (package + profile), per-activity, and for badges. */
+    private final String key, componentKey;
+    public final String badgeKey;
+    /** Lower-case label without accents, and the first letter of each word: for search. */
+    private final String matchKey, initials;
+    public final UserHandle user;
+    public final long serial;
+    public final boolean isWork;
+    /** In the private space: shown only in the drawer's Private section, never saved anywhere. */
+    public final boolean isPrivate;
+    public final LauncherActivityInfo info;
+    public int category;
+
+    public AppEntry(LauncherActivityInfo info, String origLabel, String label, long serial, boolean isWork, int category) {
+        this(info, origLabel, label, serial, isWork, false, category);
+    }
+
+    public AppEntry(LauncherActivityInfo info, String origLabel, String label, long serial, boolean isWork, boolean isPrivate, int category) {
+        this.isPrivate = isPrivate;
+        this.info = info;
+        this.cn = info.getComponentName();
+        this.pkg = cn.getPackageName();
+        this.cls = cn.getClassName();
+        this.origLabel = origLabel;
+        this.label = label;
+        this.matchKey = fold(label);
+        StringBuilder in = new StringBuilder();
+        boolean start = true;
+        for (int i = 0; i < matchKey.length(); i++) {
+            char ch = matchKey.charAt(i);
+            boolean word = Character.isLetterOrDigit(ch);
+            if (word && start) in.append(ch);
+            start = !word;
+        }
+        this.initials = in.toString();
+        this.user = info.getUser();
+        this.serial = serial;
+        this.isWork = isWork;
+        this.category = category;
+        this.key = pkg + "|" + serial;
+        this.componentKey = cn.flattenToShortString() + "|" + serial;
+        this.badgeKey = Badges.keyFor(pkg, serial);
+    }
+
+    private static final java.util.regex.Pattern MARKS = java.util.regex.Pattern.compile("\\p{M}+");
+
+    /** Lower case with accents removed, so "cafe" finds "Café". */
+    public static String fold(String s) {
+        if (s == null) return "";
+        String n = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD);
+        return MARKS.matcher(n).replaceAll("").toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /**
+     * How well a search matches this app: 0 not at all; higher is better. Name start beats a
+     * later word, which beats initials ("gm" for Google Maps), which beats anywhere in the name.
+     * @param q the query, already passed through {@link #fold(String)}
+     */
+    public int match(String q) {
+        if (q.length() == 0) return 1;
+        if (matchKey.startsWith(q)) return 5;
+        int i = matchKey.indexOf(q);
+        while (i > 0) {
+            if (!Character.isLetterOrDigit(matchKey.charAt(i - 1))) return 4;
+            i = matchKey.indexOf(q, i + 1);
+        }
+        if (q.length() >= 2 && initials.startsWith(q)) return 3;
+        if (matchKey.contains(q)) return 2;
+        if (q.length() >= 3 && pkg.contains(q)) return 1;
+        return 0;
+    }
+
+    /** Hide / grouping key: package and profile. */
+    public String key() {
+        return key;
+    }
+
+    public String componentKey() {
+        return componentKey;
+    }
+
+    /** True when the search is exactly this app's name (ignoring case and accents). */
+    public boolean isExact(String folded) {
+        return matchKey.equals(folded);
+    }
+}

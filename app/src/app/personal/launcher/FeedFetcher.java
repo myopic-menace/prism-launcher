@@ -1,0 +1,224 @@
+package app.personal.launcher;
+
+import android.util.Xml;
+
+import org.xmlpull.v1.XmlPullParser;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.Charset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** Small, dependency-free HTTP client plus feed discovery. */
+public final class FeedFetcher {
+    private FeedFetcher() {}
+
+    public static final String UA = "Mozilla/5.0 (Android 16; Mobile; rv:130.0) Gecko/130.0 Firefox/130.0 Prism/1.0";
+
+    public static final class Response {
+        public int code;
+        public byte[] body = new byte[0];
+        public String contentType, etag, lastModified, finalUrl;
+    }
+
+    public static final class Found {
+        public String feedUrl, etag, lastModified;
+        public FeedParser.Result result;
+    }
+
+    /** Cleartext is blocked by the platform, so always prefer https. */
+    static String upgrade(String url) {
+        if (url.startsWith("http://")) return "https://" + url.substring(7);
+        return url;
+    }
+
+    public static String resolve(String base, String rel) {
+        if (rel == null) return null;
+        rel = rel.trim();
+        if (rel.length() == 0) return rel;
+        try {
+            if (base == null) return rel;
+            return new URL(new URL(base), rel).toString();
+        } catch (Exception e) {
+            return rel;
+        }
+    }
+
+    public static Response get(String url, String etag, String lastModified, int maxBytes) throws IOException {
+        String cur = upgrade(url.trim());
+        for (int hop = 0; hop < 7; hop++) {
+            URL u = new URL(cur);
+            String proto = u.getProtocol();
+            if (!proto.equals("http") && !proto.equals("https")) throw new IOException("Unsupported URL: " + cur);
+            HttpURLConnection c = (HttpURLConnection) u.openConnection();
+            try {
+                c.setConnectTimeout(12000);
+                c.setReadTimeout(20000);
+                c.setInstanceFollowRedirects(false);
+                c.setRequestProperty("User-Agent", UA);
+                c.setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/feed+json,"
+                        + " application/xml;q=0.9, text/xml;q=0.8, text/html;q=0.7, */*;q=0.5");
+                if (etag != null) c.setRequestProperty("If-None-Match", etag);
+                if (lastModified != null) c.setRequestProperty("If-Modified-Since", lastModified);
+                int code = c.getResponseCode();
+                if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                    String loc = c.getHeaderField("Location");
+                    if (loc == null) throw new IOException("Redirect without Location");
+                    cur = upgrade(resolve(cur, loc));
+                    continue;
+                }
+                Response r = new Response();
+                r.code = code;
+                r.finalUrl = cur;
+                r.contentType = c.getContentType();
+                r.etag = c.getHeaderField("ETag");
+                r.lastModified = c.getHeaderField("Last-Modified");
+                if (code == 304) return r;
+                if (code >= 400) throw new IOException("HTTP " + code);
+                r.body = readAll(c.getInputStream(), maxBytes);
+                return r;
+            } finally {
+                c.disconnect();
+            }
+        }
+        throw new IOException("Too many redirects");
+    }
+
+    private static byte[] readAll(InputStream in, int max) throws IOException {
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream(16 * 1024);
+            byte[] buf = new byte[16 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+                if (out.size() > max) throw new IOException("Response too large");
+            }
+            return out.toByteArray();
+        } finally {
+            in.close();
+        }
+    }
+
+    static Charset charsetOf(Response r) {
+        if (r.contentType != null) {
+            Matcher m = CHARSET.matcher(r.contentType);
+            if (m.find()) {
+                try {
+                    return Charset.forName(m.group(1));
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        return Charset.forName("UTF-8");
+    }
+
+    public static String text(Response r) {
+        return new String(r.body, charsetOf(r));
+    }
+
+    // ------------------------------------------------------------- parsing
+
+    public static FeedParser.Result parseBytes(byte[] body, String baseUrl) throws Exception {
+        int start = 0;
+        // skip UTF-8 BOM and leading whitespace so strict parsers do not choke
+        if (body.length >= 3 && (body[0] & 0xff) == 0xEF && (body[1] & 0xff) == 0xBB && (body[2] & 0xff) == 0xBF) start = 3;
+        while (start < body.length && (body[start] == ' ' || body[start] == '\n' || body[start] == '\r' || body[start] == '\t')) start++;
+        if (start < body.length && body[start] == '{') {
+            return FeedParser.parseJson(new String(body, start, body.length - start, Charset.forName("UTF-8")), baseUrl);
+        }
+        XmlPullParser xp = Xml.newPullParser();
+        xp.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true);
+        xp.setInput(new ByteArrayInputStream(body, start, body.length - start), null);
+        return FeedParser.parse(xp, baseUrl);
+    }
+
+    private static boolean looksLikeFeed(Response r) {
+        int n = Math.min(r.body.length, 3000);
+        String head = new String(r.body, 0, n, Charset.forName("UTF-8")).toLowerCase(Locale.ROOT);
+        if (head.contains("<html") || head.contains("<!doctype html")) return false;
+        return head.contains("<rss") || head.contains("<feed") || head.contains("<rdf:rdf")
+                || (head.trim().startsWith("{") && head.contains("\"items\""));
+    }
+
+    private static Found tryFeed(Response r, String url) {
+        if (r.body == null || r.body.length == 0 || !looksLikeFeed(r)) return null;
+        try {
+            Found f = new Found();
+            f.result = parseBytes(r.body, r.finalUrl != null ? r.finalUrl : url);
+            f.feedUrl = r.finalUrl != null ? r.finalUrl : url;
+            f.etag = r.etag;
+            f.lastModified = r.lastModified;
+            return f;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    // ----------------------------------------------------------- discovery
+
+    private static final Pattern CHARSET = Pattern.compile("charset=([\\w-]+)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern HREF = Pattern.compile("href\\s*=\\s*[\"']([^\"']+)[\"']", Pattern.CASE_INSENSITIVE);
+    private static final Pattern LINK_TAG = Pattern.compile("<link\\b[^>]*>", Pattern.CASE_INSENSITIVE);
+
+    static List<String> findAlternates(String html, String base) {
+        List<String> out = new ArrayList<String>();
+        Matcher m = LINK_TAG.matcher(html);
+        while (m.find()) {
+            String tag = m.group();
+            String low = tag.toLowerCase(Locale.ROOT);
+            if (!low.contains("alternate")) continue;
+            if (!(low.contains("rss+xml") || low.contains("atom+xml") || low.contains("feed+json"))) continue;
+            Matcher h = HREF.matcher(tag);
+            if (!h.find()) continue;
+            String href = resolve(base, h.group(1).replace("&amp;", "&"));
+            if (href.toLowerCase(Locale.ROOT).contains("comments")) continue;
+            if (!out.contains(href)) out.add(href);
+        }
+        return out;
+    }
+
+    /** Accepts a feed URL, a site URL, or a bare domain; returns the first working feed. */
+    public static Found discover(String input) throws Exception {
+        String url = Util.ensureScheme(input);
+        Response r = get(url, null, null, 6000000);
+        Found f = tryFeed(r, url);
+        if (f != null) return f;
+        String html = text(r);
+        List<String> cands = findAlternates(html, r.finalUrl);
+        for (String c : cands) {
+            try {
+                Response rr = get(c, null, null, 6000000);
+                Found ff = tryFeed(rr, c);
+                if (ff != null) return ff;
+            } catch (Exception ignored) {
+            }
+        }
+        String origin;
+        try {
+            URL u = new URL(r.finalUrl);
+            origin = u.getProtocol() + "://" + u.getHost() + (u.getPort() > 0 ? ":" + u.getPort() : "");
+        } catch (Exception e) {
+            origin = url;
+        }
+        String[] paths = {"/feed", "/feed/", "/rss", "/rss.xml", "/atom.xml", "/feed.xml", "/index.xml",
+            "/feeds/posts/default", "/blog/feed", "/feed.json"};
+        for (String path : paths) {
+            try {
+                String c = origin + path;
+                Response rr = get(c, null, null, 6000000);
+                Found ff = tryFeed(rr, c);
+                if (ff != null) return ff;
+            } catch (Exception ignored) {
+            }
+        }
+        throw new IOException("No feed found at " + Util.host(url));
+    }
+}

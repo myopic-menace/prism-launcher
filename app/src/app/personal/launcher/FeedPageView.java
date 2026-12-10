@@ -1,0 +1,912 @@
+package app.personal.launcher;
+
+import android.animation.ValueAnimator;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Rect;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.BaseAdapter;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** The leftmost page: your feed, newest first. */
+public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.Listener {
+    private final HomeActivity act;
+    private final Pal pal;
+    private final LinearLayout column;
+    private final TextView title;
+    private final TextView countV;
+    private final Ui.IconButton markBtn, manageBtn, searchBtn;
+    private String query = "";
+    private final Rows.Segmented segmented;
+    private final HorizontalScrollView chipScroll;
+    private final LinearLayout chips;
+    private final ListView list;
+    private final LinearLayout emptyBox;
+    private final TextView emptyTitle, emptySub, emptyBtn;
+    private final View pullIndicator;
+    private final ArticleAdapter adapter = new ArticleAdapter();
+    private List<Article> items = new ArrayList<Article>();
+    private int loadGen;
+    private ValueAnimator spin;
+    private float pull;
+    private float lastY;
+    private boolean pulling;
+    private int insetTop, insetBottom;
+    private static long lastAuto;
+    private boolean attached;
+
+    private static final String[] FILTERS = {"Unread", "All", "Saved"};
+
+    public FeedPageView(Context c) {
+        super(c);
+        act = HomeActivity.I;
+        pal = act.pal;
+        if (pal.night) setBackground(new Gfx.Orbs(c, 0xF2090C13, Gfx.gradA(pal), Gfx.gradB(pal)).drift());
+        else setBackgroundColor(pal.surface);
+
+        column = new LinearLayout(c);
+        column.setOrientation(LinearLayout.VERTICAL);
+        addView(column, new FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout head = new LinearLayout(c);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(Util.dp(c, 20), Util.dp(c, 6), Util.dp(c, 8), 0);
+        title = Ui.text(c, "Feed", 32f, pal.text, Ui.bold());
+        countV = Ui.text(c, "", 12.5f, pal.accent, Ui.medium());
+        LinearLayout titleCol = new LinearLayout(c);
+        titleCol.setOrientation(LinearLayout.VERTICAL);
+        titleCol.addView(title, new LinearLayout.LayoutParams(-2, -2));
+        LinearLayout.LayoutParams cvl = new LinearLayout.LayoutParams(-2, -2);
+        cvl.topMargin = Util.dp(c, 2);
+        titleCol.addView(countV, cvl);
+        head.addView(titleCol, new LinearLayout.LayoutParams(0, -2, 1f));
+        searchBtn = new Ui.IconButton(c, Glyphs.SEARCH, pal.accent, 24f);
+        searchBtn.setContentDescription("Search articles");
+        markBtn = new Ui.IconButton(c, Glyphs.CHECKALL, pal.accent, 24f);
+        markBtn.setContentDescription("Mark all as read");
+        manageBtn = new Ui.IconButton(c, Glyphs.SLIDERS, pal.accent, 24f);
+        manageBtn.setContentDescription("Manage feeds");
+        head.addView(searchBtn, new LinearLayout.LayoutParams(Util.dp(c, 44), Util.dp(c, 44)));
+        head.addView(markBtn, new LinearLayout.LayoutParams(Util.dp(c, 44), Util.dp(c, 44)));
+        head.addView(manageBtn, new LinearLayout.LayoutParams(Util.dp(c, 44), Util.dp(c, 44)));
+        column.addView(head, new LinearLayout.LayoutParams(-1, -2));
+
+        segmented = new Rows.Segmented(c, pal, FILTERS, LauncherApp.I.prefs.getInt("feed_filter", 0), new Rows.Choice() {
+            @Override
+            public void onChoice(int index) {
+                LauncherApp.I.prefs.putInt("feed_filter", index);
+                FeedDb.clearKept();
+                load();
+            }
+        });
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, Util.dp(c, 34));
+        slp.leftMargin = Util.dp(c, 16);
+        slp.rightMargin = Util.dp(c, 16);
+        slp.topMargin = Util.dp(c, 10);
+        column.addView(segmented, slp);
+
+        chipScroll = new HorizontalScrollView(c);
+        chipScroll.setHorizontalScrollBarEnabled(false);
+        chipScroll.setOverScrollMode(OVER_SCROLL_IF_CONTENT_SCROLLS);
+        chips = new LinearLayout(c);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        chips.setPadding(Util.dp(c, 12), Util.dp(c, 4), Util.dp(c, 12), Util.dp(c, 4));
+        chipScroll.addView(chips, new FrameLayout.LayoutParams(-2, -2));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, -2);
+        clp.topMargin = Util.dp(c, 6);
+        column.addView(chipScroll, clp);
+
+        FrameLayout body = new FrameLayout(c);
+        list = new ListView(c);
+        list.setDivider(null);
+        list.setDividerHeight(0);
+        list.setSelector(android.R.color.transparent);
+        list.setVerticalScrollBarEnabled(false);
+        list.setClipToPadding(false);
+        list.setOverScrollMode(OVER_SCROLL_NEVER);
+        list.setAdapter(adapter);
+        body.addView(list, new FrameLayout.LayoutParams(-1, -1));
+
+        emptyBox = new LinearLayout(c);
+        emptyBox.setOrientation(LinearLayout.VERTICAL);
+        emptyBox.setGravity(Gravity.CENTER);
+        emptyBox.setPadding(Util.dp(c, 36), 0, Util.dp(c, 36), Util.dp(c, 60));
+        Ui.IconButton eg = new Ui.IconButton(c, Glyphs.RSS, pal.text3, 44f);
+        eg.setClickable(false);
+        emptyBox.addView(eg, new LinearLayout.LayoutParams(Util.dp(c, 64), Util.dp(c, 64)));
+        emptyTitle = Ui.text(c, "", 19f, pal.text, Ui.semibold());
+        emptyTitle.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams etl = new LinearLayout.LayoutParams(-2, -2);
+        etl.topMargin = Util.dp(c, 12);
+        emptyBox.addView(emptyTitle, etl);
+        emptySub = Ui.text(c, "", 14.5f, pal.text2, null);
+        emptySub.setGravity(Gravity.CENTER);
+        emptySub.setLineSpacing(0, 1.15f);
+        LinearLayout.LayoutParams esl = new LinearLayout.LayoutParams(-2, -2);
+        esl.topMargin = Util.dp(c, 6);
+        emptyBox.addView(emptySub, esl);
+        emptyBtn = Ui.text(c, "Add a feed", 16f, pal.onAccent, Ui.semibold());
+        emptyBtn.setGravity(Gravity.CENTER);
+        emptyBtn.setBackground(Gfx.accentPill(c, pal));
+        emptyBtn.setPadding(Util.dp(c, 24), Util.dp(c, 12), Util.dp(c, 24), Util.dp(c, 12));
+        LinearLayout.LayoutParams ebl = new LinearLayout.LayoutParams(-2, -2);
+        ebl.topMargin = Util.dp(c, 18);
+        emptyBox.addView(emptyBtn, ebl);
+        Ui.pressable(emptyBtn);
+        emptyBtn.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                act.openFeedManager();
+            }
+        });
+        body.addView(emptyBox, new FrameLayout.LayoutParams(-1, -1));
+        emptyBox.setVisibility(GONE);
+
+        pullIndicator = new Ui.IconButton(c, Glyphs.REFRESH, pal.accent, 22f);
+        ((Ui.IconButton) pullIndicator).circle(pal.surface);
+        pullIndicator.setAlpha(0f);
+        pullIndicator.setElevation(Util.dpf(c, 6f));
+        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(Util.dp(c, 40), Util.dp(c, 40), Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        body.addView(pullIndicator, plp);
+
+        column.addView(body, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        searchBtn.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (query.length() > 0) {
+                    // while searching, this button clears the search
+                    Util.tick(v);
+                    setQuery("");
+                    return;
+                }
+                askQuery();
+            }
+        });
+        title.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (query.length() > 0) askQuery();
+            }
+        });
+        markBtn.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                markAllRead();
+            }
+        });
+        manageBtn.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                act.openFeedManager();
+            }
+        });
+        list.setOnItemClickListener(new android.widget.AdapterView.OnItemClickListener() {
+            @Override
+            public void onItemClick(android.widget.AdapterView<?> p, View v, int pos, long id) {
+                openArticle(pos);
+            }
+        });
+        list.setOnItemLongClickListener(new android.widget.AdapterView.OnItemLongClickListener() {
+            @Override
+            public boolean onItemLongClick(android.widget.AdapterView<?> p, View v, int pos, long id) {
+                // the list plays the system long-press haptic itself
+                showArticleMenu(items.get(pos));
+                return true;
+            }
+        });
+        list.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
+            private int topSeen;
+            private final java.util.ArrayList<Long> pending = new java.util.ArrayList<Long>();
+
+            @Override
+            public void onScrollStateChanged(android.widget.AbsListView v, int state) {
+                if (state != SCROLL_STATE_IDLE || pending.isEmpty()) return;
+                final long[] ids = new long[pending.size()];
+                for (int i = 0; i < ids.length; i++) ids[i] = pending.get(i);
+                pending.clear();
+                adapter.notifyDataSetChanged();
+                LauncherApp.I.io.execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        LauncherApp.I.feedDb.setReadQuiet(ids);
+                    }
+                });
+            }
+
+            @Override
+            public void onScroll(android.widget.AbsListView v, int first, int visible, int total) {
+                if (!LauncherApp.I.prefs.getBool("feed_scroll_read", false)) return;
+                if (first <= topSeen) {
+                    topSeen = first;
+                    return;
+                }
+                if (v.getScrollY() == 0 && first > 0 && list.getChildCount() > 0) {
+                    for (int i = topSeen; i < first && i < items.size(); i++) {
+                        Article a = items.get(i);
+                        if (!a.read) {
+                            a.read = true;
+                            pending.add(a.id);
+                            FeedDb.keepVisible(a.id);
+                        }
+                    }
+                }
+                topSeen = first;
+            }
+        });
+        list.setOnTouchListener(new OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, MotionEvent e) {
+                return handlePull(e);
+            }
+        });
+    }
+
+    private void askQuery() {
+        Prompts.text(getContext(), "Search Articles", "Words in title, summary or source", query, "Search",
+                new Prompts.TextCallback() {
+                    @Override
+                    public void onText(String t) {
+                        setQuery(t.trim());
+                    }
+                }).show();
+    }
+
+    private void setQuery(String q) {
+        query = q;
+        title.setText(query.length() == 0 ? "Feed" : "“" + query + "”");
+        title.setTextSize(query.length() == 0 ? 32f : 24f);
+        searchBtn.set(query.length() == 0 ? Glyphs.SEARCH : Glyphs.CLOSE, false);
+        searchBtn.setContentDescription(query.length() == 0 ? "Search articles" : "Clear search");
+        list.setSelection(0);
+        load();
+    }
+
+    // ---------------------------------------------------------------- lifecycle
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        attached = true;
+        LauncherApp.I.feedDb.addListener(this);
+        load();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        attached = false;
+        LauncherApp.I.feedDb.removeListener(this);
+    }
+
+    @Override
+    public void onFeedDataChanged() {
+        load();
+    }
+
+    @Override
+    public void onInsets(int top, int bottom, int left, int right, int ime) {
+        insetTop = top;
+        insetBottom = bottom;
+        column.setPadding(left, top, right, 0);
+        list.setPadding(0, Util.dp(getContext(), 4), 0, bottom + Util.dp(getContext(), 48));
+    }
+
+    private boolean staleKept;
+    /** Known from the last load, so the arrival check needn't query on the UI thread. */
+    private boolean hasFeeds;
+
+    public void onSettled(boolean visible) {
+        if (!visible) {
+            // articles read during the last visit drop out of Unread the next time you come back
+            if (FeedDb.clearKept()) staleKept = true;
+            return;
+        }
+        if (staleKept) {
+            staleKept = false;
+            load();
+        }
+        long now = System.currentTimeMillis();
+        if (now - lastAuto > 15 * 60 * 1000L && hasFeeds) {
+            lastAuto = now;
+            refresh(true);
+        }
+    }
+
+    public boolean isOverHScroller(float rawX, float rawY) {
+        int[] loc = new int[2];
+        chipScroll.getLocationOnScreen(loc);
+        return rawY >= loc[1] && rawY <= loc[1] + chipScroll.getHeight() && chipScroll.getWidth() > 0;
+    }
+
+    // ---------------------------------------------------------------- data
+
+    private String scopeCategory() {
+        String s = LauncherApp.I.prefs.getString("feed_scope", "");
+        return s.startsWith("c:") ? s.substring(2) : null;
+    }
+
+    private long scopeFeed() {
+        String s = LauncherApp.I.prefs.getString("feed_scope", "");
+        if (s.startsWith("f:")) {
+            try {
+                return Long.parseLong(s.substring(2));
+            } catch (Exception e) {
+                return 0;
+            }
+        }
+        return 0;
+    }
+
+    private void load() {
+        if (!attached) return;
+        final int g = ++loadGen;
+        final int f = LauncherApp.I.prefs.getInt("feed_filter", 0);
+        final String q = query;
+        final String filter = q.length() > 0 && f == 0 ? FeedDb.ALL : (f == 0 ? FeedDb.UNREAD_KEPT : (f == 2 ? FeedDb.SAVED : FeedDb.ALL));
+        final long feedId = scopeFeed();
+        final String cat = scopeCategory();
+        LauncherApp.I.io.execute(new Runnable() {
+            @Override
+            public void run() {
+                final FeedDb db = LauncherApp.I.feedDb;
+                final List<Article> res = db.articles(filter, feedId, cat, q, 300);
+                final List<Feed> feeds = db.feeds();
+                final List<String> cats = db.categories();
+                final int unreadN = db.countArticles(FeedDb.UNREAD, 0, null, null, 999);
+                LauncherApp.I.main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (g != loadGen) return;
+                        items = res;
+                        hasFeeds = !feeds.isEmpty();
+                        countV.setText(feeds.isEmpty() ? "" : (unreadN == 0 ? "All caught up" : unreadN + (unreadN >= 999 ? "+" : "") + " unread"));
+                        adapter.notifyDataSetChanged();
+                        buildChips(feeds, cats);
+                        updateEmpty(feeds, filter);
+                    }
+                });
+            }
+        });
+    }
+
+    private void updateEmpty(List<Feed> feeds, String filter) {
+        boolean empty = items.isEmpty();
+        emptyBox.setVisibility(empty ? VISIBLE : GONE);
+        if (!empty) return;
+        if (feeds.isEmpty()) {
+            emptyTitle.setText("No feeds yet");
+            emptySub.setText("Add a site, import an OPML file, or paste a feed address.");
+            emptyBtn.setVisibility(VISIBLE);
+            emptyBtn.setText("Add a feed");
+        } else if (query.length() > 0) {
+            emptyTitle.setText("No matches");
+            emptySub.setText("Nothing found for “" + query + "”. Clear the search to see everything.");
+            emptyBtn.setVisibility(GONE);
+        } else if (FeedDb.SAVED.equals(filter)) {
+            emptyTitle.setText("Nothing saved");
+            emptySub.setText("Touch and hold an article, then choose Save.");
+            emptyBtn.setVisibility(GONE);
+        } else if (FeedDb.UNREAD_KEPT.equals(filter)) {
+            emptyTitle.setText("All caught up");
+            emptySub.setText("You’ve read everything. Pull down to check for new articles.");
+            emptyBtn.setVisibility(GONE);
+        } else {
+            emptyTitle.setText("No articles");
+            emptySub.setText("Pull down to refresh.");
+            emptyBtn.setVisibility(GONE);
+        }
+    }
+
+    private void buildChips(List<Feed> feeds, List<String> cats) {
+        Context c = getContext();
+        chips.removeAllViews();
+        String scope = LauncherApp.I.prefs.getString("feed_scope", "");
+        boolean feedGone = false;
+        if (scope.startsWith("f:")) {
+            feedGone = true;
+            for (Feed f : feeds) if (scope.equals("f:" + f.id)) feedGone = false;
+        }
+        if (feedGone || (scope.startsWith("c:") && !cats.contains(scope.substring(2)))) {
+            // the category was deleted or emptied
+            LauncherApp.I.prefs.putString("feed_scope", "");
+            scope = "";
+            load();
+        }
+        addChip("All", "", scope.length() == 0);
+        for (String cat : cats) addChip(cat, "c:" + cat, scope.equals("c:" + cat));
+        for (Feed f : feeds) addChip(f.displayTitle(), "f:" + f.id, scope.equals("f:" + f.id));
+        chipScroll.setVisibility(feeds.isEmpty() ? GONE : VISIBLE);
+    }
+
+    private void addChip(String label, final String scope, boolean selected) {
+        Context c = getContext();
+        TextView t = Ui.ellipsized(c, label, 14f, selected ? pal.onAccent : pal.text, Ui.medium(), 1);
+        t.setMaxWidth(Util.dp(c, 180));
+        t.setPadding(Util.dp(c, 14), Util.dp(c, 7), Util.dp(c, 14), Util.dp(c, 7));
+        t.setBackground(selected ? Gfx.accentPill(c, pal) : Gfx.pill(c, pal.field));
+        t.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Util.tick(v);
+                LauncherApp.I.prefs.putString("feed_scope", scope);
+                FeedDb.clearKept();
+                list.setSelection(0);
+                load();
+            }
+        });
+        if (scope.startsWith("f:")) {
+            final long fid;
+            long parsed;
+            try {
+                parsed = Long.parseLong(scope.substring(2));
+            } catch (Exception e) {
+                parsed = 0;
+            }
+            fid = parsed;
+            final String name = label;
+            t.setOnLongClickListener(new Ui.LongPress() {
+                @Override
+                public boolean onLongClick(View v) {
+                    Util.longPress(v);
+                    showFeedMenu(fid, name);
+                    return true;
+                }
+            });
+        }
+        if (scope.startsWith("c:")) {
+            final String cat = scope.substring(2);
+            t.setOnLongClickListener(new Ui.LongPress() {
+                @Override
+                public boolean onLongClick(View v) {
+                    Util.longPress(v);
+                    showCategoryMenu(cat);
+                    return true;
+                }
+            });
+        }
+        Ui.pressable(t);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.rightMargin = Util.dp(c, 8);
+        chips.addView(t, lp);
+    }
+
+    private void showFeedMenu(final long feedId, final String name) {
+        final Context c = getContext();
+        Sheet s = new Sheet(c, name);
+        s.row(Glyphs.CHECKALL, "Mark All as Read", null, false, new Runnable() {
+            @Override
+            public void run() {
+                LauncherApp.I.io.execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        LauncherApp.I.feedDb.markAllRead(feedId, null);
+                    }
+                });
+            }
+        });
+        s.row(Glyphs.SLIDERS, "Feed Settings", "Rename, category, notifications", false, new Runnable() {
+            @Override
+            public void run() {
+                act.openFeedManager();
+            }
+        });
+        s.row(Glyphs.TRASH, "Unsubscribe", "Removes the feed and its articles; saved ones are kept", true, new Runnable() {
+            @Override
+            public void run() {
+                Prompts.confirm(c, "Unsubscribe from " + name + "?", "Its articles go too, except the ones you saved.",
+                        "Unsubscribe", new Runnable() {
+                            @Override
+                            public void run() {
+                                if (LauncherApp.I.prefs.getString("feed_scope", "").equals("f:" + feedId)) {
+                                    LauncherApp.I.prefs.putString("feed_scope", "");
+                                }
+                                LauncherApp.I.io.execute(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        LauncherApp.I.feedDb.deleteFeed(feedId);
+                                    }
+                                });
+                                act.toast("Unsubscribed from " + name, null, null, null);
+                            }
+                        }).show();
+            }
+        });
+        s.show();
+    }
+
+    private void showCategoryMenu(final String cat) {
+        final Context c = getContext();
+        Sheet s = new Sheet(c, cat);
+        s.row(Glyphs.PENCIL, "Rename Category", null, false, new Runnable() {
+            @Override
+            public void run() {
+                Prompts.text(c, "Rename Category", "Name", cat, "Save", new Prompts.TextCallback() {
+                    @Override
+                    public void onText(final String t) {
+                        if (t.length() == 0) return;
+                        if (LauncherApp.I.prefs.getString("feed_scope", "").equals("c:" + cat)) {
+                            LauncherApp.I.prefs.putString("feed_scope", "c:" + t);
+                        }
+                        LauncherApp.I.io.execute(new Runnable() {
+                            @Override
+                            public void run() {
+                                LauncherApp.I.feedDb.renameCategory(cat, t);
+                            }
+                        });
+                    }
+                }).show();
+            }
+        });
+        s.row(Glyphs.TRASH, "Delete Category", "Feeds are kept", true, new Runnable() {
+            @Override
+            public void run() {
+                LauncherApp.I.io.execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        LauncherApp.I.feedDb.renameCategory(cat, null);
+                    }
+                });
+            }
+        });
+        s.show();
+    }
+
+    // ---------------------------------------------------------------- actions
+
+    public void refresh() {
+        refresh(false);
+    }
+
+    /** @param auto a background check on arrival: only speaks up when there is something new. */
+    private void refresh(final boolean auto) {
+        if (spin != null) return;
+        startSpin(!auto);
+        if (!auto) FeedDb.clearKept();
+        FeedSync.runner.execute(new Runnable() {
+            @Override
+            public void run() {
+                final int n = FeedSync.refreshAll(getContext(), false);
+                LauncherApp.I.main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        stopSpin();
+                        if (!auto || n > 0) Util.toast(getContext(), FeedSync.summary(n));
+                    }
+                });
+            }
+        });
+    }
+
+    private void startSpin(boolean showIndicator) {
+        if (spin != null) return;
+        spin = ValueAnimator.ofFloat(0f, 360f);
+        spin.setDuration(900);
+        spin.setRepeatCount(ValueAnimator.INFINITE);
+        spin.setInterpolator(new android.view.animation.LinearInterpolator());
+        spin.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override
+            public void onAnimationUpdate(ValueAnimator a) {
+                float r = (Float) a.getAnimatedValue();
+                pullIndicator.setRotation(r);
+            }
+        });
+        spin.start();
+        // a quiet check on arrival doesn't put a spinner over the first article
+        if (showIndicator) pullIndicator.animate().alpha(1f).translationY(Util.dpf(getContext(), 14f)).setDuration(160).start();
+    }
+
+    private void stopSpin() {
+        if (spin != null) {
+            spin.cancel();
+            spin = null;
+        }
+        pullIndicator.animate().alpha(0f).translationY(0f).setDuration(200).start();
+        pullIndicator.setRotation(0f);
+        settleList();
+    }
+
+    private boolean armedTick;
+
+    private void settleList() {
+        if (list.getTranslationY() == 0f) return;
+        list.animate().translationY(0f).setDuration(280)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
+    }
+
+    private boolean handlePull(MotionEvent e) {
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                lastY = e.getRawY();
+                pull = 0;
+                pulling = false;
+                break;
+            case MotionEvent.ACTION_MOVE: {
+                boolean atTop = list.getChildCount() == 0
+                        || (list.getFirstVisiblePosition() == 0 && list.getChildAt(0).getTop() >= list.getPaddingTop());
+                float dy = e.getRawY() - lastY;
+                lastY = e.getRawY();
+                if (atTop && (dy > 0 || pull > 0)) {
+                    pull = Math.max(0, pull + dy * 0.55f);
+                    pulling = pull > 4f;
+                    if (pulling && spin == null) {
+                        float t = Util.clamp(pull / Util.dpf(getContext(), 90f), 0f, 1f);
+                        pullIndicator.setAlpha(t);
+                        pullIndicator.setTranslationY(Util.lerp(-Util.dpf(getContext(), 10f), Util.dpf(getContext(), 18f), t));
+                        pullIndicator.setRotation(pull * 2f);
+                        // the list follows the finger, with resistance
+                        list.animate().cancel();
+                        list.setTranslationY(Math.min(pull * 0.8f, Util.dpf(getContext(), 120f)));
+                        if (t >= 1f && !armedTick) {
+                            armedTick = true;
+                            Util.tick(this);
+                        } else if (t < 1f) {
+                            armedTick = false;
+                        }
+                    }
+                }
+                break;
+            }
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                if (pulling && e.getActionMasked() == MotionEvent.ACTION_UP && pull > Util.dpf(getContext(), 90f) && spin == null) {
+                    Util.confirm(this);
+                    // hold the list down under the spinner while checking, like iOS
+                    list.animate().translationY(Util.dpf(getContext(), 56f)).setDuration(220)
+                            .setInterpolator(new android.view.animation.DecelerateInterpolator(2f)).start();
+                    refresh();
+                } else if (spin == null) {
+                    pullIndicator.animate().alpha(0f).translationY(0f).setDuration(180).start();
+                    settleList();
+                }
+                pull = 0;
+                pulling = false;
+                armedTick = false;
+                break;
+            default:
+                break;
+        }
+        return false;
+    }
+
+    private void markAllRead() {
+        final long feedId = scopeFeed();
+        final String cat = scopeCategory();
+        Util.confirm(this);
+        FeedDb.clearKept();
+        // while searching, only what the search shows; otherwise everything in the chosen feed or category
+        final long[] shown;
+        if (query.length() > 0) {
+            List<Long> l = new ArrayList<Long>();
+            for (Article a : items) if (!a.read) l.add(a.id);
+            shown = new long[l.size()];
+            for (int i = 0; i < shown.length; i++) shown[i] = l.get(i);
+        } else {
+            shown = null;
+        }
+        LauncherApp.I.io.execute(new Runnable() {
+            @Override
+            public void run() {
+                final FeedDb db = LauncherApp.I.feedDb;
+                final long[] ids = shown != null ? shown : db.unreadIds(feedId, cat);
+                db.markRead(ids);
+                LauncherApp.I.main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (ids.length == 0) {
+                            act.toast("Nothing unread", null, null, null);
+                            return;
+                        }
+                        act.toast(ids.length == 1 ? "Marked 1 article as read" : "Marked " + ids.length + " articles as read",
+                                "Undo", new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        LauncherApp.I.io.execute(new Runnable() {
+                                            @Override
+                                            public void run() {
+                                                LauncherApp.I.feedDb.setUnread(ids);
+                                            }
+                                        });
+                                    }
+                                }, null);
+                    }
+                });
+            }
+        });
+    }
+
+    private void openArticle(int pos) {
+        if (pos < 0 || pos >= items.size()) return;
+        long[] ids = new long[items.size()];
+        for (int i = 0; i < ids.length; i++) ids[i] = items.get(i).id;
+        act.openReader(ids, pos);
+    }
+
+    private void showArticleMenu(final Article a) {
+        Sheet s = new Sheet(getContext(), null);
+        s.row(a.read ? Glyphs.EYEOFF : Glyphs.CHECK, a.read ? "Mark as Unread" : "Mark as Read", null, false, new Runnable() {
+            @Override
+            public void run() {
+                a.read = !a.read;
+                final boolean r = a.read;
+                if (r) FeedDb.keepVisible(a.id);
+                LauncherApp.I.io.execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        LauncherApp.I.feedDb.setRead(a.id, r);
+                    }
+                });
+            }
+        });
+        s.row(Glyphs.BOOKMARK, a.saved ? "Remove from Saved" : "Save for Later", null, false, new Runnable() {
+            @Override
+            public void run() {
+                a.saved = !a.saved;
+                final boolean sv = a.saved;
+                LauncherApp.I.io.execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        LauncherApp.I.feedDb.setSaved(a.id, sv);
+                    }
+                });
+            }
+        });
+        if (a.link != null) {
+            s.row(Glyphs.OPEN, "Open in Browser", null, false, new Runnable() {
+                @Override
+                public void run() {
+                    act.startSafely(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(a.link)));
+                }
+            });
+            s.row(Glyphs.SHARE, "Share Link", null, false, new Runnable() {
+                @Override
+                public void run() {
+                    act.share(a.title, a.link);
+                }
+            });
+        }
+        s.show();
+    }
+
+    // ---------------------------------------------------------------- list
+
+    private static boolean hasImage(Article a) {
+        return a.image != null && a.image.length() > 0 && LauncherApp.I.prefs.feedImages();
+    }
+
+    private final class ArticleAdapter extends BaseAdapter {
+        @Override
+        public int getCount() {
+            return items.size();
+        }
+
+        @Override
+        public Object getItem(int i) {
+            return items.get(i);
+        }
+
+        @Override
+        public long getItemId(int i) {
+            return items.get(i).id;
+        }
+
+        @Override
+        public int getViewTypeCount() {
+            return 2;
+        }
+
+        @Override
+        public int getItemViewType(int i) {
+            return i == 0 && hasImage(items.get(0)) ? 1 : 0;
+        }
+
+        @Override
+        public View getView(int i, View convert, ViewGroup parent) {
+            Card card;
+            if (convert == null) {
+                Context c = parent.getContext();
+                FrameLayout wrap = new FrameLayout(c);
+                wrap.setPadding(Util.dp(c, 12), Util.dp(c, 5), Util.dp(c, 12), Util.dp(c, 5));
+                card = new Card(c, getItemViewType(i) == 1);
+                wrap.addView(card, new FrameLayout.LayoutParams(-1, -2));
+                wrap.setTag(card);
+                convert = wrap;
+            } else {
+                card = (Card) convert.getTag();
+            }
+            card.bind(items.get(i));
+            return convert;
+        }
+    }
+
+    private final class Card extends LinearLayout {
+        private final TextView titleV, metaV, summaryV;
+        private final ImageView thumb;
+        private final LinearLayout textCol;
+        private final boolean hero;
+
+        Card(Context c, boolean hero) {
+            super(c);
+            this.hero = hero;
+            setOrientation(hero ? VERTICAL : HORIZONTAL);
+            setBackground(new GlassDrawable(pal.night ? 0x14FFFFFF : pal.card, pal.night ? 0x29FFFFFF : pal.cardStroke,
+                    Util.dpf(c, 0.8f), Util.dpf(c, hero ? 22f : 18f)));
+            if (hero) setPadding(Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 14));
+            else setPadding(Util.dp(c, 12), Util.dp(c, 12), Util.dp(c, 12), Util.dp(c, 12));
+            textCol = new LinearLayout(c);
+            textCol.setOrientation(VERTICAL);
+            metaV = Ui.ellipsized(c, "", hero ? 12f : 11.5f, pal.text3, Ui.medium(), 1);
+            titleV = Ui.ellipsized(c, "", hero ? 18f : 14.5f, pal.text, Ui.semibold(), hero ? 3 : 2);
+            titleV.setLineSpacing(0, 1.08f);
+            summaryV = Ui.ellipsized(c, "", 13.5f, pal.text2, null, 2);
+            if (hero) {
+                textCol.addView(metaV, new LinearLayout.LayoutParams(-1, -2));
+                LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-1, -2);
+                tl.topMargin = Util.dp(c, 5);
+                textCol.addView(titleV, tl);
+                LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, -2);
+                sl.topMargin = Util.dp(c, 6);
+                textCol.addView(summaryV, sl);
+            } else {
+                textCol.addView(titleV, new LinearLayout.LayoutParams(-1, -2));
+                LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(-1, -2);
+                ml.topMargin = Util.dp(c, 5);
+                textCol.addView(metaV, ml);
+            }
+            thumb = new ImageView(c);
+            thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            thumb.setBackground(Gfx.round(Util.withAlpha(pal.text, 0x14), Util.dpf(c, 12f)));
+            thumb.setClipToOutline(true);
+            thumb.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override
+                public void getOutline(View v, android.graphics.Outline o) {
+                    o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), Util.dpf(v.getContext(), 12f));
+                }
+            });
+            if (hero) {
+                addView(thumb, new LinearLayout.LayoutParams(-1, Util.dp(c, 150)));
+                LinearLayout.LayoutParams tcl = new LinearLayout.LayoutParams(-1, -2);
+                tcl.topMargin = Util.dp(c, 12);
+                addView(textCol, tcl);
+            } else {
+                addView(textCol, new LinearLayout.LayoutParams(0, -2, 1f));
+                LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(Util.dp(c, 60), Util.dp(c, 60));
+                il.leftMargin = Util.dp(c, 12);
+                il.gravity = Gravity.CENTER_VERTICAL;
+                addView(thumb, il);
+            }
+        }
+
+        void bind(Article a) {
+            StringBuilder m = new StringBuilder();
+            m.append(a.feedTitle != null && a.feedTitle.length() > 0 ? a.feedTitle : "Feed");
+            m.append("  ·  ").append(Util.relativeTime(a.published));
+            if (a.saved) m.append("  ·  Saved");
+            metaV.setText(m.toString());
+            titleV.setText(a.title == null ? "(untitled)" : a.title);
+            setAlpha(a.read ? 0.58f : 1f);
+            metaV.setTextColor(a.read ? pal.text3 : pal.accent);
+            String sum = a.summary == null ? "" : a.summary.trim();
+            summaryV.setText(sum);
+            summaryV.setVisibility(hero && sum.length() > 0 ? VISIBLE : GONE);
+            boolean img = a.image != null && a.image.length() > 0 && LauncherApp.I.prefs.feedImages();
+            thumb.setVisibility(img ? VISIBLE : GONE);
+            // ask for the pixels the view actually shows: full width for the hero, 60dp for a thumbnail
+            if (img) LauncherApp.I.images.into(thumb, a.image,
+                    hero ? getResources().getDisplayMetrics().widthPixels : Util.dp(getContext(), 60));
+            else thumb.setTag(null);
+        }
+    }
+}

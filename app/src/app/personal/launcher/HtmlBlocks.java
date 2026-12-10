@@ -1,0 +1,270 @@
+package app.personal.launcher;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** Converts article HTML into a flat list of renderable blocks (no Android dependencies). */
+public final class HtmlBlocks {
+    private HtmlBlocks() {}
+
+    public static final int P = 0, H = 1, IMG = 2, QUOTE = 3, LI = 4, CODE = 5, HR = 6;
+
+    public static final class Block {
+        public int type;
+        public int level;          // heading level
+        public String html;        // inline html (a, b, i, u, tt, sup, sub, br)
+        public String url, alt;    // images
+        public String marker;      // list marker
+        public int depth;          // quote / list nesting
+    }
+
+    private static final Pattern STRIP = Pattern.compile("<(script|style|noscript|svg|template|head)\\b.*?</\\1>",
+            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern TOKEN = Pattern.compile("<!--.*?-->|<(/?)([a-zA-Z][a-zA-Z0-9]*)\\b([^>]*)>", Pattern.DOTALL);
+
+    /** Compiled once per attribute name (only a handful are ever asked for). */
+    private static final java.util.Map<String, Pattern> ATTRS = new java.util.concurrent.ConcurrentHashMap<String, Pattern>();
+    private static final Pattern YOUTUBE = Pattern.compile("youtube(?:-nocookie)?\\.com/embed/([\\w-]{6,})");
+
+    private static String attr(String attrs, String name) {
+        Pattern p = ATTRS.get(name);
+        if (p == null) {
+            p = Pattern.compile("(?:^|\\s)" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", Pattern.CASE_INSENSITIVE);
+            ATTRS.put(name, p);
+        }
+        Matcher m = p.matcher(attrs);
+        if (!m.find()) return null;
+        String v = m.group(1) != null ? m.group(1) : (m.group(2) != null ? m.group(2) : m.group(3));
+        return v == null ? null : v.replace("&amp;", "&").trim();
+    }
+
+    private static String bestSrcset(String srcset, String base) {
+        String best = null;
+        float bestW = -1;
+        for (String part : srcset.split(",")) {
+            String[] bits = part.trim().split("\\s+");
+            if (bits.length == 0 || bits[0].length() == 0) continue;
+            float w = 1;
+            if (bits.length > 1) {
+                try {
+                    w = Float.parseFloat(bits[1].replaceAll("[^0-9.]", ""));
+                } catch (Exception ignored) {
+                }
+            }
+            if (w > bestW) {
+                bestW = w;
+                best = bits[0];
+            }
+        }
+        return best;
+    }
+
+    public static List<Block> parse(String html, String base) {
+        List<Block> out = new ArrayList<Block>();
+        if (html == null) return out;
+        html = STRIP.matcher(html).replaceAll("");
+        StringBuilder buf = new StringBuilder();
+        int headLevel = 0, quoteDepth = 0;
+        boolean inPre = false, inLi = false;
+        List<int[]> lists = new ArrayList<int[]>();
+        String liMarker = null;
+        Matcher m = TOKEN.matcher(html);
+        int last = 0;
+        while (m.find()) {
+            String text = html.substring(last, m.start());
+            last = m.end();
+            if (text.length() > 0) buf.append(text);
+            if (m.group(2) == null) continue; // comment
+            boolean close = m.group(1).length() > 0;
+            String tag = m.group(2).toLowerCase(Locale.ROOT);
+            String attrs = m.group(3) == null ? "" : m.group(3);
+
+            if (tag.equals("a")) {
+                if (close) buf.append("</a>");
+                else {
+                    String href = attr(attrs, "href");
+                    if (href != null && !href.toLowerCase(Locale.ROOT).startsWith("javascript:")
+                            && !href.startsWith("#")) {
+                        buf.append("<a href=\"").append(FeedFetcher.resolve(base, href).replace("\"", "%22")).append("\">");
+                    } else {
+                        buf.append("<a>");
+                    }
+                }
+            } else if (tag.equals("b") || tag.equals("strong")) {
+                buf.append(close ? "</b>" : "<b>");
+            } else if (tag.equals("i") || tag.equals("em") || tag.equals("cite") || tag.equals("dfn")) {
+                buf.append(close ? "</i>" : "<i>");
+            } else if (tag.equals("u") || tag.equals("ins")) {
+                buf.append(close ? "</u>" : "<u>");
+            } else if (tag.equals("code") || tag.equals("tt") || tag.equals("kbd") || tag.equals("samp")) {
+                buf.append(close ? "</tt>" : "<tt>");
+            } else if (tag.equals("sup") || tag.equals("sub")) {
+                buf.append(close ? "</" + tag + ">" : "<" + tag + ">");
+            } else if (tag.equals("br")) {
+                buf.append(inPre ? "\n" : "<br>");
+            } else if (tag.equals("img")) {
+                flush(out, buf, headLevel, quoteDepth, inPre, inLi, liMarker, lists.size());
+                if (close) continue;
+                String src = attr(attrs, "data-src");
+                if (src == null) src = attr(attrs, "data-lazy-src");
+                if (src == null) src = attr(attrs, "data-original");
+                String srcset = attr(attrs, "srcset");
+                if (src == null && srcset != null) src = bestSrcset(srcset, base);
+                if (src == null) src = attr(attrs, "src");
+                if (src == null || src.startsWith("data:") || src.length() == 0) continue;
+                String low = src.toLowerCase(Locale.ROOT);
+                if (low.contains("pixel") || low.contains("tracker") || low.contains("1x1") || low.contains("/emoji/")
+                        || low.endsWith(".svg") || low.contains("feedburner.com/~")) continue;
+                String w = attr(attrs, "width"), h = attr(attrs, "height");
+                if (isTiny(w) || isTiny(h)) continue;
+                Block b = new Block();
+                b.type = IMG;
+                b.url = FeedFetcher.resolve(base, src);
+                b.alt = attr(attrs, "alt");
+                if (!out.isEmpty()) {
+                    Block prev = out.get(out.size() - 1);
+                    if (prev.type == IMG && b.url.equals(prev.url)) continue;
+                }
+                out.add(b);
+            } else if (tag.equals("iframe")) {
+                flush(out, buf, headLevel, quoteDepth, inPre, inLi, liMarker, lists.size());
+                if (close) continue;
+                String src = attr(attrs, "src");
+                if (src == null) src = attr(attrs, "data-src");
+                if (src == null) continue;
+                src = FeedFetcher.resolve(base, src);
+                Block b = new Block();
+                b.type = P;
+                Matcher yt = YOUTUBE.matcher(src);
+                if (yt.find()) {
+                    b.html = "<a href=\"https://www.youtube.com/watch?v=" + yt.group(1) + "\">\u25B6 Watch on YouTube</a>";
+                } else {
+                    b.html = "<a href=\"" + src + "\">Open embedded content</a>";
+                }
+                out.add(b);
+            } else if (tag.equals("hr")) {
+                flush(out, buf, headLevel, quoteDepth, inPre, inLi, liMarker, lists.size());
+                Block b = new Block();
+                b.type = HR;
+                out.add(b);
+            } else if (tag.length() == 2 && tag.charAt(0) == 'h' && Character.isDigit(tag.charAt(1))) {
+                flush(out, buf, headLevel, quoteDepth, inPre, inLi, liMarker, lists.size());
+                headLevel = close ? 0 : (tag.charAt(1) - '0');
+            } else if (tag.equals("blockquote")) {
+                flush(out, buf, headLevel, quoteDepth, inPre, inLi, liMarker, lists.size());
+                quoteDepth = Math.max(0, quoteDepth + (close ? -1 : 1));
+            } else if (tag.equals("pre")) {
+                flush(out, buf, headLevel, quoteDepth, inPre, inLi, liMarker, lists.size());
+                inPre = !close;
+            } else if (tag.equals("ul") || tag.equals("ol")) {
+                flush(out, buf, headLevel, quoteDepth, inPre, inLi, liMarker, lists.size());
+                if (close) {
+                    if (!lists.isEmpty()) lists.remove(lists.size() - 1);
+                } else {
+                    lists.add(new int[]{tag.equals("ol") ? 1 : 0, 0});
+                }
+            } else if (tag.equals("li")) {
+                flush(out, buf, headLevel, quoteDepth, inPre, inLi, liMarker, lists.size());
+                if (close) {
+                    inLi = false;
+                } else {
+                    inLi = true;
+                    if (!lists.isEmpty()) {
+                        int[] l = lists.get(lists.size() - 1);
+                        if (l[0] == 1) {
+                            l[1]++;
+                            liMarker = l[1] + ".";
+                        } else {
+                            liMarker = "\u2022";
+                        }
+                    } else {
+                        liMarker = "\u2022";
+                    }
+                }
+            } else if (isBlockTag(tag)) {
+                flush(out, buf, headLevel, quoteDepth, inPre, inLi, liMarker, lists.size());
+            }
+            // unknown / presentational tags are dropped
+            if (out.size() > 500) break;
+        }
+        if (last < html.length()) buf.append(html.substring(last));
+        flush(out, buf, headLevel, quoteDepth, inPre, inLi, liMarker, lists.size());
+        return out;
+    }
+
+    private static boolean isTiny(String v) {
+        if (v == null) return false;
+        try {
+            return Integer.parseInt(v.replaceAll("[^0-9]", "")) <= 2;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static boolean isBlockTag(String t) {
+        return t.equals("p") || t.equals("div") || t.equals("section") || t.equals("article") || t.equals("main")
+                || t.equals("header") || t.equals("footer") || t.equals("aside") || t.equals("nav")
+                || t.equals("table") || t.equals("tr") || t.equals("td") || t.equals("th") || t.equals("thead")
+                || t.equals("tbody") || t.equals("figure") || t.equals("figcaption") || t.equals("details")
+                || t.equals("summary") || t.equals("dd") || t.equals("dt") || t.equals("dl") || t.equals("address")
+                || t.equals("form") || t.equals("fieldset");
+    }
+
+    private static void flush(List<Block> out, StringBuilder buf, int headLevel, int quoteDepth, boolean inPre,
+                              boolean inLi, String liMarker, int listDepth) {
+        String text = buf.toString();
+        buf.setLength(0);
+        if (!inPre) {
+            text = text.replaceAll("[\\s\\u00a0]+", " ").trim();
+            while (text.startsWith("<br>")) text = text.substring(4).trim();
+            while (text.endsWith("<br>")) text = text.substring(0, text.length() - 4).trim();
+        } else {
+            text = text.replace("&", "&amp;").replace("<", "&lt;");
+            text = text.replace("&amp;amp;", "&amp;").replace("&amp;lt;", "&lt;").replace("&amp;gt;", "&gt;");
+            text = text.replaceAll("^\\n+|\\n+$", "").replace("\n", "<br>").replace("  ", "&nbsp;&nbsp;");
+        }
+        String visible = text.replaceAll("<[^>]+>", "").replace("&nbsp;", " ").trim();
+        if (visible.length() == 0) return;
+        Block b = new Block();
+        b.html = text;
+        if (headLevel > 0) {
+            b.type = H;
+            b.level = headLevel;
+        } else if (inPre) {
+            b.type = CODE;
+        } else if (quoteDepth > 0) {
+            b.type = QUOTE;
+            b.depth = quoteDepth;
+        } else if (inLi) {
+            b.type = LI;
+            b.marker = liMarker;
+            b.depth = listDepth;
+        } else {
+            b.type = P;
+        }
+        out.add(b);
+    }
+
+    /** For pages without a clear article container: keep headings, images and substantial paragraphs. */
+    public static List<Block> filterLoose(List<Block> in) {
+        List<Block> out = new ArrayList<Block>();
+        boolean seenBody = false;
+        for (Block b : in) {
+            if (b.type == P || b.type == QUOTE || b.type == LI) {
+                int n = b.html.replaceAll("<[^>]+>", "").length();
+                if (n >= 90) {
+                    seenBody = true;
+                    out.add(b);
+                }
+            } else if (b.type == H && b.level >= 2) {
+                if (seenBody || out.isEmpty()) out.add(b);
+            } else if (b.type == IMG && seenBody) {
+                out.add(b);
+            }
+        }
+        return out;
+    }
+}

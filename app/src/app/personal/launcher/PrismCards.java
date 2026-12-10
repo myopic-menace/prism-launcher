@@ -1,0 +1,504 @@
+package app.personal.launcher;
+
+import android.content.Context;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextUtils;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Prism's own widgets: Quick Note and Feed headlines. They fit any size and live in stacks too. */
+final class PrismCards {
+    private PrismCards() {}
+
+    static final String FEED = "feed";
+
+    static View make(Context c, HomeItem card) {
+        String id = Notes.idOf(card.provider);
+        if (id != null) return new NoteCard(c, id);
+        return new FeedCard(c);
+    }
+
+    static String label(HomeItem card) {
+        if (card.type == HomeItem.WIDGET) return null;
+        return Notes.idOf(card.provider) != null ? "Quick Note" : "Feed Headlines";
+    }
+
+    static GlassDrawable glass(Context c) {
+        return new GlassDrawable(0x5C121826, 0x33FFFFFF, Util.dpf(c, 0.8f), Util.dpf(c, 22f));
+    }
+
+    /** The note's panel: denser and milky, with grain, like frosted glass. */
+    static GlassDrawable frostedGlass(Context c) {
+        return new GlassDrawable(0xB0161C2A, 0x4DFFFFFF, Util.dpf(c, 0.9f), Util.dpf(c, 22f)).frosted();
+    }
+
+    private static LinearLayout header(Context c, int glyph, String title, TextView trailing) {
+        Pal pal = HomeActivity.I.pal;
+        LinearLayout h = new LinearLayout(c);
+        h.setOrientation(LinearLayout.HORIZONTAL);
+        h.setGravity(Gravity.CENTER_VERTICAL);
+        Ui.IconButton g = new Ui.IconButton(c, glyph, pal.homeAccent, 15f);
+        g.setClickable(false);
+        h.addView(g, new LinearLayout.LayoutParams(Util.dp(c, 18), Util.dp(c, 18)));
+        TextView t = Ui.text(c, title.toUpperCase(), 11.5f, pal.homeAccent, Ui.semibold());
+        t.setLetterSpacing(0.08f);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, -2, 1f);
+        tl.leftMargin = Util.dp(c, 6);
+        h.addView(t, tl);
+        if (trailing != null) h.addView(trailing);
+        return h;
+    }
+
+    // ------------------------------------------------------------------ note
+
+    static final class NoteCard extends FrameLayout implements Notes.Listener {
+        private final String id;
+        private final TextView body;
+        private String shown = "";
+        private float downX, downY;
+
+        NoteCard(final Context c, String noteId) {
+            super(c);
+            id = noteId;
+            setBackground(frostedGlass(c));
+            setPadding(Util.dp(c, 14), Util.dp(c, 12), Util.dp(c, 14), Util.dp(c, 12));
+            LinearLayout col = new LinearLayout(c);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.addView(header(c, Glyphs.NOTE, "Note", null), new LinearLayout.LayoutParams(-1, -2));
+            body = Ui.text(c, "", 15f, 0xFFF2F6FF, null);
+            body.setLineSpacing(0, 1.15f);
+            body.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, 0, 1f);
+            bl.topMargin = Util.dp(c, 8);
+            col.addView(body, bl);
+            addView(col, new FrameLayout.LayoutParams(-1, -1));
+            setOnTouchListener(new OnTouchListener() {
+                @Override
+                public boolean onTouch(View v, android.view.MotionEvent e) {
+                    if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                        downX = e.getRawX();
+                        downY = e.getRawY();
+                    }
+                    return false;
+                }
+            });
+            setOnClickListener(new OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (tappedCheckbox()) return;
+                    Util.tick(v);
+                    edit(getContext(), id);
+                }
+            });
+            setContentDescription("Quick note");
+            bind();
+        }
+
+        /** A tap on an open task's checkbox completes it instead of opening the editor. */
+        private boolean tappedCheckbox() {
+            android.text.Layout lay = body.getLayout();
+            if (lay == null || shown.length() == 0) return false;
+            int[] loc = new int[2];
+            body.getLocationOnScreen(loc);
+            float lx = downX - loc[0] - body.getTotalPaddingLeft();
+            float ly = downY - loc[1] - body.getTotalPaddingTop();
+            if (ly < 0 || ly > lay.getHeight()) return false;
+            int off = lay.getLineStart(lay.getLineForVertical((int) ly));
+            int ls = NoteText.lineStart(shown, off);
+            int le = NoteText.lineEnd(shown, ls);
+            if (off != ls || !NoteText.marked(shown, ls, le) || shown.charAt(ls) != NoteText.TODO) return false;
+            if (!NoteText.onCheckbox(lx, body.getTextSize())) return false;
+            int idx = 0;
+            for (int i = 0; i < ls; i++) if (shown.charAt(i) == '\n') idx++;
+            String next = NoteText.toggleTask(shown, idx);
+            if (next == null) return false;
+            Haptics.complete(this);
+            complete(next);
+            return true;
+        }
+
+        private void complete(String checked) {
+            final String before = shown;
+            Notes.set(id, checked);
+            LauncherApp.I.main.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    String cur = Notes.get(id);
+                    String swept = NoteText.sweepDone(cur);
+                    if (swept.equals(cur)) return;
+                    Notes.set(id, swept);
+                    HomeActivity a = HomeActivity.I;
+                    if (a != null) {
+                        a.toast("Task completed", "Undo", new Runnable() {
+                            @Override
+                            public void run() {
+                                Notes.set(id, before);
+                            }
+                        }, null);
+                    }
+                }
+            }, 450);
+        }
+
+        private void bind() {
+            shown = NoteText.normalize(Notes.get(id));
+            if (shown.trim().length() == 0) {
+                shown = "";
+                body.setText("Tap to write a note");
+                body.setTextColor(0x99C9D1E0);
+            } else {
+                body.setTextColor(0xFFF2F6FF);
+                body.setText(NoteText.render(shown, body.getPaint(), body.getTextSize(), 0xFFF2F6FF, HomeActivity.I.pal.homeAccent));
+            }
+            body.post(new Runnable() {
+                @Override
+                public void run() {
+                    int lh = body.getLineHeight();
+                    if (lh > 0 && body.getHeight() > 0) body.setMaxLines(Math.max(1, body.getHeight() / lh));
+                }
+            });
+        }
+
+        @Override
+        protected void onSizeChanged(int w, int h, int ow, int oh) {
+            super.onSizeChanged(w, h, ow, oh);
+            bind();
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            Notes.addListener(this);
+            bind();
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            Notes.removeListener(this);
+        }
+
+        @Override
+        public void onNoteChanged(String changed) {
+            if (id.equals(changed)) bind();
+        }
+    }
+
+    /** The editor's text field: list markers are drawn as bullets and tappable checkboxes. */
+    private static final class NoteEdit extends EditText {
+        private float dx, dy;
+        private boolean cand;
+        private final Runnable sweep = new Runnable() {
+            @Override
+            public void run() {
+                Editable t = getText();
+                String cur = t.toString();
+                String swept = NoteText.sweepDone(cur);
+                if (swept.equals(cur)) return;
+                int sel = getSelectionStart();
+                t.replace(0, t.length(), swept);
+                setSelection(Math.max(0, Math.min(sel, swept.length())));
+            }
+        };
+
+        NoteEdit(Context c) {
+            super(c);
+            if (Fonts.regular() != null) setTypeface(Fonts.regular());
+        }
+
+        private int checkboxLine(android.view.MotionEvent ev) {
+            android.text.Layout l = getLayout();
+            if (l == null) return -1;
+            float x = ev.getX() - getTotalPaddingLeft() + getScrollX();
+            float y = ev.getY() - getTotalPaddingTop() + getScrollY();
+            if (y < 0 || y > l.getHeight()) return -1;
+            int off = l.getLineStart(l.getLineForVertical((int) y));
+            Editable t = getText();
+            int ls = NoteText.lineStart(t, off), le = NoteText.lineEnd(t, ls);
+            if (off != ls || !NoteText.marked(t, ls, le) || t.charAt(ls) == NoteText.BULLET) return -1;
+            return NoteText.onCheckbox(x, getTextSize()) ? ls : -1;
+        }
+
+        @Override
+        public boolean onTouchEvent(android.view.MotionEvent ev) {
+            int slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
+            switch (ev.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    cand = checkboxLine(ev) >= 0;
+                    dx = ev.getX();
+                    dy = ev.getY();
+                    break;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    if (cand && (Math.abs(ev.getX() - dx) > slop || Math.abs(ev.getY() - dy) > slop)) cand = false;
+                    break;
+                case android.view.MotionEvent.ACTION_UP: {
+                    int ls = cand ? checkboxLine(ev) : -1;
+                    cand = false;
+                    if (ls >= 0) {
+                        ev.setAction(android.view.MotionEvent.ACTION_CANCEL);
+                        super.onTouchEvent(ev);
+                        Editable t = getText();
+                        boolean open = t.charAt(ls) == NoteText.TODO;
+                        t.replace(ls, ls + 1, String.valueOf(open ? NoteText.DONE : NoteText.TODO));
+                        if (open) Haptics.complete(this);
+                        else Util.tick(this);
+                        removeCallbacks(sweep);
+                        if (open) postDelayed(sweep, 450);
+                        return true;
+                    }
+                    break;
+                }
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    cand = false;
+                    break;
+                default:
+                    break;
+            }
+            return super.onTouchEvent(ev);
+        }
+    }
+
+    /** The note editor: a sheet that saves as you type, with bullet and checklist buttons. */
+    static void edit(Context c, final String id) {
+        final Pal pal = HomeActivity.I.pal;
+        final NoteEdit f = new NoteEdit(c);
+        f.setBackground(Gfx.round(pal.field, Util.dpf(c, 16f)));
+        f.setTextColor(pal.text);
+        f.setHintTextColor(pal.text3);
+        f.setHint("Write anything…");
+        f.setTextSize(17f);
+        f.setLineSpacing(0, 1.15f);
+        f.setGravity(Gravity.TOP | Gravity.START);
+        f.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT);
+        f.setSingleLine(false);
+        f.setMinLines(6);
+        f.setMaxLines(14);
+        f.setVerticalScrollBarEnabled(true);
+        f.setPadding(Util.dp(c, 16), Util.dp(c, 14), Util.dp(c, 16), Util.dp(c, 14));
+        final int accent = pal.homeAccent;
+        final boolean[] busy = {false};
+        final int[] ch = new int[3];
+        String init = NoteText.normalize(Notes.get(id));
+        f.setText(init);
+        NoteText.style(f.getText(), f.getPaint(), f.getTextSize(), pal.text, accent);
+        Notes.set(id, init);
+        f.setSelection(f.getText().length());
+        f.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int a, int b, int d) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int a, int b, int d) {
+                if (!busy[0]) {
+                    ch[0] = a;
+                    ch[1] = b;
+                    ch[2] = d;
+                }
+            }
+
+            @Override
+            public void afterTextChanged(Editable e) {
+                if (busy[0]) return;
+                busy[0] = true;
+                try {
+                    NoteText.afterEdit(e, ch[0], ch[1], ch[2]);
+                    NoteText.style(e, f.getPaint(), f.getTextSize(), pal.text, accent);
+                } finally {
+                    busy[0] = false;
+                }
+                Notes.set(id, e.toString());
+            }
+        });
+        final Sheet s = new Sheet(c, "Quick Note") {
+            @Override
+            public void onShown() {
+                Prompts.focus(f);
+            }
+
+            @Override
+            public void onHidden() {
+                super.onHidden();
+                // finish checking off tasks even if the sheet closed before the short delay ran
+                Notes.set(id, NoteText.sweepDone(Notes.get(id)));
+            }
+        };
+        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-1, -2);
+        flp.setMargins(Util.dp(c, 16), Util.dp(c, 4), Util.dp(c, 16), Util.dp(c, 4));
+        s.body.addView(f, flp);
+
+        LinearLayout tools = new LinearLayout(c);
+        tools.setOrientation(LinearLayout.HORIZONTAL);
+        tools.setGravity(Gravity.CENTER_VERTICAL);
+        int[] glyphs = {Glyphs.LIST, Glyphs.CHECK};
+        final char[] kinds = {NoteText.BULLET, NoteText.TODO};
+        String[] names = {"Bulleted list", "Checklist"};
+        for (int i = 0; i < 2; i++) {
+            final char kind = kinds[i];
+            Ui.IconButton b = new Ui.IconButton(c, glyphs[i], pal.homeAccent, 20f).circle(pal.field);
+            b.setContentDescription(names[i]);
+            b.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Util.tick(v);
+                    busy[0] = true;
+                    try {
+                        NoteText.toggleList(f.getText(), f.getSelectionStart(), f.getSelectionEnd(), kind);
+                        NoteText.style(f.getText(), f.getPaint(), f.getTextSize(), pal.text, accent);
+                    } finally {
+                        busy[0] = false;
+                    }
+                    Notes.set(id, f.getText().toString());
+                }
+            });
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(Util.dp(c, 42), Util.dp(c, 42));
+            bp.rightMargin = Util.dp(c, 10);
+            tools.addView(b, bp);
+        }
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-1, -2);
+        tl.setMargins(Util.dp(c, 16), Util.dp(c, 4), Util.dp(c, 16), Util.dp(c, 8));
+        s.body.addView(tools, tl);
+
+        TextView done = Prompts.primaryButton(c, pal, "Done");
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-1, Util.dp(c, 50));
+        dl.setMargins(Util.dp(c, 16), 0, Util.dp(c, 16), Util.dp(c, 8));
+        s.body.addView(done, dl);
+        done.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                s.dismiss();
+            }
+        });
+        s.show();
+    }
+
+    // ------------------------------------------------------------------ feed
+
+    static final class FeedCard extends FrameLayout implements FeedDb.Listener {
+        private final LinearLayout rows;
+        private final TextView count;
+        private int gen;
+        private int fit = 2;
+
+        FeedCard(Context c) {
+            super(c);
+            setBackground(glass(c));
+            setPadding(Util.dp(c, 14), Util.dp(c, 12), Util.dp(c, 14), Util.dp(c, 10));
+            LinearLayout col = new LinearLayout(c);
+            col.setOrientation(LinearLayout.VERTICAL);
+            count = Ui.text(c, "", 11.5f, 0xB3C9D1E0, Ui.medium());
+            col.addView(header(c, Glyphs.RSS, "Feed", count), new LinearLayout.LayoutParams(-1, -2));
+            rows = new LinearLayout(c);
+            rows.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, 0, 1f);
+            rl.topMargin = Util.dp(c, 6);
+            col.addView(rows, rl);
+            addView(col, new FrameLayout.LayoutParams(-1, -1));
+            setOnClickListener(new OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Util.tick(v);
+                    if (HomeActivity.I != null) HomeActivity.I.surface.showFeed();
+                }
+            });
+            setContentDescription("Feed headlines");
+        }
+
+        @Override
+        protected void onSizeChanged(int w, int h, int ow, int oh) {
+            super.onSizeChanged(w, h, ow, oh);
+            int avail = h - getPaddingTop() - getPaddingBottom() - Util.dp(getContext(), 24);
+            int n = Math.max(1, avail / Util.dp(getContext(), 46));
+            if (n != fit) {
+                fit = n;
+                load();
+            }
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            LauncherApp.I.feedDb.addListener(this);
+            load();
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            LauncherApp.I.feedDb.removeListener(this);
+        }
+
+        @Override
+        public void onFeedDataChanged() {
+            load();
+        }
+
+        private void load() {
+            final int g = ++gen;
+            final int n = fit;
+            LauncherApp.I.io.execute(new Runnable() {
+                @Override
+                public void run() {
+                    FeedDb db = LauncherApp.I.feedDb;
+                    final int count = db.countArticles(FeedDb.UNREAD, 0, null, null, 99);
+                    final List<Article> un = db.articles(FeedDb.UNREAD, 0, null, null, n);
+                    final boolean any = db.hasFeeds();
+                    LauncherApp.I.main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (g != gen) return;
+                            show(un, count, n, any);
+                        }
+                    });
+                }
+            });
+        }
+
+        private void show(List<Article> un, int total, int n, boolean any) {
+            Context c = getContext();
+            rows.removeAllViews();
+            count.setText(total == 0 ? "" : (total >= 99 ? "99+ new" : total + " new"));
+            List<Article> shown = new ArrayList<Article>(un.subList(0, Math.min(n, un.size())));
+            if (shown.isEmpty()) {
+                TextView t = Ui.text(c, any ? "All caught up" : "Add feeds to see headlines here", 14f, 0x99C9D1E0, null);
+                rows.addView(t, new LinearLayout.LayoutParams(-1, -2));
+                return;
+            }
+            final long[] ids = new long[shown.size()];
+            for (int i = 0; i < ids.length; i++) ids[i] = shown.get(i).id;
+            for (int i = 0; i < shown.size(); i++) {
+                Article a = shown.get(i);
+                final int idx = i;
+                LinearLayout r = new LinearLayout(c);
+                r.setOrientation(LinearLayout.VERTICAL);
+                r.setPadding(0, Util.dp(c, 4), 0, Util.dp(c, 4));
+                TextView title = Ui.ellipsized(c, a.title == null ? "(untitled)" : a.title, 13.5f, 0xFFF2F6FF, Ui.semibold(), 1);
+                r.addView(title);
+                String src = (a.feedTitle == null ? "" : a.feedTitle) + "  ·  " + Util.relativeTime(a.published);
+                TextView meta = Ui.ellipsized(c, src, 11f, 0x99C9D1E0, null, 1);
+                LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(-2, -2);
+                ml.topMargin = Util.dp(c, 2);
+                r.addView(meta, ml);
+                r.setOnClickListener(new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        Util.tick(v);
+                        if (HomeActivity.I != null) HomeActivity.I.openReader(ids, idx);
+                    }
+                });
+                Rows.dim(r);
+                rows.addView(r, new LinearLayout.LayoutParams(-1, -2));
+            }
+        }
+    }
+}

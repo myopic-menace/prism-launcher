@@ -1,0 +1,184 @@
+package app.personal.launcher;
+
+import android.content.Context;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+/**
+ * The launcher's own toast: a small glass pill that floats above the dock, optionally with an
+ * action such as Undo. Replaces system toasts while the launcher is on screen.
+ */
+final class Hud extends FrameLayout {
+    private final LinearLayout pill;
+    private final TextView msg, action;
+    private Runnable onAction, onExpire;
+    private boolean showing;
+    private int bottomInset;
+    private boolean overPane;
+    private String queued;
+    private final Runnable timeout = new Runnable() {
+        @Override
+        public void run() {
+            hide(true);
+        }
+    };
+
+    Hud(Context c) {
+        super(c);
+        setClipChildren(false);
+        pill = new LinearLayout(c);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setPadding(Util.dp(c, 18), 0, Util.dp(c, 6), 0);
+        pill.setBackground(new GlassDrawable(0xEC181D29, 0x33FFFFFF, Util.dpf(c, 0.8f), Util.dpf(c, 24f)).frosted());
+        pill.setElevation(Util.dpf(c, 10f));
+        msg = Ui.ellipsized(c, "", 14.5f, 0xFFF2F5FA, Ui.medium(), 2);
+        msg.setPadding(0, Util.dp(c, 12), Util.dp(c, 12), Util.dp(c, 12));
+        pill.addView(msg, new LinearLayout.LayoutParams(0, -2, 1f));
+        action = Ui.text(c, "", 14.5f, 0xFF7FE3EA, Ui.semibold());
+        action.setGravity(Gravity.CENTER);
+        action.setPadding(Util.dp(c, 14), Util.dp(c, 12), Util.dp(c, 14), Util.dp(c, 12));
+        Rows.dim(action);
+        action.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Runnable a = onAction;
+                onAction = null;
+                onExpire = null;
+                Util.tick(v);
+                hide(true);
+                if (a != null) a.run();
+            }
+        });
+        pill.addView(action, new LinearLayout.LayoutParams(-2, -2));
+        pill.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hide(true);
+            }
+        });
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        addView(pill, lp);
+        pill.setVisibility(GONE);
+    }
+
+    /** Lets touches outside the pill fall through to the launcher. */
+    @Override
+    public boolean onInterceptTouchEvent(MotionEvent e) {
+        return false;
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        return false;
+    }
+
+    void setInsets(int bottom) {
+        bottomInset = bottom;
+        place();
+    }
+
+    void setOverPane(boolean p) {
+        if (overPane == p) return;
+        overPane = p;
+        place();
+    }
+
+    private void place() {
+        Context c = getContext();
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) pill.getLayoutParams();
+        lp.bottomMargin = bottomInset + Util.dp(c, overPane ? 28 : 118);
+        lp.leftMargin = Util.dp(c, 20);
+        lp.rightMargin = Util.dp(c, 20);
+        pill.setLayoutParams(lp);
+    }
+
+    /**
+     * @param actionLabel null for a plain message
+     * @param expire      runs when the message goes away without the action being used
+     */
+    void show(String text, String actionLabel, Runnable act, Runnable expire) {
+        boolean hasAct = actionLabel != null && act != null;
+        if (!hasAct && showing && onAction != null) {
+            // don't let an unrelated message push an Undo off screen; show it right after
+            queued = text;
+            return;
+        }
+        // whatever was showing is now final
+        Runnable prev = onExpire;
+        onExpire = null;
+        onAction = null;
+        removeCallbacks(timeout);
+        if (prev != null) prev.run();
+
+        msg.setText(text);
+        boolean hasAction = actionLabel != null && act != null;
+        action.setVisibility(hasAction ? VISIBLE : GONE);
+        action.setText(hasAction ? actionLabel : "");
+        action.setTextColor(HomeActivity.I != null ? HomeActivity.I.pal.homeAccent : 0xFF7FE3EA);
+        pill.setPadding(Util.dp(getContext(), 18), 0, Util.dp(getContext(), hasAction ? 6 : 18), 0);
+        msg.setPadding(0, Util.dp(getContext(), 12), Util.dp(getContext(), hasAction ? 6 : 0), Util.dp(getContext(), 12));
+        onAction = hasAction ? act : null;
+        onExpire = expire;
+
+        pill.animate().cancel();
+        if (!showing) {
+            pill.setVisibility(VISIBLE);
+            pill.setAlpha(0f);
+            pill.setTranslationY(Util.dpf(getContext(), 18f));
+            pill.setScaleX(0.94f);
+            pill.setScaleY(0.94f);
+        }
+        showing = true;
+        pill.setClickable(true);
+        action.setClickable(true);
+        pill.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(240)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator(2f)).start();
+        postDelayed(timeout, hasAction ? 4500 : Math.min(4000, 1900 + text.length() * 25));
+    }
+
+    /** Ends the current message now, committing whatever it was offering to undo. */
+    void commit() {
+        if (onExpire != null || showing) hide(false);
+    }
+
+    void hide(boolean animate) {
+        removeCallbacks(timeout);
+        Runnable exp = onExpire;
+        onExpire = null;
+        onAction = null;
+        if (exp != null) exp.run();
+        if (!showing) return;
+        showing = false;
+        pill.setClickable(false);
+        action.setClickable(false);
+        pill.animate().cancel();
+        if (queued != null) {
+            final String q = queued;
+            queued = null;
+            if (animate) {
+                postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        show(q, null, null, null);
+                    }
+                }, 200);
+            }
+        }
+        if (!animate) {
+            pill.setVisibility(GONE);
+            return;
+        }
+        pill.animate().alpha(0f).translationY(Util.dpf(getContext(), 10f)).scaleX(0.96f).scaleY(0.96f).setDuration(180)
+                .withEndAction(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!showing) pill.setVisibility(GONE);
+                    }
+                }).start();
+    }
+}

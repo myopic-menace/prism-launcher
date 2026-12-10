@@ -1,0 +1,196 @@
+package app.personal.launcher;
+
+import android.content.Context;
+import android.graphics.Typeface;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.TextClock;
+import android.widget.TextView;
+
+import java.util.List;
+
+/** The big clock, the date and the feed glance card at the top of the first Home page. */
+final class HomeHeader extends LinearLayout implements FeedDb.Listener {
+    private final TextView title, sub;
+    private final TextClock clock;
+    private final HomeSurface surface;
+    private int gen;
+
+    HomeHeader(Context c, HomeSurface s) {
+        super(c);
+        surface = s;
+        Pal pal = HomeActivity.I.pal;
+        setOrientation(VERTICAL);
+        setGravity(Gravity.CENTER_VERTICAL);
+        setPadding(Util.dp(c, 10), 0, Util.dp(c, 10), 0);
+
+        clock = new TextClock(c);
+        clock.setFormat12Hour("h:mm");
+        clock.setFormat24Hour("HH:mm");
+        clock.setTextSize(78f);
+        // a thin weight of the system font (variable fonts render the exact weight)
+        clock.setTypeface(Fonts.clock());
+        clock.setTextColor(0xFFF4F7FF);
+        clock.setLetterSpacing(Fonts.clockSpacing());
+        clock.setIncludeFontPadding(false);
+        clock.setShadowLayer(Util.dpf(c, 8f), 0, Util.dpf(c, 1f), 0x66000000);
+        addView(clock, new LinearLayout.LayoutParams(-2, -2));
+
+        TextClock date = new TextClock(c);
+        date.setFormat12Hour("EEEE, MMM d");
+        date.setFormat24Hour("EEEE, MMM d");
+        date.setTextSize(13f);
+        date.setTextColor(pal.homeAccent);
+        date.setTypeface(Ui.semibold());
+        date.setLetterSpacing(0.06f);
+        date.setAllCaps(true);
+        date.setIncludeFontPadding(false);
+        date.setShadowLayer(Util.dpf(c, 6f), 0, Util.dpf(c, 1f), 0x66000000);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-2, -2);
+        dlp.topMargin = Util.dp(c, 4);
+        addView(date, dlp);
+
+        // the clock opens your alarms, the date your calendar
+        clock.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Util.tick(v);
+                openClock();
+            }
+        });
+        date.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Util.tick(v);
+                android.net.Uri u = android.provider.CalendarContract.CONTENT_URI.buildUpon().appendPath("time")
+                        .appendPath(String.valueOf(System.currentTimeMillis())).build();
+                open(new android.content.Intent(android.content.Intent.ACTION_VIEW, u));
+            }
+        });
+        Rows.dim(clock);
+        Rows.dim(date);
+
+        LinearLayout card = new LinearLayout(c);
+        card.setOrientation(HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(Util.dp(c, 14), Util.dp(c, 11), Util.dp(c, 12), Util.dp(c, 11));
+        card.setBackground(new GlassDrawable(0x40141A28, 0x33FFFFFF, Util.dpf(c, 0.8f), Util.dpf(c, 20f)));
+        Ui.IconButton ib = new Ui.IconButton(c, Glyphs.RSS, pal.homeAccent, 20f);
+        ib.setClickable(false);
+        ib.setBackground(Gfx.round(Util.withAlpha(pal.homeAccent, 0x2A), Util.dpf(c, 12f)));
+        card.addView(ib, new LinearLayout.LayoutParams(Util.dp(c, 36), Util.dp(c, 36)));
+        LinearLayout col = new LinearLayout(c);
+        col.setOrientation(VERTICAL);
+        title = Ui.text(c, "Your feed", 14f, 0xFFF2F6FF, Ui.semibold());
+        sub = Ui.ellipsized(c, "Swipe right to read", 12f, 0xB3C9D1E0, null, 1);
+        col.addView(title);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
+        slp.topMargin = Util.dp(c, 2);
+        col.addView(sub, slp);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, -2, 1f);
+        clp.leftMargin = Util.dp(c, 12);
+        card.addView(col, clp);
+        Ui.IconButton chev = new Ui.IconButton(c, Glyphs.CHEVRON, 0x99C9D1E0, 16f);
+        chev.setClickable(false);
+        card.addView(chev, new LinearLayout.LayoutParams(Util.dp(c, 20), Util.dp(c, 24)));
+        Ui.pressable(card);
+        card.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Util.tick(v);
+                surface.showFeed();
+            }
+        });
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
+        cardLp.topMargin = Util.dp(c, 14);
+        addView(card, cardLp);
+    }
+
+    private void openClock() {
+        android.content.pm.PackageManager pm = getContext().getPackageManager();
+        android.content.Intent i = new android.content.Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS);
+        i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            getContext().startActivity(i);
+            return;
+        } catch (Exception ignored) {
+        }
+        // fall back to simply opening a clock app
+        String[] pkgs = {"com.android.deskclock", "com.google.android.deskclock", "app.grapheneos.deskclock"};
+        for (String p : pkgs) {
+            android.content.Intent l = pm.getLaunchIntentForPackage(p);
+            if (l != null) {
+                open(l);
+                return;
+            }
+        }
+        Util.toast(getContext(), "No clock app found");
+    }
+
+    private void open(android.content.Intent i) {
+        i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            getContext().startActivity(i);
+        } catch (Exception e) {
+            Util.toast(getContext(), "No app can open this");
+        }
+    }
+
+    @Override
+    protected void onMeasure(int w, int h) {
+        float dpPx = getResources().getDisplayMetrics().density;
+        float availDp = MeasureSpec.getSize(h) / dpPx - 96f;
+        float size = Math.max(40f, Math.min(72f, availDp / 1.22f));
+        if (Math.abs(clock.getTextSize() / getResources().getDisplayMetrics().scaledDensity - size) > 0.5f) clock.setTextSize(size);
+        super.onMeasure(w, h);
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        LauncherApp.I.feedDb.addListener(this);
+        refresh();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        LauncherApp.I.feedDb.removeListener(this);
+    }
+
+    @Override
+    public void onFeedDataChanged() {
+        refresh();
+    }
+
+    void refresh() {
+        final int g = ++gen;
+        LauncherApp.I.io.execute(new Runnable() {
+            @Override
+            public void run() {
+                FeedDb db = LauncherApp.I.feedDb;
+                final boolean any = db.hasFeeds();
+                final int count = db.countArticles(FeedDb.UNREAD, 0, null, null, 99);
+                final List<Article> un = count == 0 ? new java.util.ArrayList<Article>() : db.articles(FeedDb.UNREAD, 0, null, null, 1);
+                LauncherApp.I.main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (g != gen) return;
+                        if (!any) {
+                            title.setText("Set up your feed");
+                            sub.setText("Swipe right to add sources");
+                        } else if (un.isEmpty()) {
+                            title.setText("All caught up");
+                            sub.setText("Swipe right for your feed");
+                        } else {
+                            title.setText(count >= 99 ? "99+ new in your feed" : count + " new in your feed");
+                            String t = un.get(0).title;
+                            sub.setText(t == null || t.length() == 0 ? "Swipe right to read" : t);
+                        }
+                    }
+                });
+            }
+        });
+    }
+}

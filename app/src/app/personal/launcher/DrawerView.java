@@ -1,0 +1,675 @@
+package app.personal.launcher;
+
+import android.content.Context;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** App drawer: categorised or A-Z, with filtering, hiding and a fast scroller. */
+public class DrawerView extends FrameLayout implements Ui.InsetsAware {
+    private final HomeSurface surface;
+    private final HomeActivity act;
+    private final Pal pal;
+    private final View dim;
+    private final LinearLayout content;
+    private final EditText field;
+    private final Ui.IconButton modeBtn, moreBtn;
+    private final ScrollView scroll;
+    private final android.widget.HorizontalScrollView chipScroll;
+    private final LinearLayout chips;
+    private final LinearLayout header, dock;
+    private boolean bottomBar;
+    private View modeSep;
+    private int insTop, insBottom, insLeft, insRight, insIme;
+    private int chipCat = -1;
+    private final LinearLayout list;
+    private float progress;
+    private boolean dirty = true;
+    private String query = "";
+
+    public DrawerView(Context c, HomeSurface s) {
+        super(c);
+        surface = s;
+        act = HomeActivity.I;
+        pal = act.pal;
+        setClickable(false);
+
+        dim = new View(c);
+        if (pal.night) dim.setBackground(new Gfx.Orbs(c, 0xD00A0C11, Gfx.gradA(pal), Gfx.gradB(pal)).strength(0x30, 0x2A).drift());
+        else dim.setBackgroundColor(0xC8F4F6FA);
+        addView(dim, new FrameLayout.LayoutParams(-1, -1));
+
+        content = new LinearLayout(c);
+        content.setOrientation(LinearLayout.VERTICAL);
+        addView(content, new FrameLayout.LayoutParams(-1, -1));
+
+        // search pill: magnifier, field, then the layout and more buttons inside the pill
+        header = new LinearLayout(c);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout fieldBox = new FrameLayout(c);
+        fieldBox.setBackground(pal.night ? new GlassDrawable(0x14FFFFFF, 0x33FFFFFF, Util.dpf(c, 0.8f), Util.dpf(c, 26f))
+                : Gfx.pill(c, pal.field));
+        field = new EditText(c);
+        if (Fonts.regular() != null) field.setTypeface(Fonts.regular());
+        field.setBackground(null);
+        field.setSingleLine(true);
+        field.setHint("Search apps");
+        field.setHintTextColor(pal.text3);
+        field.setTextColor(pal.text);
+        field.setTextSize(16f);
+        field.setPadding(Util.dp(c, 46), 0, Util.dp(c, 96), 0);
+        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        field.setImeOptions(EditorInfo.IME_ACTION_GO);
+        fieldBox.addView(field, new FrameLayout.LayoutParams(-1, Util.dp(c, 48)));
+        Ui.IconButton mag = new Ui.IconButton(c, Glyphs.SEARCH, pal.accent, 19f);
+        mag.setClickable(false);
+        fieldBox.addView(mag, new FrameLayout.LayoutParams(Util.dp(c, 48), Util.dp(c, 48)));
+        LinearLayout trail = new LinearLayout(c);
+        trail.setOrientation(LinearLayout.HORIZONTAL);
+        trail.setGravity(Gravity.CENTER_VERTICAL);
+        modeBtn = new Ui.IconButton(c, Glyphs.GRID, pal.text, 21f);
+        modeBtn.setContentDescription("Switch layout");
+        trail.addView(modeBtn, new LinearLayout.LayoutParams(Util.dp(c, 42), Util.dp(c, 48)));
+        View sep = new View(c);
+        modeSep = sep;
+        sep.setBackgroundColor(pal.night ? 0x33FFFFFF : 0x22000000);
+        LinearLayout.LayoutParams sepLp = new LinearLayout.LayoutParams(Util.dp(c, 1), Util.dp(c, 22));
+        sepLp.leftMargin = Util.dp(c, 2);
+        sepLp.rightMargin = Util.dp(c, 2);
+        trail.addView(sep, sepLp);
+        moreBtn = new Ui.IconButton(c, Glyphs.MORE, pal.text, 21f);
+        moreBtn.setContentDescription("More");
+        trail.addView(moreBtn, new LinearLayout.LayoutParams(Util.dp(c, 42), Util.dp(c, 48)));
+        FrameLayout.LayoutParams trLp = new FrameLayout.LayoutParams(-2, -2, Gravity.END | Gravity.CENTER_VERTICAL);
+        trLp.rightMargin = Util.dp(c, 4);
+        fieldBox.addView(trail, trLp);
+        header.addView(fieldBox, new LinearLayout.LayoutParams(0, Util.dp(c, 48), 1f));
+
+        chipScroll = new android.widget.HorizontalScrollView(c);
+        chipScroll.setHorizontalScrollBarEnabled(false);
+        chipScroll.setOverScrollMode(OVER_SCROLL_IF_CONTENT_SCROLLS);
+        chips = new LinearLayout(c);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        chipScroll.addView(chips, new FrameLayout.LayoutParams(-2, -2));
+
+        FrameLayout body = new FrameLayout(c);
+        scroll = new ScrollView(c);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setOverScrollMode(OVER_SCROLL_IF_CONTENT_SCROLLS);
+        scroll.setClipToPadding(false);
+        list = new LinearLayout(c);
+        list.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(list, new FrameLayout.LayoutParams(-1, -2));
+        body.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+
+        // the bottom dock: chips above the search pill, on frosted glass, over the scrolling apps
+        dock = new LinearLayout(c);
+        dock.setOrientation(LinearLayout.VERTICAL);
+        dock.setBackground(new GlassDrawable(pal.night ? 0xC0121722 : 0xD8F4F6FA, pal.night ? 0x33FFFFFF : 0x1A000000,
+                Util.dpf(c, 0.8f), Util.dpf(c, 30f)).frosted());
+        dock.setPadding(Util.dp(c, 10), Util.dp(c, 10), Util.dp(c, 10), Util.dp(c, 10));
+        dock.setClickable(true);
+        body.addView(dock, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        dock.addOnLayoutChangeListener(new OnLayoutChangeListener() {
+            @Override
+            public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                if (b - t != ob - ot) post(new Runnable() {
+                    @Override
+                    public void run() {
+                        applyInsets();
+                    }
+                });
+            }
+        });
+        content.addView(body, new LinearLayout.LayoutParams(-1, 0, 1f));
+        applyLayout();
+
+        field.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int a, int b, int d) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int a, int b, int d) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable e) {
+                String q = AppEntry.fold(e.toString().trim());
+                if (q.equals(query)) return;
+                query = q;
+                // fast typing redraws once, not once per letter
+                removeCallbacks(filterRun);
+                postDelayed(filterRun, q.length() == 0 ? 0 : 70);
+            }
+        });
+        field.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override
+            public boolean onEditorAction(TextView v, int actionId, KeyEvent ev) {
+                List<AppEntry> r = filtered();
+                if (!r.isEmpty()) {
+                    hideKeyboard();
+                    LauncherApp.I.apps.launch(r.get(0), null);
+                    surface.closeDrawer();
+                }
+                return true;
+            }
+        });
+        modeBtn.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Prefs p = LauncherApp.I.prefs;
+                p.setDrawerMode(p.drawerMode() == Prefs.DRAWER_CATEGORIES ? Prefs.DRAWER_ALPHA : Prefs.DRAWER_CATEGORIES);
+                Util.tick(v);
+                rebuild();
+                scroll.scrollTo(0, 0);
+                fadeIn();
+            }
+        });
+        moreBtn.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showMore();
+            }
+        });
+        setVisibility(INVISIBLE);
+    }
+
+    private void showMore() {
+        final Prefs p = LauncherApp.I.prefs;
+        Sheet s = new Sheet(getContext(), "App Drawer");
+        boolean cat = p.drawerMode() == Prefs.DRAWER_CATEGORIES;
+        s.row(cat ? Glyphs.LIST : Glyphs.GRID, cat ? "Sort A–Z" : "Group by category", null, false, new Runnable() {
+            @Override
+            public void run() {
+                p.setDrawerMode(p.drawerMode() == Prefs.DRAWER_CATEGORIES ? Prefs.DRAWER_ALPHA : Prefs.DRAWER_CATEGORIES);
+                rebuild();
+            }
+        });
+        int hidden = LauncherApp.I.apps.hiddenApps().size();
+        s.row(Glyphs.EYEOFF, "Hidden Apps", hidden == 0 ? "None hidden" : hidden + " hidden", false, new Runnable() {
+            @Override
+            public void run() {
+                act.pushPane(new HiddenAppsPane(getContext()));
+            }
+        });
+        final AppRepo repo = LauncherApp.I.apps;
+        if (repo.hasPrivateSpace()) {
+            final boolean shown = p.privateShown();
+            s.row(shown ? Glyphs.EYEOFF : Glyphs.EYE, shown ? "Hide Private Space" : "Show Private Space",
+                    shown ? "Remove it from the drawer" : "Show it at the end of the drawer", false, new Runnable() {
+                @Override
+                public void run() {
+                    // hiding also locks it, so it isn't left open out of sight
+                    if (shown && !repo.privateLocked()) repo.setPrivateLocked(true);
+                    p.setPrivateShown(!shown);
+                    rebuild();
+                }
+            });
+        }
+        s.row(Glyphs.SLIDERS, "Launcher Settings", null, false, new Runnable() {
+            @Override
+            public void run() {
+                act.openSettings();
+            }
+        });
+        s.show();
+    }
+
+    // ---------------------------------------------------------------- lifecycle
+
+    public void setProgress(float p) {
+        progress = p;
+        dim.setAlpha(p);
+        float a = Util.clamp(p * 1.25f, 0f, 1f);
+        content.setAlpha(a);
+        float ty = (1f - p) * Util.dpf(getContext(), 90f);
+        content.setTranslationY(ty);
+        setVisibility(p <= 0.001f ? INVISIBLE : VISIBLE);
+        wave(p);
+    }
+
+    private boolean waved;
+
+    /** Rows rise in a short wave as the drawer opens: the lower a row sits, the further it trails. */
+    private void wave(float p) {
+        float e = 1f - Util.clamp(p, 0f, 1f);
+        if (!LauncherApp.I.prefs.drawerWave() || e < 0.004f || !android.animation.ValueAnimator.areAnimatorsEnabled()) e = 0f;
+        if (e == 0f && !waved) return;
+        waved = e > 0f;
+        int h = scroll.getHeight();
+        if (h <= 0) return;
+        int sy = scroll.getScrollY();
+        float shift = Util.dpf(getContext(), 56f) * e * e;
+        for (int i = 0; i < list.getChildCount(); i++) {
+            View ch = list.getChildAt(i);
+            if (ch instanceof Ui.FlowGrid) {
+                android.view.ViewGroup g = (android.view.ViewGroup) ch;
+                for (int k = 0; k < g.getChildCount(); k++) {
+                    View v = g.getChildAt(k);
+                    float rel = Util.clamp((ch.getTop() + v.getTop() - sy) / (float) h, 0f, 1f);
+                    v.setTranslationY(rel * shift);
+                }
+            } else {
+                float rel = Util.clamp((ch.getTop() - sy) / (float) h, 0f, 1f);
+                ch.setTranslationY(rel * shift);
+            }
+        }
+    }
+
+    public void onOpening() {
+        if (dirty) rebuild();
+        scroll.scrollTo(0, 0);
+    }
+
+    public void onOpened() {
+        Haptics.drawerTop(this);
+    }
+
+    public void onClosed() {
+        // only our own keyboard: search may have just opened its own
+        if (field.hasFocus()) hideKeyboard();
+        if (field.getText().length() > 0) field.setText("");
+        field.clearFocus();
+        scroll.scrollTo(0, 0);
+        if (chipCat != -1) {
+            chipCat = -1;
+            dirty = true;
+            removeCallbacks(lazyRebuild);
+            postDelayed(lazyRebuild, 600);
+        }
+        chipScroll.scrollTo(0, 0);
+    }
+
+    public boolean hasQuery() {
+        return field.hasFocus() || field.getText().length() > 0;
+    }
+
+    /** The launcher went to the background: a finished search should not greet you on return. */
+    public void onLeave() {
+        if (field.getText().length() > 0) {
+            field.setText("");
+            field.clearFocus();
+            hideKeyboard();
+        }
+    }
+
+    public boolean onBack() {
+        if (field.hasFocus() || field.getText().length() > 0) {
+            hideKeyboard();
+            field.setText("");
+            field.clearFocus();
+            return true;
+        }
+        return false;
+    }
+
+    public boolean atTop() {
+        return scroll.getScrollY() <= 0;
+    }
+
+    public void hideKeyboard() {
+        InputMethodManager im = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (im != null) im.hideSoftInputFromWindow(field.getWindowToken(), 0);
+    }
+
+    @Override
+    public void onInsets(int top, int bottom, int left, int right, int ime) {
+        insTop = top;
+        insBottom = bottom;
+        insLeft = left;
+        insRight = right;
+        insIme = ime;
+        applyInsets();
+    }
+
+    /** Puts search and the chips at the top, or in the glass dock at the bottom (a setting). */
+    public void applyLayout() {
+        bottomBar = LauncherApp.I.prefs.drawerSearchBottom();
+        Context c = getContext();
+        if (header.getParent() != null) ((android.view.ViewGroup) header.getParent()).removeView(header);
+        if (chipScroll.getParent() != null) ((android.view.ViewGroup) chipScroll.getParent()).removeView(chipScroll);
+        if (bottomBar) {
+            chips.setPadding(Util.dp(c, 2), 0, Util.dp(c, 2), Util.dp(c, 8));
+            header.setPadding(0, 0, 0, 0);
+            dock.addView(chipScroll, new LinearLayout.LayoutParams(-1, -2));
+            dock.addView(header, new LinearLayout.LayoutParams(-1, -2));
+            dock.setVisibility(VISIBLE);
+        } else {
+            chips.setPadding(Util.dp(c, 12), Util.dp(c, 2), Util.dp(c, 12), Util.dp(c, 6));
+            header.setPadding(Util.dp(c, 16), Util.dp(c, 8), Util.dp(c, 16), Util.dp(c, 8));
+            content.addView(header, 0, new LinearLayout.LayoutParams(-1, -2));
+            content.addView(chipScroll, 1, new LinearLayout.LayoutParams(-1, -2));
+            dock.setVisibility(GONE);
+        }
+        dirty = true;
+        if (progress > 0.001f) rebuild();
+        applyInsets();
+    }
+
+    private void applyInsets() {
+        Context c = getContext();
+        content.setPadding(insLeft, insTop, insRight, 0);
+        int under = Math.max(insBottom, insIme);
+        if (bottomBar) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) dock.getLayoutParams();
+            int m = Util.dp(c, 12), bm = under + Util.dp(c, 10);
+            if (lp.leftMargin != m || lp.bottomMargin != bm) {
+                lp.leftMargin = m;
+                lp.rightMargin = m;
+                lp.bottomMargin = bm;
+                dock.setLayoutParams(lp);
+            }
+            // the last row can scroll clear of the dock
+            int pb = dock.getHeight() + bm + Util.dp(c, 14);
+            if (scroll.getPaddingBottom() != pb || scroll.getPaddingTop() != Util.dp(c, 10)) scroll.setPadding(0, Util.dp(c, 10), 0, pb);
+        } else {
+            scroll.setPadding(0, 0, 0, under + Util.dp(c, 24));
+        }
+    }
+
+    private final Runnable filterRun = new Runnable() {
+        @Override
+        public void run() {
+            rebuild();
+            scroll.scrollTo(0, 0);
+        }
+    };
+
+    /** Icon views are reused between rebuilds (filtering, switching category); cleared when apps change. */
+    private final java.util.Map<AppEntry, AppIconView> iconCache = new java.util.HashMap<AppEntry, AppIconView>();
+
+    private final Runnable lazyRebuild = new Runnable() {
+        @Override
+        public void run() {
+            if (dirty && progress <= 0.001f) rebuild();
+        }
+    };
+
+    public void reload() {
+        dirty = true;
+        iconCache.clear();
+        if (progress > 0.001f) {
+            rebuild();
+        } else {
+            // build ahead of time while closed, so the swipe up never waits on it
+            removeCallbacks(lazyRebuild);
+            postDelayed(lazyRebuild, 600);
+        }
+    }
+
+    // ---------------------------------------------------------------- content
+
+    private List<AppEntry> filtered() {
+        // hidden apps stay out of the list, but searching by name still finds them
+        if (query.length() == 0) return LauncherApp.I.apps.visible();
+        List<AppEntry> all = LauncherApp.I.apps.all();
+        // best tier first; within a tier, keep alphabetical order
+        List<List<AppEntry>> tiers = new ArrayList<List<AppEntry>>();
+        for (int i = 0; i <= 5; i++) tiers.add(new ArrayList<AppEntry>());
+        for (AppEntry e : all) {
+            int m = e.match(query);
+            if (m > 0) tiers.get(m).add(e);
+        }
+        List<AppEntry> out = new ArrayList<AppEntry>();
+        for (int i = 5; i >= 1; i--) out.addAll(tiers.get(i));
+        return out;
+    }
+
+    private View everywhereButton() {
+        Context c = getContext();
+        final String q = field.getText().toString().trim();
+        LinearLayout r = Rows.row(c, pal, Glyphs.SEARCH, "Search everywhere for “" + q + "”", "Messages, settings, files and the web", false);
+        r.setBackground(Gfx.glassCard(c, pal, 20f));
+        Ui.pressable(r);
+        r.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hideKeyboard();
+                field.clearFocus();
+                surface.closeDrawer();
+                surface.openSearchWith(q);
+            }
+        });
+        return r;
+    }
+
+    private LinearLayout.LayoutParams everywhereLp() {
+        LinearLayout.LayoutParams lp = cardLp();
+        lp.topMargin = Util.dp(getContext(), 14);
+        return lp;
+    }
+
+    /** Crossfades the list after a layout or category change. */
+    private void fadeIn() {
+        list.setAlpha(0f);
+        list.setTranslationY(Util.dpf(getContext(), 8f));
+        list.animate().alpha(1f).translationY(0f).setDuration(200)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator(2f)).start();
+    }
+
+    private AppIconView iconFor(final AppEntry e) {
+        AppIconView cached = iconCache.get(e);
+        if (cached != null) {
+            if (cached.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) cached.getParent()).removeView(cached);
+            cached.setTranslationY(0f);
+            return cached;
+        }
+        final AppIconView v = new AppIconView(getContext());
+        v.setShine(true);
+        iconCache.put(e, v);
+        v.bind(e, true);
+        v.setLabelStyle(pal.text, pal.night);
+        v.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                hideKeyboard();
+                LauncherApp.I.apps.launch(e, v);
+            }
+        });
+        v.setOnLongClickListener(new Ui.LongPress() {
+            @Override
+            public boolean onLongClick(View view) {
+                Util.longPress(view);
+                hideKeyboard();
+                surface.showMenu(v, surface.appEntries(e, v, false, true));
+                return true;
+            }
+        });
+        return v;
+    }
+
+    private Ui.FlowGrid grid(List<AppEntry> apps) {
+        Context c = getContext();
+        Ui.FlowGrid g = new Ui.FlowGrid(c, LauncherApp.I.prefs.drawerColumns(), Util.dp(c, LauncherApp.I.prefs.iconSizeDp() + 34));
+        for (AppEntry e : apps) g.addView(iconFor(e));
+        return g;
+    }
+
+    private void rebuild() {
+        dirty = false;
+        Context c = getContext();
+        list.removeAllViews();
+        List<AppEntry> apps = filtered();
+        // without categories the drawer is one grid of every app, in columns
+        boolean cats = LauncherApp.I.prefs.drawerCategories();
+        int mode = cats ? LauncherApp.I.prefs.drawerMode() : Prefs.DRAWER_ALPHA;
+        modeBtn.setVisibility(cats ? VISIBLE : GONE);
+        if (modeSep != null) modeSep.setVisibility(cats ? VISIBLE : GONE);
+        if (!cats) chipCat = -1;
+        modeBtn.set(mode == Prefs.DRAWER_CATEGORIES ? Glyphs.GRID : Glyphs.LIST, false);
+        boolean searching = query.length() > 0;
+        if (apps.isEmpty()) {
+            chipScroll.setVisibility(searching || !cats ? GONE : VISIBLE);
+            TextView t = Ui.text(c, searching ? "No apps match “" + field.getText().toString().trim() + "”" : "No apps", 15f, pal.text2, null);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(0, Util.dp(c, 48), 0, 0);
+            list.addView(t, new LinearLayout.LayoutParams(-1, -2));
+            if (searching) list.addView(everywhereButton(), everywhereLp());
+            return;
+        }
+        buildChips(apps, searching);
+        if (searching) {
+            list.addView(card(null, apps), cardLp());
+            list.addView(everywhereButton(), everywhereLp());
+            return;
+        }
+        if (chipCat >= 0) {
+            List<AppEntry> sub = new ArrayList<AppEntry>();
+            for (AppEntry e : apps) if (e.category == chipCat) sub.add(e);
+            list.addView(card(Categories.NAMES[chipCat], sub), cardLp());
+            return;
+        }
+        if (mode == Prefs.DRAWER_CATEGORIES) {
+            for (int cat = 0; cat < Categories.NAMES.length; cat++) {
+                List<AppEntry> sub = new ArrayList<AppEntry>();
+                for (AppEntry e : apps) if (e.category == cat) sub.add(e);
+                if (sub.isEmpty()) continue;
+                list.addView(card(Categories.NAMES[cat], sub), cardLp());
+            }
+        } else {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.leftMargin = Util.dp(c, 6);
+            lp.rightMargin = Util.dp(c, 6);
+            lp.topMargin = Util.dp(c, 6);
+            list.addView(grid(apps), lp);
+        }
+        if (LauncherApp.I.apps.showPrivateSpace()) list.addView(privateCard(), cardLp());
+    }
+
+    /** The private space: its apps when unlocked, and a button to lock or unlock it. */
+    private View privateCard() {
+        final Context c = getContext();
+        final AppRepo r = LauncherApp.I.apps;
+        final boolean locked = r.privateLocked();
+        LinearLayout card = new LinearLayout(c);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Gfx.glassCard(c, pal, 26f));
+        card.setPadding(Util.dp(c, 4), Util.dp(c, 4), Util.dp(c, 4), Util.dp(c, 6));
+        LinearLayout head = new LinearLayout(c);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(Util.dp(c, 14), Util.dp(c, 8), Util.dp(c, 8), Util.dp(c, locked ? 4 : 2));
+        Ui.IconButton g = new Ui.IconButton(c, Glyphs.EYEOFF, pal.text2, 16f);
+        g.setClickable(false);
+        head.addView(g, new LinearLayout.LayoutParams(Util.dp(c, 20), Util.dp(c, 20)));
+        TextView t = Ui.text(c, locked ? "Private · Locked" : "Private", 15f, pal.text, Ui.semibold());
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, -2, 1f);
+        tl.leftMargin = Util.dp(c, 8);
+        head.addView(t, tl);
+        TextView btn = Ui.text(c, locked ? "Unlock" : "Lock", 13.5f, locked ? pal.onAccent : pal.text, Ui.medium());
+        btn.setPadding(Util.dp(c, 14), Util.dp(c, 7), Util.dp(c, 14), Util.dp(c, 7));
+        btn.setBackground(locked ? Gfx.pill(c, pal.accent) : (pal.night
+                ? Gfx.stroked(0x0FFFFFFF, 0x29FFFFFF, Util.dpf(c, 0.8f), Util.dpf(c, 100f)) : Gfx.pill(c, pal.field)));
+        Ui.pressable(btn);
+        btn.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Util.tick(v);
+                if (!r.setPrivateLocked(!locked)) {
+                    Util.toast(c, "Android didn’t let Prism " + (locked ? "unlock" : "lock") + " the private space");
+                }
+            }
+        });
+        head.addView(btn, new LinearLayout.LayoutParams(-2, -2));
+        card.addView(head, new LinearLayout.LayoutParams(-1, -2));
+        if (!locked) {
+            List<AppEntry> apps = r.privateApps();
+            if (apps.isEmpty()) {
+                TextView e = Ui.text(c, "No apps in your private space yet", 14f, pal.text2, null);
+                e.setPadding(Util.dp(c, 14), Util.dp(c, 6), Util.dp(c, 14), Util.dp(c, 10));
+                card.addView(e, new LinearLayout.LayoutParams(-1, -2));
+            } else {
+                card.addView(grid(apps), new LinearLayout.LayoutParams(-1, -2));
+            }
+        }
+        return card;
+    }
+
+    private void buildChips(List<AppEntry> apps, boolean searching) {
+        Context c = getContext();
+        chips.removeAllViews();
+        boolean cats = LauncherApp.I.prefs.drawerCategories();
+        chipScroll.setVisibility(searching || !cats ? GONE : VISIBLE);
+        if (searching || !cats) return;
+        boolean[] has = new boolean[Categories.NAMES.length];
+        for (AppEntry e : apps) if (e.category >= 0 && e.category < has.length) has[e.category] = true;
+        if (chipCat >= 0 && !has[chipCat]) chipCat = -1;
+        addChip("All", -1);
+        for (int i = 0; i < has.length; i++) if (has[i]) addChip(Categories.NAMES[i], i);
+    }
+
+    private void addChip(String label, final int cat) {
+        Context c = getContext();
+        boolean sel = chipCat == cat;
+        TextView t = Ui.text(c, label, bottomBar ? 14.5f : 13.5f, sel ? pal.onAccent : pal.text, Ui.medium());
+        t.setPadding(Util.dp(c, bottomBar ? 18 : 14), Util.dp(c, bottomBar ? 9 : 7), Util.dp(c, bottomBar ? 18 : 14), Util.dp(c, bottomBar ? 9 : 7));
+        if (sel) t.setBackground(selectedChip(c));
+        else if (bottomBar) t.setBackground(null); // the dock is already glass: plain labels read cleaner
+        else t.setBackground(pal.night
+                ? Gfx.stroked(0x0FFFFFFF, 0x29FFFFFF, Util.dpf(c, 0.8f), Util.dpf(c, 100f)) : Gfx.pill(c, pal.field));
+        Ui.pressable(t);
+        t.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (chipCat == cat) return;
+                Util.tick(v);
+                chipCat = cat;
+                rebuild();
+                scroll.scrollTo(0, 0);
+                fadeIn();
+            }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.rightMargin = Util.dp(c, 8);
+        chips.addView(t, lp);
+    }
+
+    /** The selected chip: the glyph gradient (accent into its second hue) when that's on. */
+    private android.graphics.drawable.Drawable selectedChip(Context c) {
+        return Gfx.accentPill(c, pal);
+    }
+
+    private LinearLayout.LayoutParams cardLp() {
+        Context c = getContext();
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.leftMargin = Util.dp(c, 14);
+        lp.rightMargin = Util.dp(c, 14);
+        lp.topMargin = Util.dp(c, 6);
+        lp.bottomMargin = Util.dp(c, 6);
+        return lp;
+    }
+
+    private View card(String title, List<AppEntry> apps) {
+        Context c = getContext();
+        LinearLayout card = new LinearLayout(c);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Gfx.glassCard(c, pal, 26f));
+        card.setPadding(Util.dp(c, 4), Util.dp(c, 4), Util.dp(c, 4), Util.dp(c, 6));
+        if (title != null) {
+            TextView t = Ui.text(c, title, 15f, pal.text, Ui.semibold());
+            t.setPadding(Util.dp(c, 14), Util.dp(c, 12), Util.dp(c, 14), Util.dp(c, 2));
+            card.addView(t, new LinearLayout.LayoutParams(-1, -2));
+        }
+        card.addView(grid(apps), new LinearLayout.LayoutParams(-1, -2));
+        return card;
+    }
+
+    void resumeAurora() {
+        Gfx.resume(dim);
+    }
+}

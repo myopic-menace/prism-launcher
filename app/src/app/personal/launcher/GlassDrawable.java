@@ -1,0 +1,180 @@
+package app.personal.launcher;
+
+import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
+import android.graphics.Canvas;
+import android.graphics.LinearGradient;
+import android.graphics.ColorFilter;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.RadialGradient;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.graphics.drawable.Drawable;
+
+/**
+ * A rounded glass panel (dock, search pill, cards). With tilt-reactive glass on, a soft light
+ * and a glint along the rim slide across it as the phone moves.
+ */
+final class GlassDrawable extends Drawable {
+    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint spot = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint glint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final float radius, strokeW;
+    private final RectF r = new RectF();
+    private final Matrix m = new Matrix();
+    private int shaderW = -1, shaderH = -1;
+    private boolean frost, squareBottom;
+    private final int strokeColor;
+    private int edgeH = -1;
+    private final Paint haze = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint grain = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private int hazeH = -1;
+    private static Bitmap noise;
+
+    /**
+     * Frosted look: a denser body, a soft milky haze fading down from the top edge, a fine grain
+     * and a light inner edge, so the panel reads as sandblasted glass instead of clear tint.
+     */
+    GlassDrawable frosted() {
+        frost = true;
+        if (noise == null) noise = makeNoise();
+        grain.setShader(new BitmapShader(noise, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
+        return this;
+    }
+
+    /** Square lower corners (a sheet rising from the bottom edge). */
+    GlassDrawable squareBottom() {
+        squareBottom = true;
+        return this;
+    }
+
+    /**
+     * The rim catches light along the top: brighter there, the given stroke colour down the sides,
+     * fading toward the bottom. Every glass panel shares this, so they read as one material.
+     */
+    private void ensureEdge(int h) {
+        if (h == edgeH) return;
+        edgeH = h;
+        int a = android.graphics.Color.alpha(strokeColor);
+        int rgb = strokeColor & 0xFFFFFF;
+        int top = (Math.min(0xB0, Math.round(a * 2.2f)) << 24) | (rgb == 0 ? 0xFFFFFF : rgb);
+        int bottom = (Math.round(a * 0.55f) << 24) | rgb;
+        stroke.setShader(new LinearGradient(0, 0, 0, Math.max(1, h), new int[]{top, strokeColor, bottom},
+                new float[]{0f, 0.28f, 1f}, Shader.TileMode.CLAMP));
+        stroke.setColor(0xFF000000); // with a shader, the colour's alpha would dim the gradient
+    }
+
+    /** The shared fine-grain tile used for frosting. */
+    static synchronized Bitmap noiseTile() {
+        if (noise == null) noise = makeNoise();
+        return noise;
+    }
+
+    private static Bitmap makeNoise() {
+        int n = 96;
+        int[] px = new int[n * n];
+        java.util.Random rnd = new java.util.Random(7);
+        for (int i = 0; i < px.length; i++) {
+            int v = rnd.nextInt(256);
+            int a = 6 + rnd.nextInt(16);
+            px[i] = (a << 24) | (v > 128 ? 0xFFFFFF : 0x000000);
+        }
+        return Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888);
+    }
+    private RadialGradient spotShader, glintShader;
+
+    GlassDrawable(int fillColor, int strokeColor, float strokePx, float radiusPx) {
+        radius = radiusPx;
+        strokeW = strokePx;
+        fill.setColor(fillColor);
+        stroke.setStyle(Paint.Style.STROKE);
+        stroke.setStrokeWidth(strokePx);
+        stroke.setColor(strokeColor);
+        this.strokeColor = strokeColor;
+        glint.setStyle(Paint.Style.STROKE);
+        glint.setStrokeWidth(Math.max(strokePx, 1.2f) * 1.4f);
+        Tilt.I.watch(this);
+    }
+
+    private void ensureShaders(int w, int h) {
+        if (w == shaderW && h == shaderH && spotShader != null) return;
+        shaderW = w;
+        shaderH = h;
+        float big = Math.max(w, h);
+        spotShader = new RadialGradient(0, 0, Math.max(1f, big * 0.55f),
+                new int[]{0x1FFFFFFF, 0x0AFFFFFF, 0x00FFFFFF}, new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP);
+        glintShader = new RadialGradient(0, 0, Math.max(1f, big * 0.42f),
+                new int[]{0x99FFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP);
+        spot.setShader(spotShader);
+        glint.setShader(glintShader);
+    }
+
+    @Override
+    public void draw(Canvas c) {
+        Rect b = getBounds();
+        float half = strokeW / 2f;
+        r.set(b.left + half, b.top + half, b.right - half, b.bottom - half);
+        float rad = Math.min(radius, Math.min(r.width(), r.height()) / 2f);
+        if (squareBottom) r.bottom += rad + strokeW; // the rounded bottom falls outside the view
+        ensureEdge(b.height());
+        c.drawRoundRect(r, rad, rad, fill);
+        if (frost) {
+            if (hazeH != b.height()) {
+                hazeH = b.height();
+                haze.setShader(new LinearGradient(0, 0, 0, b.height(),
+                        new int[]{0x3CFFFFFF, 0x16FFFFFF, 0x08FFFFFF}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+            }
+            c.save();
+            c.translate(b.left, b.top);
+            r.offset(-b.left, -b.top);
+            c.drawRoundRect(r, rad, rad, haze);
+            r.offset(b.left, b.top);
+            c.restore();
+            c.drawRoundRect(r, rad, rad, grain);
+        }
+        c.save();
+        c.translate(b.left, b.top);
+        r.offset(-b.left, -b.top);
+        c.drawRoundRect(r, rad, rad, stroke);
+        r.offset(b.left, b.top);
+        c.restore();
+        if (!LauncherApp.I.prefs.tilt()) return;
+        ensureShaders(b.width(), b.height());
+        // the light sits near the top and drifts with the tilt; the rim catches it where it's closest
+        float lx = b.left + b.width() * (0.5f - 0.42f * Tilt.I.x);
+        float ly = b.top + b.height() * (0.18f - 0.30f * Tilt.I.y);
+        m.setTranslate(lx, ly);
+        spotShader.setLocalMatrix(m);
+        glintShader.setLocalMatrix(m);
+        c.drawRoundRect(r, rad, rad, spot);
+        c.drawRoundRect(r, rad, rad, glint);
+    }
+
+    @Override
+    public void getOutline(android.graphics.Outline o) {
+        Rect b = getBounds();
+        float rad = Math.min(radius, Math.min(b.width(), b.height()) / 2f);
+        if (squareBottom) o.setRoundRect(b.left, b.top, b.right, b.bottom + Math.round(rad), rad);
+        else o.setRoundRect(b, rad);
+        o.setAlpha(Math.max(0.2f, android.graphics.Color.alpha(fill.getColor()) / 255f));
+    }
+
+    @Override
+    public void setAlpha(int a) {
+        // the panel's own colours carry their translucency; views fade with View.setAlpha
+    }
+
+    @Override
+    public void setColorFilter(ColorFilter cf) {
+        fill.setColorFilter(cf);
+    }
+
+    @Override
+    public int getOpacity() {
+        return PixelFormat.TRANSLUCENT;
+    }
+}

@@ -1,0 +1,451 @@
+package app.personal.launcher;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Colours & Gradient: presets, the start and end colours, vividness, gradient strength, glow and
+ * direction, with a live preview drawn from your own apps.
+ */
+final class ColoursPane extends ListPane {
+    private final Prefs p = LauncherApp.I.prefs;
+    private final List<ImageView> previews = new ArrayList<ImageView>();
+    private final List<AppEntry> sample = new ArrayList<AppEntry>();
+    private View swatch;
+    private boolean changed;
+    private volatile int previewGen;
+    /** One preview at a time, off the shared pools; stale requests skip themselves. */
+    private static final java.util.concurrent.ExecutorService PREVIEW = java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    ColoursPane(Context c) {
+        super(c, "Colours & Gradient");
+        // a few of your own apps for the preview, preferring familiar ones
+        String[] like = {"clock", "messag", "camera", "settings", "calendar", "phone", "mail", "photos", "gallery"};
+        List<AppEntry> all = LauncherApp.I.apps.visible();
+        for (String k : like) {
+            for (AppEntry e : all) {
+                if (sample.size() < 4 && !sample.contains(e) && e.label.toLowerCase().contains(k)) {
+                    sample.add(e);
+                    break;
+                }
+            }
+        }
+        for (AppEntry e : all) if (sample.size() < 4 && !sample.contains(e)) sample.add(e);
+        build();
+    }
+
+    private void build() {
+        final Context c = getContext();
+        while (body.getChildCount() > 1) body.removeViewAt(1);
+        previews.clear();
+
+        // preview
+        Rows.Group pv = new Rows.Group(c, pal);
+        LinearLayout icons = new LinearLayout(c);
+        icons.setOrientation(LinearLayout.HORIZONTAL);
+        icons.setGravity(Gravity.CENTER);
+        icons.setPadding(Util.dp(c, 8), Util.dp(c, 16), Util.dp(c, 8), Util.dp(c, 10));
+        for (int i = 0; i < sample.size(); i++) {
+            ImageView iv = new ImageView(c);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Util.dp(c, 60), Util.dp(c, 60));
+            lp.leftMargin = Util.dp(c, 8);
+            lp.rightMargin = Util.dp(c, 8);
+            icons.addView(iv, lp);
+            previews.add(iv);
+        }
+        pv.add(icons, false);
+        swatch = new View(c);
+        LinearLayout swRow = new LinearLayout(c);
+        swRow.setPadding(Util.dp(c, 24), 0, Util.dp(c, 24), Util.dp(c, 16));
+        swRow.addView(swatch, new LinearLayout.LayoutParams(-1, Util.dp(c, 10)));
+        pv.add(swRow, false);
+        addGroup(pv);
+        if (!p.glassTint()) {
+            body.addView(Rows.footer(c, pal, "These colours apply to the Glass icon style with Tinted glyphs on. Buttons, chips and backgrounds use them too."));
+        }
+
+        // looks
+        body.addView(Rows.sectionHeader(c, pal, "Look"));
+        HorizontalScrollView ls = new HorizontalScrollView(c);
+        ls.setHorizontalScrollBarEnabled(false);
+        LinearLayout lrow = new LinearLayout(c);
+        lrow.setOrientation(LinearLayout.HORIZONTAL);
+        lrow.setPadding(Util.dp(c, 12), Util.dp(c, 4), Util.dp(c, 12), Util.dp(c, 4));
+        final ImageView[] lookViews = new ImageView[IconStore.LOOK_NAMES.length];
+        for (int i = 0; i < IconStore.LOOK_NAMES.length; i++) {
+            final int look = i;
+            boolean sel = p.glassLook() == i;
+            LinearLayout col = new LinearLayout(c);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.setGravity(Gravity.CENTER_HORIZONTAL);
+            col.setPadding(Util.dp(c, 8), Util.dp(c, 8), Util.dp(c, 8), Util.dp(c, 8));
+            if (sel) col.setBackground(Gfx.round(pal.accentSoft, Util.dpf(c, 16f)));
+            ImageView iv = new ImageView(c);
+            lookViews[i] = iv;
+            col.addView(iv, new LinearLayout.LayoutParams(Util.dp(c, 56), Util.dp(c, 56)));
+            TextView t = Ui.text(c, IconStore.LOOK_NAMES[i], 12.5f, sel ? pal.text : pal.text2, sel ? Ui.semibold() : null);
+            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-2, -2);
+            tl.topMargin = Util.dp(c, 6);
+            col.addView(t, tl);
+            Ui.pressable(col);
+            col.setOnClickListener(new OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Util.tick(v);
+                    p.setGlassLook(look);
+                    LauncherApp.I.icons.invalidateRenders();
+                    touched();
+                    build();
+                }
+            });
+            lrow.addView(col);
+        }
+        ls.addView(lrow);
+        body.addView(ls, new LinearLayout.LayoutParams(-1, -2));
+        if (!sample.isEmpty()) {
+            final AppEntry first = sample.get(0);
+            final int lsz = Util.dp(c, 56);
+            PREVIEW.execute(new Runnable() {
+                @Override
+                public void run() {
+                    final Bitmap[] out = new Bitmap[lookViews.length];
+                    for (int i = 0; i < out.length; i++) out[i] = LauncherApp.I.icons.preview(first, lsz, -1, i);
+                    LauncherApp.I.main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            for (int i = 0; i < out.length; i++) if (out[i] != null) lookViews[i].setImageBitmap(out[i]);
+                        }
+                    });
+                }
+            });
+        }
+
+        // presets
+        body.addView(Rows.sectionHeader(c, pal, "Presets"));
+        HorizontalScrollView hs = new HorizontalScrollView(c);
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout row = new LinearLayout(c);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(Util.dp(c, 12), Util.dp(c, 4), Util.dp(c, 12), Util.dp(c, 4));
+        for (final Tint.Preset pr : Tint.PRESETS) {
+            row.addView(presetChip(c, pr));
+        }
+        hs.addView(row);
+        body.addView(hs, new LinearLayout.LayoutParams(-1, -2));
+
+        // colours
+        body.addView(Rows.sectionHeader(c, pal, "Colours"));
+        Rows.Group cg = new Rows.Group(c, pal);
+        cg.add(hueRow(c, "Start colour", "glyph_hue_a", Tint.hueA()), false);
+        cg.add(hueRow(c, "End colour", "glyph_hue_b", Tint.hueB()), false);
+        cg.add(Rows.sliderRow(c, pal, "Vividness", 0, 100, p.glyphVivid(), "%", setter("glyph_vivid")), false);
+        addGroup(cg);
+
+        // gradient
+        body.addView(Rows.sectionHeader(c, pal, "Gradient"));
+        Rows.Group gg = new Rows.Group(c, pal);
+        gg.add(Rows.sliderRow(c, pal, "Strength", 0, 100, p.glyphStrength(), "%", setter("glyph_strength")), false);
+        gg.add(Rows.sliderRow(c, pal, "Glow", 0, 100, p.glyphGlow(), "%", setter("glyph_glow")), false);
+        LinearLayout dir = new LinearLayout(c);
+        dir.setOrientation(LinearLayout.VERTICAL);
+        dir.setPadding(Util.dp(c, 16), Util.dp(c, 12), Util.dp(c, 16), Util.dp(c, 12));
+        dir.addView(Ui.text(c, "Direction", 16f, pal.text, Ui.medium()));
+        Rows.Segmented seg = new Rows.Segmented(c, pal, new String[]{"Diagonal", "Top–bottom", "Left–right"},
+                p.glyphDirection(), new Rows.Choice() {
+            @Override
+            public void onChoice(int i) {
+                p.setGlyph("glyph_dir", i);
+                touched();
+            }
+        });
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, Util.dp(c, 34));
+        slp.topMargin = Util.dp(c, 10);
+        dir.addView(seg, slp);
+        gg.add(dir, false);
+        addGroup(gg);
+        if (!p.glassGradient()) {
+            body.addView(Rows.footer(c, pal, "Gradient glyphs is off in Icons, so glyphs use the start colour alone."));
+        }
+
+        // shine
+        body.addView(Rows.sectionHeader(c, pal, "Shine"));
+        Rows.Group sg = new Rows.Group(c, pal);
+        sg.add(Rows.sliderRow(c, pal, "Tilt shimmer", 0, 100, p.shimmer(), "%", homeSetter("shimmer", false)), false);
+        sg.add(Rows.sliderRow(c, pal, "Floor reflection", 0, 100, p.reflection(), "%", homeSetter("reflection", false)), false);
+        sg.add(new Rows.SwitchRow(c, pal, Glyphs.GRID, "Category hues", "Each kind of app takes its own part of the gradient",
+                p.categoryHues(), new Ui.IosSwitch.Listener() {
+                    @Override
+                    public void onChanged(boolean on) {
+                        p.putBool("category_hues", on);
+                        LauncherApp.I.icons.invalidateRenders();
+                        touched();
+                    }
+                }));
+        addGroup(sg);
+        body.addView(Rows.footer(c, pal, "Shimmer sweeps a band of light across Home as you tilt the phone; it rests when you hold still. Reflections sit under Home and dock icons."));
+
+        // dock
+        body.addView(Rows.sectionHeader(c, pal, "Dock"));
+        Rows.Group dg = new Rows.Group(c, pal);
+        LinearLayout dk = new LinearLayout(c);
+        dk.setOrientation(LinearLayout.VERTICAL);
+        dk.setPadding(Util.dp(c, 16), Util.dp(c, 12), Util.dp(c, 16), Util.dp(c, 12));
+        dk.addView(Ui.text(c, "Style", 16f, pal.text, Ui.medium()));
+        Rows.Segmented dseg = new Rows.Segmented(c, pal, new String[]{"Match look", "Classic", "Hidden"},
+                p.dockStyle(), new Rows.Choice() {
+            @Override
+            public void onChoice(int i) {
+                p.putInt("dock_style", i);
+                if (HomeActivity.I.surface != null) HomeActivity.I.surface.applyDock();
+            }
+        });
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, Util.dp(c, 34));
+        dlp.topMargin = Util.dp(c, 10);
+        dk.addView(dseg, dlp);
+        dg.add(dk, false);
+        dg.add(Rows.sliderRow(c, pal, "Strength", 0, 100, p.dockStrength(), "%", homeSetter("dock_strength", true)), false);
+        addGroup(dg);
+
+        Rows.Group rg = new Rows.Group(c, pal);
+        LinearLayout reset = Rows.row(c, pal, Glyphs.REFRESH, "Reset to theme colours", null, false);
+        reset.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Util.tick(v);
+                p.resetGlyphColours();
+                touched();
+                build();
+            }
+        });
+        rg.add(reset);
+        addGroup(rg);
+        body.addView(Rows.pad(c, 40));
+        refreshPreview();
+    }
+
+    private View presetChip(final Context c, final Tint.Preset pr) {
+        LinearLayout col = new LinearLayout(c);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        col.setPadding(Util.dp(c, 6), Util.dp(c, 4), Util.dp(c, 6), Util.dp(c, 4));
+        boolean sel = p.glyphHueA() == pr.hueA && p.glyphHueB() == pr.hueB && p.glyphVivid() == pr.vivid;
+        View dot = new View(c);
+        float a = pr.hueA >= 0 ? pr.hueA : Tint.hueA();
+        float b = pr.hueB >= 0 ? pr.hueB : (a + 50f) % 360f;
+        if (pr.hueA == Tint.WALLPAPER) {
+            float[] w = Tint.wallpaperHues();
+            if (w != null) {
+                a = w[0];
+                b = w[1];
+            }
+        }
+        float sat = pr.vivid == 0 || (pr.hueA < 0 && Tint.greyTheme()) ? 0.03f : 0.10f + 0.80f * pr.vivid / 100f;
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.HSVToColor(new float[]{a, sat, 1f}), Color.HSVToColor(new float[]{b, sat, 1f})});
+        g.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        if (sel) g.setStroke(Util.dp(c, 2), pal.text);
+        dot.setBackground(g);
+        col.addView(dot, new LinearLayout.LayoutParams(Util.dp(c, 46), Util.dp(c, 46)));
+        TextView t = Ui.text(c, pr.name, 12.5f, sel ? pal.text : pal.text2, sel ? Ui.semibold() : null);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-2, -2);
+        tl.topMargin = Util.dp(c, 6);
+        col.addView(t, tl);
+        Ui.pressable(col);
+        col.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Util.tick(v);
+                p.setGlyph("glyph_hue_a", pr.hueA);
+                p.setGlyph("glyph_hue_b", pr.hueB);
+                p.setGlyph("glyph_vivid", pr.vivid);
+                touched();
+                build();
+            }
+        });
+        return col;
+    }
+
+    /** A slider for a Home effect: saved as it moves; the dock is rebuilt, or Home redrawn. */
+    private Rows.Slider.Listener homeSetter(final String key, final boolean dock) {
+        return new Rows.Slider.Listener() {
+            @Override
+            public void onValue(int v, boolean user) {
+                if (!user) return;
+                p.putInt(key, v);
+                HomeSurface s = HomeActivity.I.surface;
+                if (s == null) return;
+                if (dock) s.applyDock();
+                else s.invalidateIcons();
+            }
+
+            @Override
+            public void onStop(int v) {
+                HomeSurface s = HomeActivity.I.surface;
+                // shimmer turning on or off changes which icons follow the tilt
+                if (s != null && !dock) s.refreshIconWatch();
+            }
+        };
+    }
+
+    private Rows.Slider.Listener setter(final String key) {
+        return new Rows.Slider.Listener() {
+            @Override
+            public void onValue(int v, boolean user) {
+                if (!user) return;
+                p.setGlyph(key, v);
+                touched();
+            }
+
+            @Override
+            public void onStop(int v) {
+            }
+        };
+    }
+
+    private View hueRow(Context c, String title, final String key, float hue) {
+        LinearLayout r = new LinearLayout(c);
+        r.setOrientation(LinearLayout.VERTICAL);
+        r.setPadding(Util.dp(c, 16), Util.dp(c, 12), Util.dp(c, 16), Util.dp(c, 8));
+        r.addView(Ui.text(c, title, 16f, pal.text, Ui.medium()));
+        HueBar bar = new HueBar(c, hue, new HueBar.Listener() {
+            @Override
+            public void onHue(int h) {
+                // choosing a start colour by hand also pins the end, so it no longer follows the theme
+                if (key.equals("glyph_hue_a") && p.glyphHueB() < 0) p.setGlyph("glyph_hue_b", Math.round(Tint.hueB()));
+                p.setGlyph(key, h);
+                touched();
+            }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Util.dp(c, 36));
+        lp.topMargin = Util.dp(c, 8);
+        r.addView(bar, lp);
+        return r;
+    }
+
+    private void touched() {
+        changed = true;
+        refreshPreview();
+    }
+
+    /** Redraws the preview icons off the main thread; only the latest request is shown. */
+    private void refreshPreview() {
+        final Context c = getContext();
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{Tint.start(), p.glassGradient() ? Tint.end() : Tint.start()});
+        g.setCornerRadius(Util.dpf(c, 100f));
+        swatch.setBackground(g);
+        final int gen = ++previewGen;
+        final int size = Util.dp(c, 60);
+        final List<AppEntry> apps = new ArrayList<AppEntry>(sample);
+        PREVIEW.execute(new Runnable() {
+            @Override
+            public void run() {
+                if (gen != previewGen) return;
+                final List<Bitmap> out = new ArrayList<Bitmap>();
+                for (AppEntry e : apps) {
+                    if (gen != previewGen) return;
+                    out.add(LauncherApp.I.icons.preview(e, size));
+                }
+                LauncherApp.I.main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (gen != previewGen) return;
+                        for (int i = 0; i < out.size() && i < previews.size(); i++) previews.get(i).setImageBitmap(out.get(i));
+                    }
+                });
+            }
+        });
+    }
+
+    @Override
+    public void onHidden() {
+        super.onHidden();
+        if (!changed) return;
+        // icons now; backgrounds and controls when Settings closes (Home is rebuilt then)
+        Tint.pendingRefresh = true;
+        // (Home is rebuilt when Settings closes, which redraws every icon once)
+    }
+
+    /** A rainbow track with a thumb: picks a hue. */
+    static final class HueBar extends View {
+        interface Listener {
+            void onHue(int hue);
+        }
+
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rf = new RectF();
+        private final Listener listener;
+        private float hue;
+        private Shader rainbow;
+        private int shaderW = -1;
+
+        HueBar(Context c, float hue, Listener l) {
+            super(c);
+            this.hue = hue;
+            listener = l;
+        }
+
+        private float pad() {
+            return Util.dpf(getContext(), 14f);
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float pad = pad(), cy = getHeight() / 2f, th = Util.dpf(getContext(), 10f);
+            float x0 = pad, x1 = getWidth() - pad;
+            if (rainbow == null || shaderW != getWidth()) {
+                shaderW = getWidth();
+                int[] cols = new int[13];
+                for (int i = 0; i < cols.length; i++) cols[i] = Color.HSVToColor(new float[]{i * 30f % 360f, 0.6f, 1f});
+                rainbow = new LinearGradient(x0, 0, x1, 0, cols, null, Shader.TileMode.CLAMP);
+            }
+            paint.setShader(rainbow);
+            rf.set(x0, cy - th / 2, x1, cy + th / 2);
+            c.drawRoundRect(rf, th / 2, th / 2, paint);
+            paint.setShader(null);
+            float x = x0 + (x1 - x0) * (hue / 360f);
+            float r = Util.dpf(getContext(), 12f);
+            paint.setColor(0x40000000);
+            c.drawCircle(x, cy + Util.dpf(getContext(), 1.2f), r + 1, paint);
+            paint.setColor(0xFFFFFFFF);
+            c.drawCircle(x, cy, r, paint);
+            paint.setColor(Color.HSVToColor(new float[]{hue, 0.6f, 1f}));
+            c.drawCircle(x, cy, r - Util.dpf(getContext(), 3f), paint);
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent e) {
+            int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) getParent().requestDisallowInterceptTouchEvent(true);
+            if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_MOVE || a == MotionEvent.ACTION_UP) {
+                float pad = pad();
+                float t = Util.clamp((e.getX() - pad) / Math.max(1f, getWidth() - 2 * pad), 0f, 1f);
+                int h = Math.round(t * 359f);
+                if (h != Math.round(hue)) {
+                    hue = h;
+                    invalidate();
+                    listener.onHue(h);
+                }
+            }
+            return true;
+        }
+    }
+}

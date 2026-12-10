@@ -1,0 +1,437 @@
+package app.personal.launcher;
+
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProviderInfo;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.graphics.drawable.Drawable;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.RemoteViews;
+
+import java.text.Collator;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Lists installed widgets, grouped by app. */
+public class WidgetPicker extends ListPane {
+    private final HomeItem stack;
+
+    public WidgetPicker(Context c) {
+        this(c, null);
+    }
+
+    /** @param stack when non-null, picked widgets go into this Smart Stack */
+    public WidgetPicker(Context c, HomeItem stack) {
+        super(c, stack == null ? "Widgets" : "Add to Stack");
+        this.stack = stack;
+        build();
+    }
+
+    private void prismSection() {
+        final Context c = getContext();
+        body.addView(Rows.sectionHeader(c, pal, "Prism"));
+        Rows.Group g = new Rows.Group(c, pal);
+        if (stack == null) {
+            g.add(prismRow(Glyphs.STACK, "Smart Stack", "Several widgets in one place; swipe to flip", "stack"), false);
+        }
+        g.add(prismRow(Glyphs.NOTE, "Quick Note", "Jot something down, right on Home", "note"), false);
+        g.add(prismRow(Glyphs.RSS, "Feed Headlines", "The newest unread articles", "feed"), false);
+        addGroup(g);
+    }
+
+    private View prismRow(int glyph, String title, String sub, final String what) {
+        final Context c = getContext();
+        int[] cell = cellPx();
+        boolean note = "note".equals(what);
+        int sx = note ? 2 : Math.min(4, HomeModel.cols()), sy = 2;
+        LinearLayout r = new LinearLayout(c);
+        r.setOrientation(LinearLayout.VERTICAL);
+        r.setPadding(Util.dp(c, 14), Util.dp(c, 12), Util.dp(c, 14), Util.dp(c, 12));
+        // the card itself, as it will look on Home (an empty note; your real headlines)
+        PreviewBox box = new PreviewBox(c, sx * cell[0], sy * cell[1]);
+        box.setBackground(Gfx.round(Util.withAlpha(pal.text, 0x0D), Util.dpf(c, 18f)));
+        box.setClipToOutline(true);
+        box.setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
+        try {
+            box.showWidget(PrismCards.make(c, HomeItem.card(note ? "note:" + PREVIEW_NOTE : PrismCards.FEED)), false);
+        } catch (Throwable ignored) {
+            // no preview is better than no picker
+        }
+        r.addView(box, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout bottom = new LinearLayout(c);
+        bottom.setOrientation(LinearLayout.HORIZONTAL);
+        bottom.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout col = new LinearLayout(c);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(Ui.ellipsized(c, title, 16f, pal.text, Ui.medium(), 1));
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2);
+        sl.topMargin = Util.dp(c, 2);
+        col.addView(Ui.ellipsized(c, sub + " · " + sx + " × " + sy, 13f, pal.text2, null, 2), sl);
+        bottom.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
+        Ui.IconButton plus = new Ui.IconButton(c, Glyphs.PLUS, pal.accent, 22f);
+        plus.setClickable(false);
+        bottom.addView(plus, new LinearLayout.LayoutParams(Util.dp(c, 30), Util.dp(c, 30)));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
+        blp.topMargin = Util.dp(c, 10);
+        r.addView(bottom, blp);
+        r.setContentDescription(title);
+        r.setClickable(true);
+        Rows.dim(r);
+        r.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dismiss();
+                HomeSurface hs = HomeActivity.I.surface;
+                if (stack != null) {
+                    hs.addCardToStack(stack, "note".equals(what) ? "note:" + hs.freshNoteId() : PrismCards.FEED);
+                    StackEditor.refreshOpen();
+                } else {
+                    hs.addPrismWidget(what);
+                }
+            }
+        });
+        return r;
+    }
+
+    /** A note id that's never saved: the Quick Note preview shows an empty note. */
+    private static final String PREVIEW_NOTE = "picker_preview";
+
+    private static final class Group {
+        String label;
+        List<AppWidgetProviderInfo> list = new ArrayList<AppWidgetProviderInfo>();
+        List<String> labels = new ArrayList<String>();
+        /** Previews the system made from the widget itself (null where there's none). */
+        List<RemoteViews> generated = new ArrayList<RemoteViews>();
+    }
+
+    /**
+     * The Prism section shows at once; the installed widgets are listed off the UI thread (asking
+     * every app for its widgets and labels is slow), and each preview image loads on its own.
+     */
+    private void build() {
+        final Context c = getContext();
+        prismSection();
+        final View loading = Ui.text(c, "Loading widgets…", 14f, pal.text3, null);
+        loading.setPadding(Util.dp(c, 24), Util.dp(c, 18), 0, 0);
+        body.addView(loading);
+        LauncherApp.I.io.execute(new Runnable() {
+            @Override
+            public void run() {
+                PackageManager pm = c.getPackageManager();
+                AppWidgetManager awm = AppWidgetManager.getInstance(c);
+                List<AppWidgetProviderInfo> all;
+                try {
+                    all = awm.getInstalledProviders();
+                } catch (Exception e) {
+                    all = new ArrayList<AppWidgetProviderInfo>();
+                }
+                Map<String, Group> groups = new LinkedHashMap<String, Group>();
+                for (AppWidgetProviderInfo i : all) {
+                    String pkg = i.provider.getPackageName();
+                    Group g = groups.get(pkg);
+                    if (g == null) {
+                        g = new Group();
+                        try {
+                            g.label = String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)));
+                        } catch (Exception e) {
+                            g.label = pkg;
+                        }
+                        groups.put(pkg, g);
+                    }
+                    g.list.add(i);
+                    String label;
+                    try {
+                        label = i.loadLabel(pm);
+                    } catch (Exception e) {
+                        label = i.provider.getShortClassName();
+                    }
+                    g.labels.add(label);
+                    RemoteViews gen = null;
+                    try {
+                        // a live-looking preview the app (or system) generated, when there is one
+                        if ((i.generatedPreviewCategories & AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN) != 0) {
+                            gen = awm.getWidgetPreview(i.provider, i.getProfile(), AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    g.generated.add(gen);
+                }
+                final List<Group> sorted = new ArrayList<Group>(groups.values());
+                final Collator col = Collator.getInstance();
+                Collections.sort(sorted, new Comparator<Group>() {
+                    @Override
+                    public int compare(Group a, Group b) {
+                        return col.compare(a.label, b.label);
+                    }
+                });
+                LauncherApp.I.main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (HomeActivity.I == null || !isAttachedToWindow()) return;
+                        body.removeView(loading);
+                        if (sorted.isEmpty()) {
+                            body.addView(Ui.text(c, "No widgets are available.", 15f, pal.text2, null),
+                                    new LinearLayout.LayoutParams(-2, -2));
+                            return;
+                        }
+                        for (Group g : sorted) {
+                            body.addView(Rows.sectionHeader(c, pal, g.label));
+                            Rows.Group rg = new Rows.Group(c, pal);
+                            for (int k = 0; k < g.list.size(); k++) {
+                                rg.add(widgetRow(g.list.get(k), g.labels.get(k), g.generated.get(k)), false);
+                            }
+                            addGroup(rg);
+                        }
+                        pump();
+                    }
+                });
+            }
+        });
+    }
+
+    private int[] span(AppWidgetProviderInfo info) {
+        Context c = getContext();
+        if (info.targetCellWidth > 0 && info.targetCellHeight > 0) {
+            return new int[]{Util.clampi(info.targetCellWidth, 1, HomeModel.cols()),
+                Util.clampi(info.targetCellHeight, 1, HomeModel.rows())};
+        }
+        float d = c.getResources().getDisplayMetrics().density;
+        float cw = 92f, ch = 108f;
+        HomeActivity a = HomeActivity.I;
+        CellLayout cl = a == null || a.surface == null ? null : a.surface.currentPageLayout();
+        if (cl != null && cl.getWidth() > 0) {
+            cw = cl.cellW() / d;
+            ch = cl.cellH() / d;
+        }
+        float minW = info.minWidth / d, minH = info.minHeight / d;
+        int sx = (int) Math.ceil(minW / cw), sy = (int) Math.ceil(minH / ch);
+        return new int[]{Util.clampi(sx, 1, HomeModel.cols()), Util.clampi(sy, 1, HomeModel.rows())};
+    }
+
+    // ---------------------------------------------------------------- previews
+
+    /** Previews still to be drawn, top first; one is drawn per frame so scrolling stays smooth. */
+    private final List<Runnable> pending = new ArrayList<Runnable>();
+    private final Runnable pumper = new Runnable() {
+        @Override
+        public void run() {
+            if (pending.isEmpty() || !isAttachedToWindow()) return;
+            try {
+                pending.remove(0).run();
+            } catch (Throwable t) {
+                // one app's broken preview never stops the others
+            }
+            if (!pending.isEmpty()) postOnAnimation(this);
+        }
+    };
+
+    private void pump() {
+        removeCallbacks(pumper);
+        if (!pending.isEmpty()) postOnAnimation(pumper);
+    }
+
+    /** One cell on Home, in pixels, for drawing previews at their real size. */
+    private int[] cellPx() {
+        Context c = getContext();
+        HomeActivity a = HomeActivity.I;
+        CellLayout cl = a == null || a.surface == null ? null : a.surface.currentPageLayout();
+        if (cl != null && cl.cellW() > 0 && cl.cellH() > 0) return new int[]{cl.cellW(), cl.cellH()};
+        return new int[]{Util.dp(c, 92), Util.dp(c, 108)};
+    }
+
+    private View widgetRow(final AppWidgetProviderInfo info, String label, final RemoteViews generated) {
+        final Context c = getContext();
+        final int[] sp = span(info);
+        int[] cell = cellPx();
+        LinearLayout row = new LinearLayout(c);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(Util.dp(c, 14), Util.dp(c, 12), Util.dp(c, 14), Util.dp(c, 12));
+
+        // the preview: the widget drawn at its real size on Home, scaled to fit
+        final PreviewBox box = new PreviewBox(c, sp[0] * cell[0], sp[1] * cell[1]);
+        box.setBackground(Gfx.round(Util.withAlpha(pal.text, 0x0D), Util.dpf(c, 18f)));
+        box.setClipToOutline(true);
+        row.addView(box, new LinearLayout.LayoutParams(-1, -2));
+        if (generated != null || info.previewLayout != 0) {
+            pending.add(new Runnable() {
+                @Override
+                public void run() {
+                    RemoteViews rv = generated != null ? generated : new RemoteViews(info.provider.getPackageName(), info.previewLayout);
+                    android.appwidget.AppWidgetHostView hv = new android.appwidget.AppWidgetHostView(c);
+                    hv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+                    hv.setAppWidget(-1, info);
+                    hv.setPadding(0, 0, 0, 0);
+                    hv.updateAppWidget(rv);
+                    box.showWidget(hv);
+                }
+            });
+        } else {
+            LauncherApp.I.io.execute(new Runnable() {
+                @Override
+                public void run() {
+                    Drawable d = null;
+                    boolean icon = false;
+                    try {
+                        d = info.loadPreviewImage(c, 0);
+                        if (d == null) {
+                            d = info.loadIcon(c, 0);
+                            icon = true;
+                        }
+                    } catch (Exception ignored) {
+                    }
+                    final Drawable dd = d;
+                    final boolean ic = icon;
+                    if (dd != null) {
+                        LauncherApp.I.main.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                box.showImage(dd, ic);
+                            }
+                        });
+                    }
+                }
+            });
+        }
+
+        LinearLayout bottom = new LinearLayout(c);
+        bottom.setOrientation(LinearLayout.HORIZONTAL);
+        bottom.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout col = new LinearLayout(c);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(Ui.ellipsized(c, label, 16f, pal.text, Ui.medium(), 2));
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2);
+        sl.topMargin = Util.dp(c, 2);
+        col.addView(Ui.text(c, sp[0] + " × " + sp[1], 13f, pal.text2, null), sl);
+        bottom.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
+        Ui.IconButton plus = new Ui.IconButton(c, Glyphs.PLUS, pal.accent, 22f);
+        plus.setClickable(false);
+        bottom.addView(plus, new LinearLayout.LayoutParams(Util.dp(c, 30), Util.dp(c, 30)));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
+        blp.topMargin = Util.dp(c, 10);
+        row.addView(bottom, blp);
+
+        row.setContentDescription(label + ", " + sp[0] + " by " + sp[1]);
+        row.setClickable(true);
+        Rows.dim(row);
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dismiss();
+                HomeActivity.I.addWidget(info, sp[0], sp[1], stack);
+            }
+        });
+        return row;
+    }
+
+    /**
+     * Holds a widget preview. A live preview is laid out at the widget's real size on Home and
+     * scaled down to fit, so it looks exactly as it will; a picture just fits inside. Touches go
+     * to the row (the preview's own buttons do nothing here).
+     */
+    private static final class PreviewBox extends FrameLayout {
+        private final int widgetW, widgetH, pad, minH, maxH;
+        private View content;
+        private boolean live;
+
+        PreviewBox(Context c, int widgetW, int widgetH) {
+            super(c);
+            this.widgetW = Math.max(1, widgetW);
+            this.widgetH = Math.max(1, widgetH);
+            pad = Util.dp(c, 10);
+            minH = Util.dp(c, 76);
+            maxH = Util.dp(c, 196);
+        }
+
+        void showWidget(View v) {
+            showWidget(v, true);
+        }
+
+        void showWidget(View v, boolean fade) {
+            setContent(v, true, fade);
+        }
+
+        void showImage(Drawable d, boolean icon) {
+            ImageView iv = new ImageView(getContext());
+            iv.setImageDrawable(d);
+            iv.setScaleType(icon ? ImageView.ScaleType.CENTER_INSIDE : ImageView.ScaleType.FIT_CENTER);
+            if (icon) {
+                // only the app's icon: small and centred, so it doesn't pass for a preview
+                int s = Util.dp(getContext(), 44);
+                iv.setMaxWidth(s);
+                iv.setMaxHeight(s);
+                iv.setAdjustViewBounds(true);
+                iv.setTag("icon");
+            }
+            setContent(iv, false, true);
+        }
+
+        private void setContent(View v, boolean isLive, boolean fade) {
+            removeAllViews();
+            content = v;
+            live = isLive;
+            addView(v, new FrameLayout.LayoutParams(-1, -1));
+            if (fade) {
+                v.setAlpha(0f);
+                v.animate().alpha(1f).setDuration(180).start();
+            }
+        }
+
+        @Override
+        protected void onMeasure(int wSpec, int hSpec) {
+            int w = MeasureSpec.getSize(wSpec);
+            float aspect = widgetW / (float) widgetH;
+            int h = Math.round((w - 2 * pad) / aspect) + 2 * pad;
+            h = Math.max(minH, Math.min(maxH, h));
+            setMeasuredDimension(w, h);
+            if (content == null) return;
+            if (live) {
+                content.measure(MeasureSpec.makeMeasureSpec(widgetW, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(widgetH, MeasureSpec.EXACTLY));
+            } else if ("icon".equals(content.getTag())) {
+                int s = Util.dp(getContext(), 44);
+                content.measure(MeasureSpec.makeMeasureSpec(s, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(s, MeasureSpec.EXACTLY));
+            } else {
+                content.measure(MeasureSpec.makeMeasureSpec(Math.max(1, w - 2 * pad), MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(Math.max(1, h - 2 * pad), MeasureSpec.EXACTLY));
+            }
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            if (content == null) return;
+            int w = r - l, h = b - t;
+            if (live) {
+                content.layout(0, 0, widgetW, widgetH);
+                float s = Math.min(1f, Math.min((w - 2f * pad) / widgetW, (h - 2f * pad) / widgetH));
+                content.setPivotX(0f);
+                content.setPivotY(0f);
+                content.setScaleX(s);
+                content.setScaleY(s);
+                content.setTranslationX((w - widgetW * s) / 2f);
+                content.setTranslationY((h - widgetH * s) / 2f);
+            } else {
+                int cw = content.getMeasuredWidth(), ch = content.getMeasuredHeight();
+                int x = (w - cw) / 2, y = (h - ch) / 2;
+                content.layout(x, y, x + cw, y + ch);
+            }
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(android.view.MotionEvent e) {
+            return true;
+        }
+
+        @Override
+        public boolean onTouchEvent(android.view.MotionEvent e) {
+            return false;
+        }
+    }
+}

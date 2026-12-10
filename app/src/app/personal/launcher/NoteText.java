@@ -1,0 +1,323 @@
+package app.personal.launcher;
+
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.text.Editable;
+import android.text.Selection;
+import android.text.Spannable;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.LeadingMarginSpan;
+import android.text.style.ReplacementSpan;
+
+/**
+ * Lists inside a Quick Note. A note stays plain text: a line that starts with a marker character
+ * and a space is a list item ("• " a bullet, "☐ " an open task, "☑ " a task being completed).
+ * Markers are drawn as real bullets and checkboxes, wrapped lines hang under the item's text,
+ * and Enter keeps a list going.
+ */
+final class NoteText {
+    private NoteText() {}
+
+    static final char BULLET = '•', TODO = '☐', DONE = '☑';
+
+    static boolean isMarker(char c) {
+        return c == BULLET || c == TODO || c == DONE;
+    }
+
+    static int lineStart(CharSequence s, int pos) {
+        int i = Math.min(pos, s.length());
+        while (i > 0 && s.charAt(i - 1) != '\n') i--;
+        return i;
+    }
+
+    static int lineEnd(CharSequence s, int pos) {
+        int i = Math.max(0, pos);
+        while (i < s.length() && s.charAt(i) != '\n') i++;
+        return i;
+    }
+
+    static boolean marked(CharSequence s, int ls, int le) {
+        return le - ls >= 2 && isMarker(s.charAt(ls)) && s.charAt(ls + 1) == ' ';
+    }
+
+    // ------------------------------------------------------------------ plain text rules
+
+    /** Turns typed "- ", "* " and "[ ] " prefixes (older notes, pasted text) into real markers. */
+    static String normalize(String text) {
+        if (text.indexOf('\n') < 0 && !hasTypedPrefix(text)) return text;
+        StringBuilder out = new StringBuilder(text.length());
+        int i = 0, n = text.length();
+        while (i <= n) {
+            int e = text.indexOf('\n', i);
+            if (e < 0) e = n;
+            String line = text.substring(i, e);
+            out.append(normalizeLine(line));
+            if (e < n) out.append('\n');
+            i = e + 1;
+        }
+        return out.toString();
+    }
+
+    private static boolean hasTypedPrefix(String line) {
+        return !normalizeLine(line).equals(line);
+    }
+
+    private static String normalizeLine(String line) {
+        if (line.startsWith("- ") || line.startsWith("* ") || line.startsWith("– ")) return BULLET + " " + line.substring(2);
+        if (line.startsWith("[] ")) return TODO + " " + line.substring(3);
+        if (line.startsWith("[ ] ")) return TODO + " " + line.substring(4);
+        if (line.startsWith("[x] ") || line.startsWith("[X] ")) return DONE + " " + line.substring(4);
+        return line;
+    }
+
+    /** Drops completed ("☑") items. */
+    static String sweepDone(String text) {
+        if (text.indexOf(DONE) < 0) return text;
+        StringBuilder out = new StringBuilder(text.length());
+        int i = 0, n = text.length();
+        boolean first = true;
+        while (i <= n) {
+            int e = text.indexOf('\n', i);
+            if (e < 0) e = n;
+            if (!(marked(text, i, e) && text.charAt(i) == DONE)) {
+                if (!first) out.append('\n');
+                out.append(text, i, e);
+                first = false;
+            }
+            i = e + 1;
+        }
+        return out.toString();
+    }
+
+    /** Switches the task on the given line between open and done; null if that line isn't a task. */
+    static String toggleTask(String text, int line) {
+        int ls = 0;
+        for (int k = 0; k < line; k++) {
+            int e = text.indexOf('\n', ls);
+            if (e < 0) return null;
+            ls = e + 1;
+        }
+        int le = lineEnd(text, ls);
+        if (!marked(text, ls, le)) return null;
+        char m = text.charAt(ls);
+        if (m == BULLET) return null;
+        return text.substring(0, ls) + (m == TODO ? DONE : TODO) + text.substring(ls + 1);
+    }
+
+    /** Marker to use for a line appended after the note's last item (keeps a list going). */
+    static String markerForAppend(String note) {
+        int end = note.length();
+        while (end > 0 && Character.isWhitespace(note.charAt(end - 1))) end--;
+        if (end == 0) return "";
+        int ls = lineStart(note, end);
+        if (!marked(note, ls, end)) return "";
+        return (note.charAt(ls) == BULLET ? BULLET : TODO) + " ";
+    }
+
+    // ------------------------------------------------------------------ editing rules
+
+    /**
+     * Applies list behaviour to an edit that just happened. {@code start}, {@code before} and
+     * {@code count} are the values the text watcher saw. Returns true if the text was changed.
+     */
+    static boolean afterEdit(Editable e, int start, int before, int count) {
+        if (before == 0 && count == 1 && start < e.length()) {
+            char ch = e.charAt(start);
+            if (ch == '\n') return afterEnter(e, start);
+            if (ch == ' ') return afterSpace(e, start);
+        } else if (before == 1 && count == 0) {
+            // deleting the space after a marker leaves a lone marker: remove it too
+            int ls = lineStart(e, start), le = lineEnd(e, start);
+            if (le - ls == 1 && isMarker(e.charAt(ls))) {
+                e.delete(ls, le);
+                Selection.setSelection(e, ls);
+                return true;
+            }
+            // the space right after a marker was deleted ("•abc"): take the marker with it
+            if (start == ls + 1 && le - ls >= 2 && isMarker(e.charAt(ls)) && e.charAt(ls + 1) != ' ') {
+                e.delete(ls, ls + 1);
+                Selection.setSelection(e, ls);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean afterEnter(Editable e, int nl) {
+        int ls = lineStart(e, nl);
+        if (!marked(e, ls, nl)) return false;
+        int nextEnd = lineEnd(e, nl + 1);
+        boolean emptyItem = nl - ls == 2 || e.subSequence(ls + 2, nl).toString().trim().length() == 0;
+        if (emptyItem && nextEnd == nl + 1) {
+            // Enter on an empty item ends the list: the marker goes and the cursor stays on that line
+            e.delete(ls, nl + 1);
+            Selection.setSelection(e, ls);
+            return true;
+        }
+        char m = e.charAt(ls) == BULLET ? BULLET : TODO;
+        e.insert(nl + 1, m + " ");
+        Selection.setSelection(e, nl + 3);
+        return true;
+    }
+
+    private static boolean afterSpace(Editable e, int sp) {
+        int ls = lineStart(e, sp);
+        String pre = e.subSequence(ls, sp).toString();
+        char m;
+        if (pre.equals("-") || pre.equals("*")) m = BULLET;
+        else if (pre.equals("[]") || pre.equals("[ ]")) m = TODO;
+        else return false;
+        e.replace(ls, sp + 1, m + " ");
+        Selection.setSelection(e, ls + 2);
+        return true;
+    }
+
+    /**
+     * Makes the selected lines items of the given kind (or plain again if they all are already).
+     * With no selection it applies to the whole block of lines around the cursor, so a few lines
+     * typed as tasks become a checklist in one tap; on an empty line it just starts a list.
+     */
+    static void toggleList(Editable e, int selA, int selB, char kind) {
+        int a = Math.min(selA, selB), b = Math.max(selA, selB);
+        int from = lineStart(e, a), to = lineEnd(e, b);
+        boolean single = a == b && lineEnd(e, a) == from;
+        if (a == b && !single) {
+            while (from > 0) {
+                int ps = lineStart(e, from - 1);
+                if (lineEnd(e, ps) == ps) break; // the line above is empty
+                from = ps;
+            }
+            while (to < e.length()) {
+                int ne = lineEnd(e, to + 1);
+                if (ne == to + 1) break; // the line below is empty
+                to = ne;
+            }
+        }
+        java.util.ArrayList<Integer> starts = new java.util.ArrayList<Integer>();
+        for (int p = from; p <= to; p = lineEnd(e, p) + 1) {
+            if (lineEnd(e, p) > p || single) starts.add(p);
+        }
+        if (starts.isEmpty()) return;
+        boolean allSame = true;
+        for (int p : starts) {
+            int le = lineEnd(e, p);
+            boolean same = marked(e, p, le) && (kind == BULLET ? e.charAt(p) == BULLET : e.charAt(p) != BULLET);
+            if (!same) allSame = false;
+        }
+        int cursor = Selection.getSelectionEnd(e);
+        for (int k = starts.size() - 1; k >= 0; k--) {
+            int p = starts.get(k), le = lineEnd(e, p);
+            boolean has = marked(e, p, le);
+            if (allSame) {
+                e.delete(p, p + 2);
+                if (cursor > p) cursor = Math.max(p, cursor - 2);
+            } else if (has) {
+                if (kind == BULLET) e.replace(p, p + 1, String.valueOf(BULLET));
+                else if (e.charAt(p) == BULLET) e.replace(p, p + 1, String.valueOf(TODO));
+            } else {
+                e.insert(p, kind + " ");
+                if (cursor >= p) cursor += 2;
+            }
+        }
+        Selection.setSelection(e, Math.max(0, Math.min(cursor, e.length())));
+    }
+
+    // ------------------------------------------------------------------ drawing
+
+    /** Draws the marker character as a bullet or checkbox, in a fixed-width box. */
+    private static final class MarkerSpan extends ReplacementSpan {
+        private final int color, accent;
+        private final float box;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF r = new RectF();
+        private final Path path = new Path();
+
+        MarkerSpan(float box, int color, int accent) {
+            this.box = box;
+            this.color = color;
+            this.accent = accent;
+        }
+
+        @Override
+        public int getSize(Paint paint, CharSequence text, int start, int end, Paint.FontMetricsInt fm) {
+            return Math.round(box);
+        }
+
+        @Override
+        public void draw(Canvas c, CharSequence text, int start, int end, float x, int top, int y, int bottom, Paint paint) {
+            char m = text.charAt(start);
+            float ts = paint.getTextSize();
+            float cy = y + (paint.ascent() + paint.descent()) / 2f;
+            float cx = x + box * 0.42f;
+            if (m == BULLET) {
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(color);
+                c.drawCircle(cx, cy, ts * 0.115f, p);
+                return;
+            }
+            float s = ts * 0.74f;
+            r.set(cx - s / 2f, cy - s / 2f, cx + s / 2f, cy + s / 2f);
+            float rad = s * 0.3f;
+            if (m == DONE) {
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(accent);
+                c.drawRoundRect(r, rad, rad, p);
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(s * 0.13f);
+                p.setStrokeCap(Paint.Cap.ROUND);
+                p.setStrokeJoin(Paint.Join.ROUND);
+                p.setColor(0xFF10202A);
+                path.reset();
+                path.moveTo(r.left + s * 0.26f, cy + s * 0.02f);
+                path.lineTo(r.left + s * 0.43f, cy + s * 0.2f);
+                path.lineTo(r.left + s * 0.76f, cy - s * 0.2f);
+                c.drawPath(path, p);
+            } else {
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(Math.max(1.5f, s * 0.09f));
+                p.setColor(accent);
+                c.drawRoundRect(r, rad, rad, p);
+            }
+        }
+    }
+
+    /** Width reserved for a marker plus its space: wrapped lines are indented by this much. */
+    static float indent(float textSize, Paint paint) {
+        return box(textSize) + paint.measureText(" ");
+    }
+
+    private static float box(float textSize) {
+        return textSize * 0.95f;
+    }
+
+    /** (Re)applies marker drawing and hanging indents to the whole text. */
+    static void style(Spannable sp, Paint measure, float textSize, int color, int accent) {
+        for (MarkerSpan s : sp.getSpans(0, sp.length(), MarkerSpan.class)) sp.removeSpan(s);
+        for (LeadingMarginSpan.Standard s : sp.getSpans(0, sp.length(), LeadingMarginSpan.Standard.class)) sp.removeSpan(s);
+        int ind = Math.round(indent(textSize, measure));
+        int p = 0, n = sp.length();
+        while (p <= n) {
+            int le = lineEnd(sp, p);
+            if (marked(sp, p, le)) {
+                sp.setSpan(new MarkerSpan(box(textSize), color, accent), p, p + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                int end = Math.min(n, le + 1);
+                sp.setSpan(new LeadingMarginSpan.Standard(0, ind), p, end, Spanned.SPAN_PARAGRAPH);
+            }
+            p = le + 1;
+        }
+    }
+
+    static CharSequence render(String text, Paint measure, float textSize, int color, int accent) {
+        SpannableStringBuilder sb = new SpannableStringBuilder(text);
+        style(sb, measure, textSize, color, accent);
+        return sb;
+    }
+
+    /** True if x (in text-view coordinates, minus padding) falls on the checkbox of a task line. */
+    static boolean onCheckbox(float xInText, float textSize) {
+        return xInText >= -textSize * 0.2f && xInText <= box(textSize) + textSize * 0.45f;
+    }
+}

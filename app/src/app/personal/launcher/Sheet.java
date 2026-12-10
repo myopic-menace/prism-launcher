@@ -1,0 +1,206 @@
+package app.personal.launcher;
+
+import android.content.Context;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.VelocityTracker;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+/** Bottom sheet with a grabber, title and a scrolling body. */
+public class Sheet extends Pane {
+    private final View scrim;
+    private final LinearLayout card;
+    private final CappedScroll scroll;
+    public final LinearLayout body;
+    private final TextView titleView;
+
+    private float downY, startTy;
+    private boolean dragging;
+    private VelocityTracker vt;
+    private final int slop;
+    private Spring settle;
+
+    static final class CappedScroll extends ScrollView {
+        CappedScroll(Context c) {
+            super(c);
+            setOverScrollMode(OVER_SCROLL_NEVER);
+            setVerticalScrollBarEnabled(false);
+        }
+
+        @Override
+        protected void onMeasure(int w, int h) {
+            int max = (int) (getResources().getDisplayMetrics().heightPixels * 0.72f);
+            int size = MeasureSpec.getSize(h);
+            if (size == 0 || size > max) size = max;
+            super.onMeasure(w, MeasureSpec.makeMeasureSpec(size, MeasureSpec.AT_MOST));
+        }
+    }
+
+    public Sheet(Context c, String title) {
+        super(c, SHEET);
+        slop = ViewConfiguration.get(c).getScaledTouchSlop();
+        scrim = new View(c);
+        scrim.setBackgroundColor(0x66000000);
+        scrim.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dismiss();
+            }
+        });
+        addView(scrim, new FrameLayout.LayoutParams(-1, -1));
+
+        card = new LinearLayout(c);
+        card.setOrientation(LinearLayout.VERTICAL);
+        float r = Util.dpf(c, 28f);
+        if (pal.night) {
+            // frosted glass, like every other panel, dense enough to read on
+            card.setBackground(new GlassDrawable(0xF0161A22, pal.cardStroke, Util.dpf(c, 0.8f), r).frosted().squareBottom());
+        } else {
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(pal.surface);
+            bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+            bg.setStroke(Math.max(1, Util.dp(c, 0.7f)), pal.cardStroke);
+            card.setBackground(bg);
+        }
+        card.setClickable(true);
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+        addView(card, clp);
+
+        View grab = new View(c);
+        grab.setBackground(Gfx.pill(c, Util.withAlpha(pal.text, 0x33)));
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(Util.dp(c, 36), Util.dp(c, 5));
+        glp.gravity = Gravity.CENTER_HORIZONTAL;
+        glp.topMargin = Util.dp(c, 8);
+        card.addView(grab, glp);
+
+        titleView = Ui.text(c, title == null ? "" : title, 17f, pal.text, Ui.semibold());
+        titleView.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, -2);
+        tlp.topMargin = Util.dp(c, 14);
+        tlp.bottomMargin = Util.dp(c, 8);
+        card.addView(titleView, tlp);
+        titleView.setVisibility(title == null ? GONE : VISIBLE);
+
+        scroll = new CappedScroll(c);
+        body = new LinearLayout(c);
+        body.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(body, new FrameLayout.LayoutParams(-1, -2));
+        card.addView(scroll, new LinearLayout.LayoutParams(-1, -2));
+        card.setPadding(0, 0, 0, Util.dp(c, 12));
+        setVisibility(INVISIBLE);
+    }
+
+    public Sheet row(int glyph, String title, String sub, boolean destructive, final Runnable action) {
+        LinearLayout r = Rows.row(getContext(), pal, glyph, title, sub, destructive);
+        r.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dismiss();
+                if (action != null) action.run();
+            }
+        });
+        body.addView(r, new LinearLayout.LayoutParams(-1, -2));
+        return this;
+    }
+
+    public Sheet add(View v) {
+        body.addView(v);
+        return this;
+    }
+
+    public void show() {
+        HomeActivity.I.pushPane(this);
+    }
+
+    @Override
+    protected void applyInsets() {
+        card.setPadding(insetLeft, 0, insetRight, Math.max(insetBottom, insetIme) + Util.dp(getContext(), 12));
+    }
+
+    @Override
+    protected void setShowProgress(float p) {
+        scrim.setAlpha(Util.clamp(p, 0f, 1f));
+        card.setTranslationY((1f - p) * (card.getHeight() > 0 ? card.getHeight() : getHeight()));
+    }
+
+    @Override
+    public boolean onInterceptTouchEvent(MotionEvent e) {
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                downY = e.getRawY();
+                dragging = false;
+                if (settle != null) settle.cancel();
+                startTy = card.getTranslationY();
+                break;
+            case MotionEvent.ACTION_MOVE:
+                if (!dragging && inCard(e) && e.getRawY() - downY > slop && scroll.getScrollY() == 0) {
+                    dragging = true;
+                    downY = e.getRawY() - 0;
+                    vt = VelocityTracker.obtain();
+                    return true;
+                }
+                break;
+            default:
+                break;
+        }
+        return false;
+    }
+
+    private boolean inCard(MotionEvent e) {
+        return e.getY() >= card.getTop() + card.getTranslationY();
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        if (vt != null) vt.addMovement(e);
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_MOVE:
+                if (dragging) {
+                    float dy = Math.max(0f, e.getRawY() - downY);
+                    card.setTranslationY(startTy + dy);
+                    scrim.setAlpha(1f - Util.clamp(dy / Math.max(1, card.getHeight()), 0f, 1f));
+                }
+                return true;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                if (dragging) {
+                    float vy = 0;
+                    if (vt != null) {
+                        vt.computeCurrentVelocity(1000);
+                        vy = vt.getYVelocity();
+                    }
+                    float ty = card.getTranslationY();
+                    boolean close = e.getActionMasked() == MotionEvent.ACTION_UP
+                            && (vy > 900 || ty > card.getHeight() * 0.35f);
+                    if (vt != null) {
+                        vt.recycle();
+                        vt = null;
+                    }
+                    dragging = false;
+                    if (close) {
+                        syncShown(Util.clamp(1f - ty / Math.max(1f, card.getHeight()), 0f, 1f));
+                        dismiss();
+                    } else {
+                        final float h = Math.max(1, card.getHeight());
+                        settle = new Spring(0.38f, 1f, new Spring.Adapter() {
+                            @Override
+                            public void onValue(float v) {
+                                card.setTranslationY(v);
+                                scrim.setAlpha(1f - Util.clamp(v / h, 0f, 1f));
+                            }
+                        });
+                        settle.start(ty, 0f, vy);
+                    }
+                }
+                return true;
+            default:
+                return true;
+        }
+    }
+}

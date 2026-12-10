@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <public type="drawable" name="prism_bg" id="0x7f010000" />
+    <public type="drawable" name="prism_fg" id="0x7f010001" />
+    <public type="drawable" name="prism_mono" id="0x7f010002" />
+    <public type="drawable" name="qs_note" id="0x7f010003" />
+    <public type="drawable" name="qs_notebar" id="0x7f010004" />
+    <public type="mipmap" name="ic_launcher" id="0x7f020000" />
+</resources>

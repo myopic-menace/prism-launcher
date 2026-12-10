@@ -1,0 +1,1707 @@
+package app.personal.launcher;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BlurMaskFilter;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
+import android.graphics.drawable.AdaptiveIconDrawable;
+import android.graphics.drawable.Drawable;
+import android.util.LruCache;
+
+/** Renders and caches icon bitmaps for the three icon styles. */
+public final class IconStore {
+    private final Context ctx;
+    private final LruCache<String, Bitmap> cache = new LruCache<String, Bitmap>(20 * 1024 * 1024) {
+        @Override
+        protected int sizeOf(String key, Bitmap b) {
+            return b.getByteCount();
+        }
+    };
+    public volatile int sizePx;
+
+    /** Smoked-glass icons in two parts (tile and glyph), for icon depth and folder previews. */
+    private final LruCache<String, Layers> layerCache = new LruCache<String, Layers>(10 * 1024 * 1024) {
+        @Override
+        protected int sizeOf(String key, Layers l) {
+            return l.bytes();
+        }
+    };
+    /** Apps whose layers are kept when they're rendered (Home icons with depth, folder contents). */
+    private final java.util.Set<String> wantLayers = java.util.Collections.newSetFromMap(
+            new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
+    /** Icons whose art has no separate glyph (it fills the tile), so they have no layers. */
+    private final java.util.Set<String> noLayers = java.util.Collections.newSetFromMap(
+            new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
+    /** The layers made by the render in progress (only touched while holding renderLock). */
+    private Layers lastLayers;
+
+    public IconStore(Context c) {
+        ctx = c.getApplicationContext();
+        sizePx = Util.dp(ctx, LauncherApp.I.prefs.iconSizeDp());
+    }
+
+    /** Re-reads the icon size setting. */
+    public void applySize() {
+        sizePx = Util.dp(ctx, LauncherApp.I.prefs.iconSizeDp());
+        clear();
+    }
+
+    public void clear() {
+        clearGen++;
+        warmGen++;
+        cache.evictAll();
+        layerCache.evictAll();
+        noLayers.clear();
+        folderTile = null;
+    }
+
+    /** Drops the rendered icons of one app (after its icon was customised). */
+    public void evict(AppEntry e) {
+        clearGen++;
+        String prefix = e.componentKey() + "#";
+        for (String k : cache.snapshot().keySet()) if (k.startsWith(prefix)) cache.remove(k);
+        for (String k : layerCache.snapshot().keySet()) if (k.startsWith(prefix)) layerCache.remove(k);
+        for (String k : new java.util.ArrayList<String>(noLayers)) if (k.startsWith(prefix)) noLayers.remove(k);
+    }
+
+    /** Renders already under way are not cached (the colours changed while they ran). */
+    public void invalidateRenders() {
+        clearGen++;
+    }
+
+    /** Memory is critical: keep only about half the icons. */
+    public void trim() {
+        cache.trimToSize(cache.maxSize() / 2);
+        layerCache.trimToSize(layerCache.maxSize() / 2);
+    }
+
+    public Bitmap get(AppEntry e) {
+        return get(e, LauncherApp.I.prefs.iconMode());
+    }
+
+    public Bitmap get(AppEntry e, int mode) {
+        boolean night = Util.isNight(ctx);
+        int size = sizePx;
+        String key = keyFor(e, mode, night, size);
+        Bitmap b = cache.get(key);
+        if (b != null) return b;
+        return renderCached(e, mode, night, size, key);
+    }
+
+    /** Everything that changes how this app's icon looks. */
+    private String keyFor(AppEntry e, int mode, boolean night, int size) {
+        Prefs p = LauncherApp.I.prefs;
+        return e.componentKey() + "#" + mode + "#" + (night ? 1 : 0) + "#" + (p.uniformIcons() ? 1 : 0) + "#" + size
+                + (mode == Prefs.ICON_GLASS && p.glassTint() ? "#t" + Tint.signature()
+                        + (p.glassGradient() ? "g" : "") + "s" + Customize.glyphStyle(e) + "l" + p.glassLook()
+                        + (p.categoryHues() ? "c" + e.category : "") : "");
+    }
+
+    // ---------------------------------------------------------------- layers
+
+    /** A smoked-glass icon in two parts, so the glyph can float above the glass. */
+    public static final class Layers {
+        public final Bitmap tile, glyph;
+
+        Layers(Bitmap tile, Bitmap glyph) {
+            this.tile = tile;
+            this.glyph = glyph;
+        }
+
+        int bytes() {
+            return tile.getAllocationByteCount() + glyph.getAllocationByteCount();
+        }
+    }
+
+    public interface LayersReady {
+        void onLayers(AppEntry e, Layers l);
+    }
+
+    /** True when icons are drawn as smoked glass, the only style with separate layers. */
+    public static boolean layered() {
+        Prefs p = LauncherApp.I.prefs;
+        return p.iconMode() == Prefs.ICON_GLASS && p.glassTint();
+    }
+
+    /** Cached layers, or null. */
+    public Layers cachedLayers(AppEntry e) {
+        if (!layered()) return null;
+        return layerCache.get(keyFor(e, Prefs.ICON_GLASS, Util.isNight(ctx), sizePx));
+    }
+
+    /**
+     * Makes an icon's layers in the background and hands them over on the main thread. Icons whose
+     * art fills the tile (no separate glyph) never get any, and the callback isn't called.
+     */
+    public void requestLayers(final AppEntry e, final LayersReady cb) {
+        if (!layered()) return;
+        wantLayers.add(e.componentKey());
+        final boolean night = Util.isNight(ctx);
+        final int size = sizePx;
+        final String key = keyFor(e, Prefs.ICON_GLASS, night, size);
+        Layers l = layerCache.get(key);
+        if (l != null) {
+            cb.onLayers(e, l);
+            return;
+        }
+        if (noLayers.contains(key)) return;
+        warm.execute(new Runnable() {
+            @Override
+            public void run() {
+                final Layers got = layersFor(e, night, size, key);
+                if (got == null) return;
+                LauncherApp.I.main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        cb.onLayers(e, got);
+                    }
+                });
+            }
+        });
+    }
+
+    /** Layers right away (rendering them if needed): for folder previews. Null if the app has none. */
+    public Layers layersNow(AppEntry e) {
+        if (!layered()) return null;
+        wantLayers.add(e.componentKey());
+        boolean night = Util.isNight(ctx);
+        int size = sizePx;
+        String key = keyFor(e, Prefs.ICON_GLASS, night, size);
+        Layers l = layerCache.get(key);
+        if (l != null || noLayers.contains(key)) return l;
+        return layersFor(e, night, size, key);
+    }
+
+    private Layers layersFor(AppEntry e, boolean night, int size, String key) {
+        synchronized (renderLock) {
+            Layers got = layerCache.get(key);
+            if (got != null || noLayers.contains(key)) return got;
+            // asked for before the size or colours changed: that icon is gone, don't make it
+            if (size != sizePx || !layered() || !key.equals(keyFor(e, Prefs.ICON_GLASS, night, size))) return null;
+            int gen = clearGen;
+            lastLayers = null;
+            try {
+                Bitmap b = render(e, Prefs.ICON_GLASS, night, size);
+                if (gen == clearGen && cache.get(key) == null) cache.put(key, b);
+            } catch (Throwable t) {
+                lastLayers = null;
+            }
+            got = lastLayers;
+            lastLayers = null;
+            if (gen == clearGen) {
+                if (got != null) layerCache.put(key, got);
+                else noLayers.add(key);
+            }
+            return got;
+        }
+    }
+
+    /** Draws one icon in the glass style without caching it (the colour settings' live preview). */
+    public Bitmap preview(AppEntry e, int size) {
+        return preview(e, size, -1);
+    }
+
+    /** As above, with a glyph style other than the app's own (the glyph style picker). */
+    public Bitmap preview(AppEntry e, int size, int style) {
+        return preview(e, size, style, -1);
+    }
+
+    /** A preview in a given look (the look picker). */
+    public Bitmap preview(AppEntry e, int size, int style, int look) {
+        synchronized (renderLock) {
+            styleOverride = style;
+            lookOverride = look;
+            previewing = true;
+            try {
+                return render(e, Prefs.ICON_GLASS, Util.isNight(ctx), size);
+            } catch (Throwable t) {
+                return null;
+            } finally {
+                lastLayers = null;
+                styleOverride = -1;
+                lookOverride = -1;
+                previewing = false;
+            }
+        }
+    }
+
+    /** A glyph style forced for a preview render (only touched while holding renderLock). */
+    private int styleOverride = -1;
+    private final java.util.Set<String> loggedFailures = java.util.Collections.newSetFromMap(
+            new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
+
+    private Bitmap renderCached(AppEntry e, int mode, boolean night, int size, String key) {
+        Bitmap b;
+        // one render at a time: icon drawables share state that isn't safe to draw from two threads
+        synchronized (renderLock) {
+            b = cache.get(key);
+            if (b != null) return b;
+            int gen = clearGen;
+            lastLayers = null;
+            boolean failed = false;
+            try {
+                b = render(e, mode, night, size);
+            } catch (Throwable t) {
+                b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+                lastLayers = null;
+                failed = true;
+                markGlass(e, mode, false); // a blank stand-in shouldn't get the glass lighting
+                // once per app: the next time it's shown it tries again instead of staying blank
+                if (loggedFailures.add(e.componentKey())) ErrorLog.record("Icon for " + e.pkg, t);
+            }
+            if (gen == clearGen && !failed) {
+                cache.put(key, b);
+                // keep the parts too when something will draw them separately
+                if (mode == Prefs.ICON_GLASS && wantLayers.contains(e.componentKey())) {
+                    if (lastLayers != null) layerCache.put(key, lastLayers);
+                    else if (layered()) noLayers.add(key);
+                }
+            }
+            lastLayers = null;
+        }
+        return b;
+    }
+
+    /**
+     * The second colour of the glyph gradient: the accent turned about 42° around the colour
+     * wheel and kept light, so cyan runs into a soft periwinkle blue rather than purple.
+     * Grey accents stay grey.
+     */
+    public static int gradientEnd(int accent) {
+        float[] hsv = new float[3];
+        Color.colorToHSV(accent, hsv);
+        if (hsv[1] < 0.12f) return Util.mix(accent, 0xFFB9C2D6, 0.5f);
+        hsv[0] = (hsv[0] + 42f) % 360f;
+        hsv[1] = Math.max(0.38f, Math.min(0.52f, hsv[1]));
+        hsv[2] = 1f;
+        return Color.HSVToColor(hsv);
+    }
+
+    private static int accent() {
+        HomeActivity a = HomeActivity.I;
+        return a != null ? a.pal.homeAccent : 0xFF7FE3EA;
+    }
+
+    private final Object renderLock = new Object();
+    private final java.util.Set<String> glassKeys = java.util.Collections.newSetFromMap(
+            new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
+    private Bitmap mask;
+
+    /** True when this app's icon is drawn as a glass tile (so the tilt light can play on it). */
+    public boolean isGlass(AppEntry e) {
+        return LauncherApp.I.prefs.iconMode() == Prefs.ICON_GLASS && glassKeys.contains(e.componentKey());
+    }
+
+    /** The glass tile's shape as an alpha mask, for lighting effects drawn on top of icons. */
+    public Bitmap glassMask() {
+        int s = sizePx;
+        int look = layered() ? LauncherApp.I.prefs.glassLook() : LOOK_SMOKED;
+        if (bareLook(look)) return null; // nothing for light to play on
+        Bitmap m = mask;
+        if (m != null && m.getWidth() == s && maskLook == roundLook(look)) return m;
+        Bitmap a = Bitmap.createBitmap(s, s, Bitmap.Config.ALPHA_8);
+        Canvas c = new Canvas(a);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(0xFFFFFFFF);
+        c.drawPath(tilePath(s, look), p);
+        mask = a;
+        maskLook = roundLook(look);
+        return a;
+    }
+
+    private boolean maskLook;
+
+    /** The tile's outline for a look: a squircle, or a circle for the round looks. */
+    private static Path tilePath(int s, int look) {
+        float inset = s * 0.045f;
+        if (roundLook(look)) {
+            Path p = new Path();
+            p.addCircle(s / 2f, s / 2f, s / 2f - inset, Path.Direction.CW);
+            return p;
+        }
+        return Gfx.squircle(inset, inset, s - inset, s - inset);
+    }
+    private volatile int clearGen;
+
+    /** Changes whenever cached icons are thrown away, so composed art (folders) knows to redraw. */
+    public int generation() {
+        return clearGen;
+    }
+
+    // Not lowered to background priority: the UI thread may wait on renderLock while this thread
+    // holds it, and a low-priority holder would make that wait long.
+    private final java.util.concurrent.ExecutorService warm = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private volatile int warmGen;
+
+    /**
+     * Renders icons in the background ahead of time, so opening the drawer or search the first
+     * time (or after changing the icon style) doesn't stutter while dozens of icons are drawn.
+     */
+    public void prewarm(final java.util.List<AppEntry> apps) {
+        final int g = ++warmGen;
+        final java.util.List<AppEntry> list = new java.util.ArrayList<AppEntry>(apps);
+        warm.execute(new Runnable() {
+            @Override
+            public void run() {
+                for (AppEntry e : list) {
+                    if (g != warmGen) return;
+                    try {
+                        get(e);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        });
+    }
+
+    // ---------------------------------------------------------------- rendering
+
+    private Bitmap render(AppEntry e, int mode, boolean night, int s) {
+        Bitmap out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(out);
+        Drawable custom = Customize.customIcon(ctx, e);
+        if (custom != null) {
+            Path clip = new Path();
+            clip.addRoundRect(new RectF(0, 0, s, s), s * 0.225f, s * 0.225f, Path.Direction.CW);
+            c.save();
+            c.clipPath(clip);
+            drawOriginal(c, custom, s);
+            c.restore();
+            if (e.isWork) drawWorkBadge(c, s);
+            markGlass(e, mode, false);
+            return out;
+        }
+        Drawable packed = Customize.packIcon(ctx, e);
+        if (packed != null) {
+            drawOriginal(c, packed, s);
+            if (e.isWork) drawWorkBadge(c, s);
+            markGlass(e, mode, false);
+            return out;
+        }
+        Drawable d = BuiltinIcons.override(ctx, e);
+        if (d == null) {
+            // ask for the sharpest density the app ships, so large icon sizes stay crisp
+            try {
+                d = e.info.getIcon(android.util.DisplayMetrics.DENSITY_XXXHIGH);
+            } catch (Throwable t) {
+                d = null;
+            }
+            if (d == null) d = e.info.getIcon(0);
+        }
+        if (mode == Prefs.ICON_ORIGINAL) {
+            drawOriginal(c, d, s);
+        } else {
+            Src src = probe(d, s);
+            if (src.blank) {
+                // some icons resolve to an empty foreground; try the package manager's copy
+                try {
+                    Drawable alt = ctx.getPackageManager().getActivityIcon(e.cn);
+                    Src s2 = probe(alt, s);
+                    if (!s2.blank) {
+                        d = alt;
+                        src = s2;
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            if (mode == Prefs.ICON_THEMED) drawThemed(c, d, src, e, s, night);
+            else drawGlass(c, d, src, e, s, night);
+        }
+        if (e.isWork) drawWorkBadge(c, s);
+        markGlass(e, mode, mode == Prefs.ICON_GLASS);
+        return out;
+    }
+
+    /**
+     * Records whether the icon came out as a glass tile, once, at the end of a glass render, so
+     * isGlass() never sees a half-finished render. Previews (other styles) leave it alone.
+     */
+    private void markGlass(AppEntry e, int mode, boolean glass) {
+        if (mode != Prefs.ICON_GLASS || previewing) return;
+        if (glass) glassKeys.add(e.componentKey());
+        else glassKeys.remove(e.componentKey());
+    }
+
+    /** True while a preview render runs (only touched while holding renderLock). */
+    private boolean previewing;
+
+    // ---------------------------------------------------------------- icon analysis
+
+    /** What the foreground (or whole legacy icon) looks like. */
+    private static final class Src {
+        Bitmap layer;
+        Rect tile; // non-null when the art is a solid tile that should fill the whole shape
+        boolean blank;
+        int tileColor;
+    }
+
+    private static Bitmap renderLayer(Drawable layer, int size) {
+        Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        layer.setBounds(0, 0, size, size);
+        layer.draw(new Canvas(b));
+        return b;
+    }
+
+    private Src probe(Drawable d, int s) {
+        Src r = new Src();
+        Rect limit;
+        if (d instanceof AdaptiveIconDrawable) {
+            int big = Math.round(s * 1.5f);
+            Drawable fg = ((AdaptiveIconDrawable) d).getForeground();
+            if (fg == null) {
+                r.blank = true;
+                return r;
+            }
+            r.layer = renderLayer(fg, big);
+            int o = Math.round(big / 6f);
+            limit = new Rect(o, o, big - o, big - o);
+        } else {
+            r.layer = renderLayer(d, s);
+            limit = new Rect(0, 0, s, s);
+        }
+        int[] px = new int[r.layer.getWidth() * r.layer.getHeight()];
+        r.layer.getPixels(px, 0, r.layer.getWidth(), 0, 0, r.layer.getWidth(), r.layer.getHeight());
+        int w = r.layer.getWidth();
+        int seen = 0;
+        for (int y = limit.top; y < limit.bottom; y++)
+            for (int x = limit.left; x < limit.right; x++)
+                if (Color.alpha(px[y * w + x]) > 16) seen++;
+        r.blank = seen < limit.width() * limit.height() * 0.004f;
+        if (!r.blank) r.tile = findTile(px, w, limit);
+        if (r.tile != null) r.tileColor = averageOf(px, w, r.tile);
+        return r;
+    }
+
+    private static int opaque(int p) {
+        return Color.alpha(p) > 200 ? 1 : 0;
+    }
+
+    /** A tile is a roughly square, solid block whose four edges are opaque. */
+    private static Rect findTile(int[] px, int w, Rect lim) {
+        int x0 = lim.right, y0 = lim.bottom, x1 = lim.left - 1, y1 = lim.top - 1;
+        for (int y = lim.top; y < lim.bottom; y++) {
+            for (int x = lim.left; x < lim.right; x++) {
+                if (Color.alpha(px[y * w + x]) > 128) {
+                    if (x < x0) x0 = x;
+                    if (x > x1) x1 = x;
+                    if (y < y0) y0 = y;
+                    if (y > y1) y1 = y;
+                }
+            }
+        }
+        if (x1 < x0 || y1 < y0) return null;
+        int bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+        if (bw < lim.width() * 0.45f || bh < lim.height() * 0.45f) return null;
+        float ar = bw / (float) bh;
+        if (ar < 0.8f || ar > 1.25f) return null;
+        int depth = Math.max(2, Math.round(Math.min(bw, bh) * 0.03f));
+        int xs = x0 + bw / 4, xe = x0 + bw * 3 / 4, ys = y0 + bh / 4, ye = y0 + bh * 3 / 4;
+        int top = 0, bot = 0, left = 0, right = 0;
+        for (int x = xs; x < xe; x++) {
+            top += opaque(px[(y0 + depth) * w + x]);
+            bot += opaque(px[(y1 - depth) * w + x]);
+        }
+        for (int y = ys; y < ye; y++) {
+            left += opaque(px[y * w + x0 + depth]);
+            right += opaque(px[y * w + x1 - depth]);
+        }
+        float nx = Math.max(1, xe - xs), ny = Math.max(1, ye - ys);
+        if (top / nx < 0.9f || bot / nx < 0.9f || left / ny < 0.9f || right / ny < 0.9f) return null;
+        return new Rect(x0, y0, x1 + 1, y1 + 1);
+    }
+
+    private static int averageOf(int[] px, int w, Rect r) {
+        long a = 0, g = 0, b = 0, n = 0;
+        int stepX = Math.max(1, r.width() / 16), stepY = Math.max(1, r.height() / 16);
+        for (int y = r.top; y < r.bottom; y += stepY) {
+            for (int x = r.left; x < r.right; x += stepX) {
+                int p = px[y * w + x];
+                if (Color.alpha(p) < 200) continue;
+                a += Color.red(p);
+                g += Color.green(p);
+                b += Color.blue(p);
+                n++;
+            }
+        }
+        if (n == 0) return 0xFF8A93A6;
+        return Color.rgb((int) (a / n), (int) (g / n), (int) (b / n));
+    }
+
+    /**
+     * Removes a tile icon's solid background (which may be a gradient) so only its glyph is left.
+     * Returns null if that did not work out: nothing left, or almost everything left.
+     */
+    private static Bitmap keyTile(Bitmap layer, Rect box) {
+        int w = box.width(), h = box.height();
+        if (w < 8 || h < 8) return null;
+        int[] px = new int[w * h];
+        layer.getPixels(px, 0, w, box.left, box.top, w, h);
+        float f = 0.13f;
+        int[][] pts = {
+            {(int) (w * f), (int) (h * f)}, {(int) (w * (1 - f)) - 1, (int) (h * f)},
+            {(int) (w * f), (int) (h * (1 - f)) - 1}, {(int) (w * (1 - f)) - 1, (int) (h * (1 - f)) - 1}};
+        int edge = px[Math.max(2, h / 30) * w + w / 2];
+        int[] ref = new int[4];
+        for (int i = 0; i < 4; i++) {
+            int p = px[pts[i][1] * w + pts[i][0]];
+            ref[i] = Color.alpha(p) > 200 ? p : edge;
+        }
+        // distance of every pixel from the (interpolated) tile colour
+        float[] dist = new float[w * h];
+        float[] rr = new float[w * h], rg = new float[w * h], rb = new float[w * h];
+        int[] hist = new int[256];
+        int counted = 0;
+        for (int y = 0; y < h; y++) {
+            float v = y / (float) (h - 1);
+            for (int x = 0; x < w; x++) {
+                float u = x / (float) (w - 1);
+                int i = y * w + x;
+                float r = 0, g = 0, b = 0;
+                for (int k = 0; k < 4; k++) {
+                    float wt = ((k & 1) == 0 ? 1 - u : u) * (k < 2 ? 1 - v : v);
+                    r += Color.red(ref[k]) * wt;
+                    g += Color.green(ref[k]) * wt;
+                    b += Color.blue(ref[k]) * wt;
+                }
+                rr[i] = r;
+                rg[i] = g;
+                rb[i] = b;
+                int p = px[i];
+                float dr = Color.red(p) - r, dg = Color.green(p) - g, db = Color.blue(p) - b;
+                dist[i] = (float) Math.sqrt(dr * dr + dg * dg + db * db);
+                if (Color.alpha(p) >= 128) {
+                    hist[Math.min(255, (int) dist[i])]++;
+                    counted++;
+                }
+            }
+        }
+        if (counted == 0) return null;
+        // 95th percentile: how strongly the glyph stands out from its tile
+        int acc = 0, p95 = 0;
+        for (int i = 0; i < 256; i++) {
+            acc += hist[i];
+            if (acc >= counted * 0.95f) {
+                p95 = i;
+                break;
+            }
+        }
+        boolean faint = p95 < 70; // dark-on-dark icons such as Calculator and Gallery
+        if (p95 < 6) return null;
+        float lo = faint ? 3f : 10f;
+        float hi = faint ? Math.max(12f, p95 * 0.85f) : 48f;
+        int[] out = new int[w * h];
+        int cover = 0;
+        for (int i = 0; i < w * h; i++) {
+            int p = px[i];
+            int pa = Color.alpha(p);
+            if (pa < 8) continue;
+            float t = Util.clamp((dist[i] - lo) / (hi - lo), 0f, 1f);
+            float ak = t * t * (3f - 2f * t);
+            if (ak < 0.02f) continue;
+            float oa = ak * pa / 255f;
+            if (faint) {
+                // too little contrast to keep the original colours: draw the glyph as a dark shape
+                out[i] = Color.argb(Math.round(oa * 255f), 0x16, 0x16, 0x1A);
+            } else {
+                float dr = Color.red(p) - rr[i], dg = Color.green(p) - rg[i], db = Color.blue(p) - rb[i];
+                int r = Util.clampi(Math.round(rr[i] + dr / ak), 0, 255);
+                int g = Util.clampi(Math.round(rg[i] + dg / ak), 0, 255);
+                int b = Util.clampi(Math.round(rb[i] + db / ak), 0, 255);
+                out[i] = Color.argb(Math.round(oa * 255f), r, g, b);
+            }
+            if (oa > 0.3f) cover++;
+        }
+        float frac = cover / (float) (w * h);
+        if (frac < (faint ? 0.012f : 0.03f) || frac > 0.85f) return null;
+        return Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888);
+    }
+
+    private static void drawGlyphBitmap(Canvas c, Bitmap g, int s, float scale, boolean shadow) {
+        float size = s * scale;
+        float o = (s - size) / 2f;
+        RectF dst = new RectF(o, o, o + size, o + size);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        if (shadow) {
+            Paint sp = new Paint(p);
+            sp.setColorFilter(new ColorMatrixColorFilter(new float[]{
+                0, 0, 0, 0, 0,
+                0, 0, 0, 0, 0,
+                0, 0, 0, 0, 0,
+                0, 0, 0, 0.30f, 0}));
+            c.save();
+            c.translate(0, s * 0.018f);
+            c.drawBitmap(g, null, dst, sp);
+            c.restore();
+        }
+        c.drawBitmap(g, null, dst, p);
+    }
+
+    private static void drawTile(Canvas c, Src src, int s, Paint p) {
+        c.drawBitmap(src.layer, src.tile, new Rect(0, 0, s, s), p);
+    }
+
+    private static void drawLetter(Canvas c, String label, int s, int color) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(color);
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setTextSize(s * 0.46f);
+        p.setTypeface(Ui.semibold());
+        String ch = label == null || label.isEmpty() ? "?" : label.substring(0, 1).toUpperCase();
+        c.drawText(ch, s / 2f, s / 2f - (p.ascent() + p.descent()) / 2f, p);
+    }
+
+    private static void drawOriginal(Canvas c, Drawable d, int s) {
+        d.setBounds(0, 0, s, s);
+        d.draw(c);
+    }
+
+    private static void drawLayer(Canvas c, Drawable layer, int s, float scale) {
+        if (layer == null) return;
+        float size = s * 1.5f * scale;
+        float off = (s - size) / 2f;
+        layer.setBounds(Math.round(off), Math.round(off), Math.round(off + size), Math.round(off + size));
+        layer.draw(c);
+    }
+
+    private static int averageColor(Drawable d, boolean adaptiveLayer) {
+        int n = 12;
+        Bitmap b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        if (adaptiveLayer) {
+            float size = n * 1.5f;
+            float off = (n - size) / 2f;
+            d.setBounds(Math.round(off), Math.round(off), Math.round(off + size), Math.round(off + size));
+        } else {
+            d.setBounds(0, 0, n, n);
+        }
+        d.draw(c);
+        long r = 0, g = 0, bl = 0, cnt = 0;
+        for (int y = 0; y < n; y++) {
+            for (int x = 0; x < n; x++) {
+                int p = b.getPixel(x, y);
+                int a = Color.alpha(p);
+                if (a < 80) continue;
+                r += Color.red(p);
+                g += Color.green(p);
+                bl += Color.blue(p);
+                cnt++;
+            }
+        }
+        b.recycle();
+        if (cnt == 0) return 0xFF8A93A6;
+        return Color.rgb((int) (r / cnt), (int) (g / cnt), (int) (bl / cnt));
+    }
+
+    // ---------------------------------------------------------------- themed (Material You)
+
+    private void drawThemed(Canvas c, Drawable d, Src src, AppEntry e, int s, boolean night) {
+        int bg = ctx.getColor(night ? android.R.color.system_accent1_800 : android.R.color.system_accent1_100);
+        int fg = ctx.getColor(night ? android.R.color.system_accent1_100 : android.R.color.system_accent1_700);
+        Path tile = Gfx.squircle(0, 0, s, s);
+        c.save();
+        c.clipPath(tile);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(bg);
+        c.drawRect(0, 0, s, s, p);
+        boolean drawn = false;
+        if (d instanceof AdaptiveIconDrawable) {
+            AdaptiveIconDrawable ai = (AdaptiveIconDrawable) d;
+            Drawable mono = ai.getMonochrome();
+            if (mono != null) {
+                Drawable m = mono.mutate();
+                m.setTint(fg);
+                drawLayer(c, m, s, 0.86f);
+                drawn = true;
+            }
+        }
+        if (!drawn && src.blank) {
+            drawLetter(c, e.label, s, fg);
+            drawn = true;
+        }
+        if (!drawn) {
+            // duotone fallback: map the icon's luminance between the two theme colours
+            Bitmap tmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+            Canvas tc = new Canvas(tmp);
+            Paint bp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            Bitmap keyed = LauncherApp.I.prefs.uniformIcons() && src.tile != null ? keyTile(src.layer, src.tile) : null;
+            if (keyed != null) {
+                drawGlyphBitmap(tc, keyed, s, 0.84f, false);
+                // glyph only: paint the tile colour behind it so the duotone map has a floor
+                Bitmap flat = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+                Canvas fc = new Canvas(flat);
+                fc.drawColor(0xFF000000);
+                fc.drawBitmap(tmp, 0, 0, null);
+                tmp.recycle();
+                tmp = flat;
+            } else if (src.tile != null) {
+                drawTile(tc, src, s, bp);
+            } else if (d instanceof AdaptiveIconDrawable) {
+                AdaptiveIconDrawable ai = (AdaptiveIconDrawable) d;
+                drawLayer(tc, ai.getBackground(), s, 0.92f);
+                drawLayer(tc, ai.getForeground(), s, 0.92f);
+            } else {
+                d.setBounds(Math.round(s * 0.12f), Math.round(s * 0.12f), Math.round(s * 0.88f), Math.round(s * 0.88f));
+                d.draw(tc);
+            }
+            ColorMatrix gray = new ColorMatrix();
+            gray.setSaturation(0f);
+            ColorMatrix map = new ColorMatrix(new float[]{
+                (Color.red(fg) - Color.red(bg)) / 255f, 0, 0, 0, Color.red(bg),
+                0, (Color.green(fg) - Color.green(bg)) / 255f, 0, 0, Color.green(bg),
+                0, 0, (Color.blue(fg) - Color.blue(bg)) / 255f, 0, Color.blue(bg),
+                0, 0, 0, 1, 0});
+            gray.postConcat(map);
+            Paint dp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            dp.setColorFilter(new ColorMatrixColorFilter(gray));
+            c.drawBitmap(tmp, 0, 0, dp);
+            tmp.recycle();
+        }
+        c.restore();
+    }
+
+    // ---------------------------------------------------------------- glass
+
+    private static void drawSheen(Canvas c, int s, int alpha) {
+        Paint sheen = new Paint(Paint.ANTI_ALIAS_FLAG);
+        sheen.setAlpha(alpha);
+        sheen.setShader(new LinearGradient(0, 0, 0, s,
+                new int[]{0x66FFFFFF, 0x14FFFFFF, 0x00FFFFFF, 0x26000000},
+                new float[]{0f, 0.38f, 0.62f, 1f}, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, s, s, sheen);
+        Paint bloom = new Paint(Paint.ANTI_ALIAS_FLAG);
+        bloom.setAlpha(alpha);
+        bloom.setShader(new RadialGradient(s * 0.28f, s * 0.12f, s * 0.7f,
+                new int[]{0x55FFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, s, s, bloom);
+    }
+
+    private void drawGlass(Canvas c, Drawable d, Src src, AppEntry e, int s, boolean night) {
+        if (LauncherApp.I.prefs.glassTint()) {
+            drawSmoked(c, d, src, e, s);
+            return;
+        }
+        float inset = s * 0.045f;
+        Path tile = Gfx.squircle(inset, inset, s - inset, s - inset);
+        boolean adaptive = d instanceof AdaptiveIconDrawable;
+        boolean uniform = LauncherApp.I.prefs.uniformIcons();
+        Bitmap keyed = uniform && src.tile != null ? keyTile(src.layer, src.tile) : null;
+        // a dark tile whose glyph could not be separated: show a letter rather than a black square
+        boolean letterFallback = uniform && src.tile != null && keyed == null && Util.luminance(src.tileColor) < 0.25f;
+        boolean fillTile = src.tile != null && keyed == null && !letterFallback;
+        int tint;
+        if (uniform && !fillTile) {
+            tint = 0xFFFFFFFF; // the same neutral glass for every app
+        } else if (src.tile != null) {
+            tint = src.tileColor;
+        } else if (adaptive) {
+            AdaptiveIconDrawable ai = (AdaptiveIconDrawable) d;
+            Drawable bgl = ai.getBackground();
+            tint = bgl != null ? averageColor(bgl, true) : 0xFF8A93A6;
+        } else {
+            tint = averageColor(d, false);
+        }
+        // keep the tint lively but never muddy
+        float lum = Util.luminance(tint);
+        int base = Util.mix(tint, night ? 0xFF1B2230 : 0xFFFFFFFF, lum > 0.8f ? 0.45f : 0.22f);
+
+        // soft shadow under the tile
+        Paint shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
+        shadow.setColor(0x38000000);
+        shadow.setMaskFilter(new BlurMaskFilter(s * 0.05f, BlurMaskFilter.Blur.NORMAL));
+        c.save();
+        c.translate(0, s * 0.028f);
+        c.drawPath(tile, shadow);
+        c.restore();
+
+        c.save();
+        c.clipPath(tile);
+        // translucent tinted body
+        Paint body = new Paint(Paint.ANTI_ALIAS_FLAG);
+        body.setColor(Util.withAlpha(base, night ? 0xB0 : 0xA6));
+        c.drawRect(0, 0, s, s, body);
+
+        if (keyed != null) {
+            drawSheen(c, s, 255);
+            drawGlyphBitmap(c, keyed, s, 0.84f, true);
+        } else if (fillTile) {
+            // the icon art is its own tile: let it fill the glass, then lay the sheen over it
+            Paint bp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            c.save();
+            c.translate(inset, inset);
+            c.scale((s - 2 * inset) / s, (s - 2 * inset) / s);
+            drawTile(c, src, s, bp);
+            c.restore();
+            drawSheen(c, s, 190);
+        } else {
+            drawSheen(c, s, 255);
+            if (src.blank || letterFallback) {
+                drawLetter(c, e.label, s, 0xF2FFFFFF);
+            } else if (adaptive) {
+                AdaptiveIconDrawable ai = (AdaptiveIconDrawable) d;
+                drawGlyphShadow(c, ai.getForeground(), s, 0.80f);
+                drawLayer(c, ai.getForeground(), s, 0.80f);
+            } else {
+                float g = s * 0.70f;
+                float o = (s - g) / 2f;
+                d.setBounds(Math.round(o), Math.round(o), Math.round(o + g), Math.round(o + g));
+                d.draw(c);
+            }
+        }
+        c.restore();
+
+        // glass rim: bright upper-left edge, faint lower-right
+        Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
+        rim.setStyle(Paint.Style.STROKE);
+        rim.setStrokeWidth(s * 0.022f);
+        rim.setShader(new LinearGradient(0, 0, s, s,
+                new int[]{0xCCFFFFFF, 0x1AFFFFFF, 0x1AFFFFFF, 0x70FFFFFF},
+                new float[]{0f, 0.42f, 0.62f, 1f}, Shader.TileMode.CLAMP));
+        c.drawPath(tile, rim);
+    }
+
+
+    // ---------------------------------------------------------------- smoked glass
+
+    /** Looks for the tinted glass icons (a setting; see Colours & Gradient). */
+    public static final int LOOK_SMOKED = 0, LOOK_CLEAR = 1, LOOK_FROSTED = 2, LOOK_NEON = 3, LOOK_HOLO = 4,
+            LOOK_CHROME = 5, LOOK_ORBS = 6, LOOK_HUD = 7, LOOK_ENGRAVED = 8, LOOK_FLOATING = 9, LOOK_PRISM = 10,
+            LOOK_FLOAT_GLASS = 11;
+    public static final String[] LOOK_NAMES = {"Smoked", "Clear", "Frosted", "Neon", "Holographic", "Chrome", "Orbs",
+            "HUD", "Engraved", "Floating", "Prism", "Floating glass"};
+
+    /** A look forced for a preview render (only touched while holding renderLock). */
+    private int lookOverride = -1;
+
+    private int look() {
+        return lookOverride >= 0 ? lookOverride : LauncherApp.I.prefs.glassLook();
+    }
+
+    // Category hues: where each kind of app sits within the gradient (0 is the start colour), and
+    // a small lean of hue, cooler for talking and getting around, warmer for media and play.
+    // Indexed by Categories.*.
+    private static final float[] CAT_POS = {0.00f, 0.10f, 0.45f, 0.40f, 0.20f, 0.15f, 0.05f, 0.30f, 0.25f};
+    private static final float[] CAT_HUE = {-10f, -6f, 10f, 14f, 0f, -4f, -12f, 8f, 2f};
+
+    /** The start and end colours for an app of this category. */
+    static int[] categoryColours(int cat, int start, int end, boolean grad) {
+        if (cat < 0 || cat >= CAT_POS.length) return new int[]{start, end};
+        int s = start, e = end;
+        if (grad && start != end) {
+            float a = CAT_POS[cat];
+            s = Util.mix(start, end, a);
+            e = Util.mix(start, end, Math.min(1f, a + 0.55f));
+        }
+        return new int[]{hueShift(s, CAT_HUE[cat]), hueShift(e, CAT_HUE[cat])};
+    }
+
+    private static int hueShift(int c, float d) {
+        float[] hsv = new float[3];
+        android.graphics.Color.colorToHSV(c, hsv);
+        hsv[0] = (hsv[0] + d + 360f) % 360f;
+        return android.graphics.Color.HSVToColor(android.graphics.Color.alpha(c), hsv);
+    }
+
+    /** Looks drawn on a round tile. */
+    public static boolean roundLook(int look) {
+        return look == LOOK_ORBS || look == LOOK_HUD;
+    }
+
+    /** Looks with no tile at all: the glyph alone. */
+    public static boolean bareLook(int look) {
+        return look == LOOK_NEON || look == LOOK_FLOATING || look == LOOK_FLOAT_GLASS;
+    }
+
+    /** Glyph styles for the tinted glass look (chosen per app in Customize; AUTO decides itself). */
+    public static final int STYLE_AUTO = 0, STYLE_SOLID = 1, STYLE_SHADED = 2, STYLE_DETAIL = 3, STYLE_OUTLINE = 4;
+    public static final String[] STYLE_NAMES = {"Auto", "Solid", "Shaded", "Detail", "Outline"};
+
+    private static final int KIND_MONO = 0, KIND_KEYED = 1, KIND_LETTER = 2, KIND_FG = 3, KIND_LEGACY = 4;
+
+    /** Draws an app's glyph art (before tinting) under the canvas's current transform. */
+    private interface GlyphArt {
+        void draw(Canvas c);
+    }
+
+    private volatile Bitmap folderTile;
+    private volatile String folderTileSig;
+
+    /**
+     * Smoked glass: a dark translucent tile with a soft top light, a bevel and a bright rim, and
+     * the app's glyph redrawn in the accent gradient. The glyph is sized by its visual weight so
+     * every icon looks equally large, and is kept as a separate layer for icon depth.
+     */
+    private void drawSmoked(Canvas c, Drawable d, Src src, AppEntry e, final int s) {
+        final float inset = s * 0.045f;
+        boolean adaptive = d instanceof AdaptiveIconDrawable;
+        boolean uniform = LauncherApp.I.prefs.uniformIcons();
+        final Bitmap keyed = uniform && src.tile != null ? keyTile(src.layer, src.tile) : null;
+        boolean letterFallback = uniform && src.tile != null && keyed == null && Util.luminance(src.tileColor) < 0.25f;
+        boolean fillTile = src.tile != null && keyed == null && !letterFallback;
+        boolean grad = LauncherApp.I.prefs.glassGradient();
+        int startCol = Tint.start();
+        int end = grad ? Tint.end() : startCol;
+        if (LauncherApp.I.prefs.categoryHues()) {
+            int[] ce = categoryColours(e.category, startCol, end, grad);
+            startCol = ce[0];
+            end = ce[1];
+        }
+        // gradient: the start colour into the end colour across the glyph; without it, one colour
+        // with a little light at the top
+        int top = grad ? startCol : Util.mix(startCol, 0xFFFFFFFF, 0.35f);
+        int bottom = end;
+        int dir = grad ? Tint.direction() : Tint.VERTICAL;
+
+        final int look = look();
+        if (fillTile) {
+            // the art is its own tile: map it into the tint inside the glass (it has no separate glyph)
+            Bitmap art = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+            Canvas gc = new Canvas(art);
+            gc.translate(inset, inset);
+            gc.scale((s - 2 * inset) / s, (s - 2 * inset) / s);
+            drawTile(gc, src, s, new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG));
+            tintGlyph(art, top, bottom, true, dir, STYLE_SHADED, LOOK_SMOKED);
+            Bitmap tile = smokedTile(s, art, null, top, bottom, grad, end, bareLook(look) ? LOOK_CLEAR : look);
+            art.recycle();
+            c.drawBitmap(tile, 0, 0, null);
+            tile.recycle();
+            return;
+        }
+
+        int kind;
+        GlyphArt art;
+        Drawable mono = adaptive ? ((AdaptiveIconDrawable) d).getMonochrome() : null;
+        if (mono != null) {
+            kind = KIND_MONO;
+            final Drawable m = mono.mutate();
+            art = new GlyphArt() {
+                @Override
+                public void draw(Canvas g) {
+                    drawLayer(g, m, s, 0.86f);
+                }
+            };
+        } else if (keyed != null) {
+            kind = KIND_KEYED;
+            art = new GlyphArt() {
+                @Override
+                public void draw(Canvas g) {
+                    drawGlyphBitmap(g, keyed, s, 0.84f, false);
+                }
+            };
+        } else if (src.blank || letterFallback) {
+            kind = KIND_LETTER;
+            final String label = e.label;
+            art = new GlyphArt() {
+                @Override
+                public void draw(Canvas g) {
+                    drawLetter(g, label, s, 0xFFFFFFFF);
+                }
+            };
+        } else if (adaptive) {
+            kind = KIND_FG;
+            final Drawable fg = ((AdaptiveIconDrawable) d).getForeground();
+            art = new GlyphArt() {
+                @Override
+                public void draw(Canvas g) {
+                    drawLayer(g, fg, s, 0.80f);
+                }
+            };
+        } else {
+            kind = KIND_LEGACY;
+            final Drawable dd = d;
+            art = new GlyphArt() {
+                @Override
+                public void draw(Canvas g) {
+                    float gs = s * 0.70f, o = (s - gs) / 2f;
+                    dd.setBounds(Math.round(o), Math.round(o), Math.round(o + gs), Math.round(o + gs));
+                    dd.draw(g);
+                }
+            };
+        }
+        Bitmap glyph = balancedGlyph(art, kind, s);
+        int style = styleOverride >= 0 ? styleOverride : Customize.glyphStyle(e);
+        if (style == STYLE_AUTO) style = autoStyle(glyph, kind);
+        // neon tubes and HUD lines are drawn from the glyph's outline
+        if (look == LOOK_NEON || look == LOOK_HUD) style = STYLE_OUTLINE;
+        tintGlyph(glyph, top, bottom, false, dir, style, look);
+        if (look == LOOK_NEON) neonCore(glyph);
+        if (look == LOOK_ENGRAVED) engrave(glyph);
+        if (look == LOOK_FLOAT_GLASS) glassify(glyph);
+        Bitmap tile = smokedTile(s, null, glyph, top, bottom, grad, end, look);
+        c.drawBitmap(tile, 0, 0, null);
+        c.drawBitmap(glyph, 0, 0, new Paint(Paint.FILTER_BITMAP_FLAG));
+        // work apps carry a badge drawn over the whole icon, so they stay in one piece; an
+        // engraved glyph is cut into the glass, so it doesn't float
+        if (!e.isWork) lastLayers = new Layers(tile, glyph);
+    }
+
+    /**
+     * The glass itself, in the chosen look: shadow, body (tinted toward the wallpaper when the
+     * colours follow it), top light, a bevel that gives the slab thickness, an inner rim, then the
+     * glyph's shadow and glow, and the rim. Round looks use a circle; bare looks (neon, floating)
+     * have no tile, only the glyph's light and shadow. {@code inner} is art drawn inside the glass
+     * (a tile-shaped icon); {@code glyph} is only used for its shadow and glow.
+     */
+    private static Bitmap smokedTile(int s, Bitmap inner, Bitmap glyph, int top, int bottom, boolean grad, int end, int look) {
+        Bitmap out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(out);
+        int mid = Util.mix(top, bottom, 0.5f);
+        if (bareLook(look)) {
+            if (glyph == null) return out;
+            Bitmap alpha = glyph.extractAlpha();
+            if (look == LOOK_NEON) {
+                // the tube's light: a wide soft halo and a tighter bright one
+                Paint g1 = new Paint(Paint.ANTI_ALIAS_FLAG);
+                g1.setColor(Util.withAlpha(mid, 0x8C));
+                g1.setMaskFilter(new BlurMaskFilter(s * 0.07f, BlurMaskFilter.Blur.NORMAL));
+                c.drawBitmap(alpha, 0, 0, g1);
+                Paint g2 = new Paint(Paint.ANTI_ALIAS_FLAG);
+                g2.setColor(Util.withAlpha(Util.mix(mid, 0xFFFFFFFF, 0.2f), 0xC8));
+                g2.setMaskFilter(new BlurMaskFilter(s * 0.025f, BlurMaskFilter.Blur.NORMAL));
+                c.drawBitmap(alpha, 0, 0, g2);
+            } else if (look == LOOK_FLOAT_GLASS) {
+                // glass throws coloured light: a tinted shadow below, a small dark one where it's
+                // nearest, and its glow
+                Paint caustic = new Paint(Paint.ANTI_ALIAS_FLAG);
+                caustic.setColor(Util.withAlpha(mid, 0x5A));
+                caustic.setMaskFilter(new BlurMaskFilter(s * 0.045f, BlurMaskFilter.Blur.NORMAL));
+                c.drawBitmap(alpha, s * 0.01f, s * 0.06f, caustic);
+                Paint contact = new Paint(Paint.ANTI_ALIAS_FLAG);
+                contact.setColor(0x4C000000);
+                contact.setMaskFilter(new BlurMaskFilter(s * 0.02f, BlurMaskFilter.Blur.NORMAL));
+                c.drawBitmap(alpha, 0, s * 0.03f, contact);
+                if (Tint.glowAlpha() > 0) {
+                    Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    glow.setColor(Util.withAlpha(mid, Math.min(255, Tint.glowAlpha())));
+                    glow.setMaskFilter(new BlurMaskFilter(s * 0.08f, BlurMaskFilter.Blur.NORMAL));
+                    c.drawBitmap(alpha, 0, 0, glow);
+                }
+            } else {
+                // floating: a soft shadow well below the glyph, and a gentle glow in its colours
+                Paint sh = new Paint(Paint.ANTI_ALIAS_FLAG);
+                sh.setColor(0x8C000000);
+                sh.setMaskFilter(new BlurMaskFilter(s * 0.035f, BlurMaskFilter.Blur.NORMAL));
+                c.drawBitmap(alpha, 0, s * 0.05f, sh);
+                if (Tint.glowAlpha() > 0) {
+                    Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    glow.setColor(Util.withAlpha(mid, Math.min(255, Tint.glowAlpha() + 0x20)));
+                    glow.setMaskFilter(new BlurMaskFilter(s * 0.08f, BlurMaskFilter.Blur.NORMAL));
+                    c.drawBitmap(alpha, 0, 0, glow);
+                }
+            }
+            alpha.recycle();
+            return out;
+        }
+
+        boolean round = roundLook(look);
+        Path tile = tilePath(s, look);
+        float r = s / 2f - s * 0.045f;
+
+        Paint shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
+        shadow.setColor(look == LOOK_ORBS ? 0x66000000 : 0x4A000000);
+        shadow.setMaskFilter(new BlurMaskFilter(s * 0.055f, BlurMaskFilter.Blur.NORMAL));
+        c.save();
+        c.translate(0, s * 0.03f);
+        c.drawPath(tile, shadow);
+        c.restore();
+
+        // body colours, top and bottom, and how strong the top light, bevel and rim are
+        int bodyTop, bodyBottom, sheen = 215;
+        float bevelK = 1f, rimK = 1f;
+        switch (look) {
+            case LOOK_CLEAR: bodyTop = 0x40404C5A; bodyBottom = 0x60141A22; sheen = 255; bevelK = 0.8f; rimK = 1.2f; break;
+            case LOOK_FROSTED: bodyTop = 0xB04A5462; bodyBottom = 0xC0262E38; sheen = 180; rimK = 0.8f; break;
+            case LOOK_HOLO: bodyTop = 0xB0161A22; bodyBottom = 0xC80A0C10; sheen = 128; break;
+            case LOOK_CHROME: bodyTop = 0xE0181C22; bodyBottom = 0xF0060709; sheen = 115; bevelK = 1.2f; rimK = 0.7f; break;
+            case LOOK_ENGRAVED: bodyTop = 0xC0505A66; bodyBottom = 0xD0222830; sheen = 200; break;
+            case LOOK_PRISM: bodyTop = 0x9A303A48; bodyBottom = 0xB4101620; break;
+            case LOOK_ORBS: bodyTop = 0xD81A2130; bodyBottom = 0xE80C1018; sheen = 0; bevelK = 0f; rimK = 0f; break;
+            case LOOK_HUD: bodyTop = 0x8C081018; bodyBottom = 0x8C081018; sheen = 0; bevelK = 0f; rimK = 0f; break;
+            default: bodyTop = 0xA6364250; bodyBottom = 0xBC121820; break;
+        }
+        int wall = Tint.glassTint();
+        if (wall != 0 && look != LOOK_HUD) {
+            bodyTop = Util.withAlpha(Util.mix(bodyTop | 0xFF000000, wall, 0.34f), bodyTop >>> 24);
+            bodyBottom = Util.withAlpha(Util.mix(bodyBottom | 0xFF000000, wall, 0.24f), bodyBottom >>> 24);
+        }
+
+        c.save();
+        c.clipPath(tile);
+        Paint body = new Paint(Paint.ANTI_ALIAS_FLAG);
+        body.setShader(new LinearGradient(0, 0, 0, s, bodyTop, bodyBottom, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, s, s, body);
+        if (look == LOOK_ORBS) {
+            // a bubble: light gathers toward the edge, tinted with the glyph colours
+            Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
+            edge.setShader(new RadialGradient(s / 2f, s / 2f, r, new int[]{0x00000000, 0x00000000, Util.withAlpha(mid, 0x60)},
+                    new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP));
+            c.drawRect(0, 0, s, s, edge);
+        }
+        if (sheen > 0) drawSheen(c, s, sheen);
+        if (look == LOOK_FROSTED) {
+            // frost: a milky haze and fine grain
+            Paint haze = new Paint(Paint.ANTI_ALIAS_FLAG);
+            haze.setColor(0x14FFFFFF);
+            c.drawRect(0, 0, s, s, haze);
+            Paint grain = new Paint(Paint.ANTI_ALIAS_FLAG);
+            grain.setShader(new android.graphics.BitmapShader(GlassDrawable.noiseTile(), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
+            c.drawRect(0, 0, s, s, grain);
+        }
+        if (inner != null) c.drawBitmap(inner, 0, 0, new Paint(Paint.FILTER_BITMAP_FLAG));
+
+        if (bevelK > 0f) {
+            // thickness: a bevel along the inside of the edge, lit at the top and shadowed at the bottom
+            Paint bevel = new Paint(Paint.ANTI_ALIAS_FLAG);
+            bevel.setStyle(Paint.Style.STROKE);
+            bevel.setStrokeWidth(s * 0.075f);
+            bevel.setShader(new LinearGradient(0, 0, 0, s, new int[]{0x2EFFFFFF, 0x00FFFFFF, 0x00000000, 0x46000000},
+                    new float[]{0f, 0.3f, 0.6f, 1f}, Shader.TileMode.CLAMP));
+            bevel.setAlpha(Math.round(255 * Math.min(1f, bevelK)));
+            c.drawPath(tile, bevel);
+            // a faint second rim just inside the edge, where light would catch the glass's thickness
+            Path innerPath = new Path(tile);
+            android.graphics.Matrix im = new android.graphics.Matrix();
+            float k = 1f - 0.075f;
+            im.setScale(k, k, s / 2f, s / 2f);
+            innerPath.transform(im);
+            Paint innerRim = new Paint(Paint.ANTI_ALIAS_FLAG);
+            innerRim.setStyle(Paint.Style.STROKE);
+            innerRim.setStrokeWidth(Math.max(1f, s * 0.009f));
+            innerRim.setShader(new LinearGradient(0, 0, 0, s, new int[]{0x3CFFFFFF, 0x0CFFFFFF, 0x06FFFFFF},
+                    new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
+            c.drawPath(innerPath, innerRim);
+        }
+
+        if (glyph != null && look != LOOK_ENGRAVED) {
+            Bitmap alpha = glyph.extractAlpha();
+            if (look != LOOK_HUD) {
+                // the glyph's shadow lies on the glass (it stays put while the glyph floats with tilt)
+                Paint sh = new Paint(Paint.ANTI_ALIAS_FLAG);
+                sh.setColor(0x6E000000);
+                sh.setMaskFilter(new BlurMaskFilter(Math.max(1f, s * 0.022f), BlurMaskFilter.Blur.NORMAL));
+                c.drawBitmap(alpha, 0, s * 0.026f, sh);
+            }
+            int ga = look == LOOK_HUD ? 0x66 : (look == LOOK_CHROME ? Tint.glowAlpha() / 3 : Tint.glowAlpha());
+            if (ga > 0) {
+                // a soft coloured glow, as if the glyph lit the glass from inside
+                Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
+                glow.setColor(Util.withAlpha(mid, ga));
+                glow.setMaskFilter(new BlurMaskFilter(s * (look == LOOK_HUD ? 0.03f : 0.07f), BlurMaskFilter.Blur.NORMAL));
+                c.drawBitmap(alpha, 0, 0, glow);
+            }
+            alpha.recycle();
+        }
+        if (look == LOOK_ORBS) {
+            // the bubble's highlight, high on the left
+            Paint hl = new Paint(Paint.ANTI_ALIAS_FLAG);
+            float hx = s / 2f - r * 0.32f, hy = s / 2f - r * 0.45f;
+            hl.setShader(new RadialGradient(hx, hy, r * 0.5f, new int[]{0x8CFFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP));
+            c.drawRect(0, 0, s, s, hl);
+        }
+        c.restore();
+
+        if (look == LOOK_HUD) {
+            // an instrument dial: a glowing ring, tick marks and a bright arc
+            Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+            ring.setStyle(Paint.Style.STROKE);
+            ring.setStrokeWidth(Math.max(1.5f, s * 0.012f));
+            ring.setColor(Util.withAlpha(top, 0x59));
+            ring.setMaskFilter(new BlurMaskFilter(s * 0.03f, BlurMaskFilter.Blur.NORMAL));
+            c.drawCircle(s / 2f, s / 2f, r, ring);
+            ring.setMaskFilter(null);
+            ring.setColor(Util.withAlpha(top, 0xE6));
+            c.drawCircle(s / 2f, s / 2f, r, ring);
+            Paint tick = new Paint(Paint.ANTI_ALIAS_FLAG);
+            tick.setStrokeWidth(Math.max(1f, s * 0.008f));
+            tick.setColor(Util.withAlpha(top, 0x8C));
+            for (int a = 0; a < 360; a += 15) {
+                double rad = Math.toRadians(a);
+                float r0 = r * 0.86f, r1 = r * 0.93f;
+                c.drawLine(s / 2f + (float) Math.cos(rad) * r0, s / 2f + (float) Math.sin(rad) * r0,
+                        s / 2f + (float) Math.cos(rad) * r1, s / 2f + (float) Math.sin(rad) * r1, tick);
+            }
+            Paint arc = new Paint(Paint.ANTI_ALIAS_FLAG);
+            arc.setStyle(Paint.Style.STROKE);
+            arc.setStrokeCap(Paint.Cap.ROUND);
+            arc.setStrokeWidth(Math.max(1.5f, s * 0.014f));
+            arc.setColor(0xE6FFFFFF);
+            c.drawArc(new RectF(s / 2f - r, s / 2f - r, s / 2f + r, s / 2f + r), 200f, 100f, false, arc);
+            return out;
+        }
+        if (look == LOOK_ORBS) {
+            Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
+            rim.setStyle(Paint.Style.STROKE);
+            rim.setStrokeWidth(Math.max(1f, s * 0.01f));
+            rim.setColor(0x59FFFFFF);
+            c.drawCircle(s / 2f, s / 2f, r, rim);
+            return out;
+        }
+        if (look == LOOK_PRISM) {
+            // light split by the glass edge: red, green and blue rims, a hair apart
+            int[] cols = {0x8CFF4066, 0x8C4DFF99, 0x8C4D80FF};
+            float[] off = {-s * 0.009f, 0f, s * 0.009f};
+            for (int i = 0; i < 3; i++) {
+                Paint pr = new Paint(Paint.ANTI_ALIAS_FLAG);
+                pr.setStyle(Paint.Style.STROKE);
+                pr.setStrokeWidth(s * 0.016f);
+                pr.setColor(cols[i]);
+                c.save();
+                c.translate(off[i], off[i]);
+                c.drawPath(tile, pr);
+                c.restore();
+            }
+            return out;
+        }
+        Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
+        rim.setStyle(Paint.Style.STROKE);
+        rim.setStrokeWidth(s * 0.024f);
+        rim.setShader(new LinearGradient(0, 0, s, s,
+                new int[]{0xB8FFFFFF, 0x38FFFFFF, 0x2CFFFFFF, grad ? Util.withAlpha(Util.mix(end, 0xFFFFFFFF, 0.35f), 0x80) : 0x60FFFFFF},
+                new float[]{0f, 0.4f, 0.65f, 1f}, Shader.TileMode.CLAMP));
+        rim.setAlpha(Math.round(255 * Math.min(1f, rimK)));
+        c.drawPath(tile, rim);
+        if (rimK > 1f) {
+            rim.setAlpha(Math.round(255 * (rimK - 1f)));
+            c.drawPath(tile, rim);
+        }
+        return out;
+    }
+
+    /**
+     * Floating glass: the glyph itself becomes a piece of glass in the gradient. Its body is
+     * see-through, brighter toward the top; light catches the edges that face the top left and
+     * the far edges sink into a deeper tint; a soft diagonal reflection runs across it.
+     */
+    private static void glassify(Bitmap b) {
+        int w = b.getWidth(), h = b.getHeight();
+        int[] px = new int[w * h];
+        b.getPixels(px, 0, w, 0, 0, w, h);
+        int d = Math.max(1, Math.round(h * 0.016f));
+        int bx0 = w, by0 = h, bx1 = -1, by1 = -1;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                if ((px[y * w + x] >>> 24) > 24) {
+                    if (x < bx0) bx0 = x;
+                    if (x > bx1) bx1 = x;
+                    if (y < by0) by0 = y;
+                    if (y > by1) by1 = y;
+                }
+            }
+        }
+        if (bx1 < bx0) return;
+        float bw = Math.max(1, bx1 - bx0), bh = Math.max(1, by1 - by0);
+        int[] out = new int[px.length];
+        for (int y = 0; y < h; y++) {
+            float t = Util.clamp((y - by0) / bh, 0f, 1f);
+            for (int x = 0; x < w; x++) {
+                int i = y * w + x, p = px[i], a = p >>> 24;
+                if (a == 0) continue;
+                float u = Util.clamp((x - bx0) / bw, 0f, 1f);
+                int tl = x - d >= 0 && y - d >= 0 ? px[i - d * w - d] >>> 24 : 0;
+                int br = x + d < w && y + d < h ? px[i + d * w + d] >>> 24 : 0;
+                float lit = Math.max(0, a - tl) / 255f, dark = Math.max(0, a - br) / 255f;
+                int col = p | 0xFF000000;
+                // body light: brighter toward the top
+                col = Util.mix(col, 0xFFFFFFFF, Math.max(0f, 0.45f - t) * 0.55f);
+                // a soft diagonal reflection
+                float diag = (u + t) / 2f;
+                float band = smooth(0.46f, 0.54f, diag) * (1f - smooth(0.58f, 0.68f, diag));
+                col = Util.mix(col, 0xFFFFFFFF, band * 0.3f);
+                // lit edges facing the light, deeper edges away from it
+                col = Util.mix(col, 0xFFFFFFFF, lit * 0.85f);
+                col = Util.mix(col, Util.mix(col, 0xFF061020, 0.55f), dark * 0.45f);
+                float edge = Math.max(lit, dark);
+                float k = Util.clamp(0.5f + 0.5f * edge + band * 0.14f + Math.max(0f, 0.3f - t) * 0.2f, 0f, 1f);
+                out[i] = (Math.round(a * k) << 24) | (col & 0xFFFFFF);
+            }
+        }
+        b.setPixels(out, 0, w, 0, 0, w, h);
+    }
+
+    private static float smooth(float lo, float hi, float v) {
+        float t = Util.clamp((v - lo) / (hi - lo), 0f, 1f);
+        return t * t * (3f - 2f * t);
+    }
+
+    /** Neon: the middle of each line glows nearly white, like a lit tube. */
+    private static void neonCore(Bitmap b) {
+        int w = b.getWidth(), h = b.getHeight();
+        int[] px = new int[w * h];
+        b.getPixels(px, 0, w, 0, 0, w, h);
+        for (int i = 0; i < px.length; i++) {
+            int p = px[i], a = p >>> 24;
+            if (a == 0) continue;
+            float k = Util.clamp((a / 255f - 0.5f) * 1.6f, 0f, 1f) * 0.55f;
+            px[i] = (Util.mix(p | 0xFF000000, 0xFFFFFFFF, k) & 0xFFFFFF) | (a << 24);
+        }
+        b.setPixels(px, 0, w, 0, 0, w, h);
+    }
+
+    /** Engraved: the glyph becomes a dark cut in the glass, with light catching its lower edge. */
+    private static void engrave(Bitmap b) {
+        int w = b.getWidth(), h = b.getHeight();
+        int[] px = new int[w * h];
+        b.getPixels(px, 0, w, 0, 0, w, h);
+        int d = Math.max(1, Math.round(h * 0.012f));
+        int[] out = new int[px.length];
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int i = y * w + x;
+                int a = px[i] >>> 24;
+                int above = y - d >= 0 ? px[i - d * w] >>> 24 : 0;
+                int lit = Math.max(0, above - a);
+                if (a > 0) {
+                    // the cut, darker toward its top edge where the glass shades it
+                    int top = y - d >= 0 ? px[i - d * w] >>> 24 : 0;
+                    int shade = a > 0 && top < a ? 0x05 : 0x0E;
+                    out[i] = (Math.round(a * 0.88f) << 24) | (shade << 16) | ((shade + 2) << 8) | (shade + 6);
+                }
+                if (lit > 0) {
+                    int la = Math.round(lit * 0.55f);
+                    int base = out[i] >>> 24;
+                    if (la > base) out[i] = (la << 24) | 0xFFFFFF;
+                }
+            }
+        }
+        b.setPixels(out, 0, w, 0, 0, w, h);
+    }
+
+    /** An empty smoked-glass tile (for folders), cached for the current size and colours. */
+    public Bitmap emptyTile(int s) {
+        boolean grad = LauncherApp.I.prefs.glassGradient();
+        int look = LauncherApp.I.prefs.glassLook();
+        String sig = s + "|" + Tint.signature() + "|" + grad + "|" + look;
+        Bitmap t = folderTile;
+        if (t != null && sig.equals(folderTileSig)) return t;
+        int startCol = Tint.start();
+        int end = grad ? Tint.end() : startCol;
+        int top = grad ? startCol : Util.mix(startCol, 0xFFFFFFFF, 0.35f);
+        // a folder needs something to hold its apps: the bare looks use clear glass
+        t = smokedTile(s, null, null, top, end, grad, end, bareLook(look) ? LOOK_CLEAR : look);
+        folderTile = t;
+        folderTileSig = sig;
+        return t;
+    }
+
+    private static Bitmap paintArt(GlyphArt art, int s, android.graphics.Matrix m) {
+        Bitmap b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+        Canvas g = new Canvas(b);
+        if (m != null) g.concat(m);
+        art.draw(g);
+        return b;
+    }
+
+    /**
+     * Draws the glyph so it looks as big as every other app's: scaled by its visual weight (its
+     * extent, softened by how much ink it has, so thin outlines grow a little and solid shapes
+     * don't dominate) and centred on its optical middle. Art that runs off the edges (a
+     * full-bleed foreground) is left as it is.
+     */
+    private static Bitmap balancedGlyph(GlyphArt art, int kind, int s) {
+        Bitmap raw = paintArt(art, s, null);
+        if (kind == KIND_LETTER) return raw;
+        int[] px = new int[s * s];
+        raw.getPixels(px, 0, s, 0, 0, s, s);
+        int bx0 = s, by0 = s, bx1 = -1, by1 = -1;
+        double ink = 0, mx = 0, my = 0;
+        for (int y = 0; y < s; y++) {
+            for (int x = 0; x < s; x++) {
+                int a = px[y * s + x] >>> 24;
+                if (a == 0) continue;
+                double af = a / 255.0;
+                ink += af;
+                mx += x * af;
+                my += y * af;
+                if (a > 24) {
+                    if (x < bx0) bx0 = x;
+                    if (x > bx1) bx1 = x;
+                    if (y < by0) by0 = y;
+                    if (y > by1) by1 = y;
+                }
+            }
+        }
+        if (bx1 < bx0 || ink < 4) return raw;
+        if (bx0 <= 1 || by0 <= 1 || bx1 >= s - 2 || by1 >= s - 2) return raw;
+        mx /= ink;
+        my /= ink;
+        float bw = bx1 - bx0 + 1, bh = by1 - by0 + 1, maxDim = Math.max(bw, bh);
+        double metric = Math.pow(maxDim, 0.8) * Math.pow(Math.max(1.0, Math.sqrt(ink)), 0.2);
+        float f = (float) (0.50 * s / metric);
+        f = Util.clamp(f, 0.72f, 1.45f);
+        f = Math.min(f, 0.70f * s / maxDim);
+        float ox = 0.8f * (bx0 + bx1 + 1) / 2f + 0.2f * (float) mx;
+        float oy = 0.8f * (by0 + by1 + 1) / 2f + 0.2f * (float) my;
+        if (Math.abs(f - 1f) < 0.015f && Math.abs(ox - s / 2f) < 0.6f && Math.abs(oy - s / 2f) < 0.6f) return raw;
+        android.graphics.Matrix m = new android.graphics.Matrix();
+        m.setTranslate(-ox, -oy);
+        m.postScale(f, f);
+        m.postTranslate(s / 2f, s / 2f);
+        raw.recycle();
+        return paintArt(art, s, m);
+    }
+
+    private static float colourDistance(int p, int r, int g, int b) {
+        float dr = ((p >> 16) & 0xFF) - r, dg = ((p >> 8) & 0xFF) - g, db = (p & 0xFF) - b;
+        return (float) Math.sqrt(dr * dr + dg * dg + db * db) / 441.7f;
+    }
+
+    private static float colourDistance(int p, int q) {
+        return colourDistance(p, (q >> 16) & 0xFF, (q >> 8) & 0xFF, q & 0xFF);
+    }
+
+    /** The most common colour among a glyph's solid pixels (as r, g, b), or null if there are none. */
+    private static int[] dominant(int[] px) {
+        int[] hist = new int[4096];
+        int n = 0;
+        for (int p : px) {
+            if ((p >>> 24) <= 200) continue;
+            hist[(((p >> 20) & 15) << 8) | (((p >> 12) & 15) << 4) | ((p >> 4) & 15)]++;
+            n++;
+        }
+        if (n == 0) return null;
+        int best = 0;
+        for (int i = 1; i < hist.length; i++) if (hist[i] > hist[best]) best = i;
+        return new int[]{((best >> 8) & 15) * 16 + 8, ((best >> 4) & 15) * 16 + 8, (best & 15) * 16 + 8};
+    }
+
+    /**
+     * Chooses how to draw a glyph when the app hasn't been set by hand: monochrome icons and
+     * letters as solid shapes; a solid badge or disc with a symbol inside (which would otherwise
+     * become a blank blob) as detail; busy illustrations as a clean silhouette; the rest shaded.
+     */
+    private static int autoStyle(Bitmap g, int kind) {
+        if (kind == KIND_MONO || kind == KIND_LETTER) return STYLE_SOLID;
+        int w = g.getWidth(), h = g.getHeight();
+        int[] px = new int[w * h];
+        g.getPixels(px, 0, w, 0, 0, w, h);
+        int bx0 = w, by0 = h, bx1 = -1, by1 = -1, solid = 0;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int a = px[y * w + x] >>> 24;
+                if (a > 24) {
+                    if (x < bx0) bx0 = x;
+                    if (x > bx1) bx1 = x;
+                    if (y < by0) by0 = y;
+                    if (y > by1) by1 = y;
+                }
+                if (a > 200) solid++;
+            }
+        }
+        if (solid < 50 || bx1 < bx0) return STYLE_SHADED;
+        float fill = solid / (float) ((bx1 - bx0 + 1) * (by1 - by0 + 1));
+        int[] mode = dominant(px);
+        if (mode == null) return STYLE_SHADED;
+        int far = 0, sharp = 0, busy = 0;
+        for (int y = 0; y < h - 1; y++) {
+            for (int x = 0; x < w - 1; x++) {
+                int i = y * w + x, p = px[i];
+                if ((p >>> 24) <= 200) continue;
+                if (colourDistance(p, mode[0], mode[1], mode[2]) > 0.18f) far++;
+                int[] nb = {px[i + 1], px[i + w]};
+                for (int q : nb) {
+                    if ((q >>> 24) <= 200) continue;
+                    if (colourDistance(p, q) > 0.25f) sharp++;
+                    if (Math.abs(Util.luminance(p) - Util.luminance(q)) > 0.14f) busy++;
+                }
+            }
+        }
+        float spread = far / (float) solid, sharpD = sharp / (float) solid, busyD = busy / (float) solid;
+        if (fill > 0.72f && spread > 0.04f && spread < 0.55f && sharpD > 0.012f) return STYLE_DETAIL;
+        if (busyD > 0.22f) return STYLE_SOLID;
+        return STYLE_SHADED;
+    }
+
+    /**
+     * Detail: the glyph's own base colour turns into faint glass and what stands out from it (the
+     * symbol on a badge) becomes the glyph, with a light outline keeping the badge's shape.
+     */
+    private static void detailAlpha(int[] px, int w, int h) {
+        int[] mode = dominant(px);
+        if (mode == null) return;
+        int r = Math.max(1, Math.round(w * 0.012f));
+        int[] out = new int[px.length];
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int i = y * w + x, p = px[i], a = p >>> 24;
+                if (a == 0) continue;
+                float d = colourDistance(p, mode[0], mode[1], mode[2]);
+                float t = Util.clamp((d - 0.14f) / 0.20f, 0f, 1f);
+                t = t * t * (3f - 2f * t);
+                boolean edge = x - r < 0 || x + r >= w || y - r < 0 || y + r >= h
+                        || (px[i - r] >>> 24) < 96 || (px[i + r] >>> 24) < 96
+                        || (px[i - r * w] >>> 24) < 96 || (px[i + r * w] >>> 24) < 96;
+                float k = Math.max(0.16f, Math.max(t, edge ? 0.85f : 0f));
+                out[i] = (Math.round(a * k) << 24) | (p & 0xFFFFFF);
+            }
+        }
+        System.arraycopy(out, 0, px, 0, px.length);
+    }
+
+    /** Outline: the edges of the glyph's shape and of its inner colours, as fine lines. */
+    private static void outlineAlpha(int[] px, int w, int h) {
+        int n = w * h;
+        float[] A = new float[n], L = new float[n];
+        for (int i = 0; i < n; i++) {
+            float a = (px[i] >>> 24) / 255f;
+            A[i] = a;
+            L[i] = a * Util.luminance(px[i]);
+        }
+        float[] mag = new float[n];
+        for (int y = 1; y < h - 1; y++) {
+            for (int x = 1; x < w - 1; x++) {
+                int i = y * w + x;
+                float gxa = A[i - w + 1] + 2 * A[i + 1] + A[i + w + 1] - A[i - w - 1] - 2 * A[i - 1] - A[i + w - 1];
+                float gya = A[i + w - 1] + 2 * A[i + w] + A[i + w + 1] - A[i - w - 1] - 2 * A[i - w] - A[i - w + 1];
+                float gxl = L[i - w + 1] + 2 * L[i + 1] + L[i + w + 1] - L[i - w - 1] - 2 * L[i - 1] - L[i + w - 1];
+                float gyl = L[i + w - 1] + 2 * L[i + w] + L[i + w + 1] - L[i - w - 1] - 2 * L[i - w] - L[i - w + 1];
+                float m = Math.max((float) Math.sqrt(gxa * gxa + gya * gya), 1.4f * (float) Math.sqrt(gxl * gxl + gyl * gyl)) / 4f;
+                mag[i] = Util.clamp(m * 2.4f, 0f, 1f);
+            }
+        }
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                float best = 0f;
+                for (int dy = -1; dy <= 1; dy++) {
+                    int yy = y + dy;
+                    if (yy < 0 || yy >= h) continue;
+                    for (int dx = -1; dx <= 1; dx++) {
+                        int xx = x + dx;
+                        if (xx < 0 || xx >= w) continue;
+                        best = Math.max(best, mag[yy * w + xx]);
+                    }
+                }
+                px[y * w + x] = (Math.round(best * 255f) << 24) | 0xFFFFFF;
+            }
+        }
+    }
+
+    /**
+     * Recolours a glyph bitmap in place with the gradient. Its shape (alpha) is kept or, for the
+     * detail and outline styles, re-derived first; the shaded style keeps the glyph's own light and
+     * dark areas as light and dim tint. With {@code duotone} the whole bitmap is an opaque tile and
+     * its brightness maps the tint between a dark base and the light end.
+     */
+    private static void tintGlyph(Bitmap b, int top, int bottom, boolean duotone, int dir, int style, int look) {
+        int w = b.getWidth(), h = b.getHeight();
+        int[] px = new int[w * h];
+        b.getPixels(px, 0, w, 0, 0, w, h);
+        if (!duotone && style == STYLE_DETAIL) detailAlpha(px, w, h);
+        else if (!duotone && style == STYLE_OUTLINE) outlineAlpha(px, w, h);
+        boolean flatStyle = !duotone && (style != STYLE_SHADED || look == LOOK_HOLO || look == LOOK_CHROME);
+        float lo = 1f, hi = 0f;
+        float[] lum = new float[px.length];
+        if (!flatStyle) {
+            for (int i = 0; i < px.length; i++) {
+                int p = px[i];
+                if (Color.alpha(p) < 128) continue;
+                float l = Util.luminance(p);
+                lum[i] = l;
+                if (l < lo) lo = l;
+                if (l > hi) hi = l;
+            }
+        }
+        float range = hi - lo;
+        boolean flat = flatStyle || (!duotone && range < 0.12f);
+        // the gradient spans the glyph's own bounds, so every glyph shows both colours fully
+        int bx0 = w, by0 = h, bx1 = -1, by1 = -1;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                if (Color.alpha(px[y * w + x]) > 24) {
+                    if (x < bx0) bx0 = x;
+                    if (x > bx1) bx1 = x;
+                    if (y < by0) by0 = y;
+                    if (y > by1) by1 = y;
+                }
+            }
+        }
+        if (bx1 < bx0) {
+            bx0 = 0;
+            by0 = 0;
+            bx1 = w - 1;
+            by1 = h - 1;
+        }
+        float span = Math.max(1f, (bx1 - bx0) + (by1 - by0));
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int i = y * w + x;
+                int a = Color.alpha(px[i]);
+                if (a == 0) continue;
+                float gt = dir == Tint.DIAGONAL ? ((x - bx0) + (y - by0)) / span
+                        : dir == Tint.HORIZONTAL ? (x - bx0) / (float) Math.max(1, bx1 - bx0)
+                        : (y - by0) / (float) Math.max(1, by1 - by0);
+                int base;
+                if (look == LOOK_HOLO) {
+                    // foil: bands of the gradient repeating across the glyph, with a light shimmer
+                    float u = (Util.clamp(gt, 0f, 1f) * 1.7f + 0.15f) % 1f;
+                    int[] pal = {top, Util.mix(bottom, 0xFFFFFFFF, 0.45f), bottom, Util.mix(top, 0xFFFFFFFF, 0.55f)};
+                    float q = u * 4f;
+                    int k0 = (int) q % 4;
+                    base = Util.mix(pal[k0], pal[(k0 + 1) % 4], q - (int) q);
+                    float shim = Util.clamp((float) Math.sin((x - y) / (float) w * 9f) * 0.5f, 0f, 1f) * 0.35f;
+                    base = Util.mix(base, 0xFFFFFFFF, shim);
+                } else if (look == LOOK_CHROME) {
+                    // polished metal: bright and dark bands across, with a breath of the accent
+                    double cv = Math.cos(y / (double) h * 9.0);
+                    float v = (float) (0.55 + 0.45 * cv * cv * cv);
+                    int g = Util.clampi(Math.round((v * 0.9f + 0.08f) * 255f), 0, 255);
+                    int metal = 0xFF000000 | (Math.round(g * 0.92f) << 16) | (Math.round(g * 0.96f) << 8) | g;
+                    base = Util.mix(metal, Util.mix(top, bottom, 0.5f), 0.12f);
+                } else {
+                    base = Util.mix(top, bottom, Util.clamp(gt, 0f, 1f));
+                }
+                float shade;
+                if (flat) shade = 1f;
+                else {
+                    float n = range > 0f ? Math.max(0f, Math.min(1f, (lum[i] - lo) / range)) : 1f;
+                    shade = duotone ? 0.16f + 0.84f * n : 0.68f + 0.32f * n;
+                }
+                int r = Math.round(Color.red(base) * shade), g = Math.round(Color.green(base) * shade), bl = Math.round(Color.blue(base) * shade);
+                px[i] = Color.argb(a, r, g, bl);
+            }
+        }
+        b.setPixels(px, 0, w, 0, 0, w, h);
+    }
+
+    private static void drawGlyphShadow(Canvas c, Drawable fg, int s, float scale) {
+        if (fg == null) return;
+        // a faint blurred drop shadow gives the glyph depth on the glass
+        Bitmap tmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+        Canvas tc = new Canvas(tmp);
+        drawLayer(tc, fg, s, scale);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColorFilter(new ColorMatrixColorFilter(new float[]{
+            0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0,
+            0, 0, 0, 0.30f, 0}));
+        c.save();
+        c.translate(0, s * 0.018f);
+        c.drawBitmap(tmp, 0, 0, p);
+        c.restore();
+        tmp.recycle();
+    }
+
+    private void drawWorkBadge(Canvas c, int s) {
+        float r = s * 0.17f;
+        float cx = s - r - s * 0.02f, cy = s - r - s * 0.02f;
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(0xFF1A73E8);
+        c.drawCircle(cx, cy, r, p);
+        Paint w = new Paint(Paint.ANTI_ALIAS_FLAG);
+        w.setColor(Color.WHITE);
+        float bw = r * 1.0f, bh = r * 0.7f;
+        c.drawRoundRect(cx - bw / 2, cy - bh / 2 + r * 0.1f, cx + bw / 2, cy + bh / 2 + r * 0.1f, r * 0.12f, r * 0.12f, w);
+        w.setStyle(Paint.Style.STROKE);
+        w.setStrokeWidth(r * 0.14f);
+        c.drawRoundRect(cx - bw * 0.2f, cy - bh / 2 - r * 0.12f, cx + bw * 0.2f, cy - bh / 2 + r * 0.2f, r * 0.08f, r * 0.08f, w);
+    }
+}
