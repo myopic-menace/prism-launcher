@@ -32,7 +32,7 @@ public final class Prefs {
 
     public Prefs(Context c) {
         sp = c.getSharedPreferences("prism", Context.MODE_PRIVATE);
-        // 4.0, the Discovery look: a dock that followed the icon look moves to the floating panel once (Settings › Look › Dock puts it back)
+        // 4.0, the Discovery look: a dock that followed the icon look moves to the floating panel once (Colours & Gradient › Dock puts it back)
         if (!sp.getBoolean("disc_look_4", false)) {
             SharedPreferences.Editor e = sp.edit().putBoolean("disc_look_4", true);
             if (sp.getInt("dock_style", DOCK_MATCH) == DOCK_MATCH) e.putInt("dock_style", DOCK_PANEL);
