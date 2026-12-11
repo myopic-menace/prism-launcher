@@ -10,7 +10,7 @@ import android.widget.TextView;
 
 import java.util.List;
 
-/** The big clock, the date and the feed glance card at the top of the first Home page. */
+/** The big clock and the date at the top of the first Home page (the feed glance card is hidden since 4.0). */
 final class HomeHeader extends LinearLayout implements FeedDb.Listener {
     private final TextView title, sub;
     private final TextClock clock;
@@ -105,6 +105,8 @@ final class HomeHeader extends LinearLayout implements FeedDb.Listener {
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
         cardLp.topMargin = Util.dp(c, 14);
         addView(card, cardLp);
+        // 4.0: Home shows only the clock and date; the feed stays one swipe to the right
+        card.setVisibility(GONE);
     }
 
     private void openClock() {
@@ -140,7 +142,7 @@ final class HomeHeader extends LinearLayout implements FeedDb.Listener {
     @Override
     protected void onMeasure(int w, int h) {
         float dpPx = getResources().getDisplayMetrics().density;
-        float availDp = MeasureSpec.getSize(h) / dpPx - 96f;
+        float availDp = MeasureSpec.getSize(h) / dpPx - 40f;
         float size = Math.max(40f, Math.min(72f, availDp / 1.22f));
         if (Math.abs(clock.getTextSize() / getResources().getDisplayMetrics().scaledDensity - size) > 0.5f) clock.setTextSize(size);
         super.onMeasure(w, h);
