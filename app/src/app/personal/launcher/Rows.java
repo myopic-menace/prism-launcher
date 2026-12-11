@@ -122,8 +122,8 @@ public final class Rows {
     }
 
     public static View sectionHeader(Context c, Pal p, String t) {
-        TextView v = Ui.text(c, t.toUpperCase(), 12.5f, p.text3, Ui.semibold());
-        v.setLetterSpacing(0.04f);
+        TextView v = p.disc ? Ui.text(c, t, 14f, p.text2, Ui.semibold()) : Ui.text(c, t.toUpperCase(), 12.5f, p.text3, Ui.semibold());
+        if (!p.disc) v.setLetterSpacing(0.04f);
         v.setPadding(Util.dp(c, 32), Util.dp(c, 22), Util.dp(c, 16), Util.dp(c, 8));
         return v;
     }
@@ -191,9 +191,9 @@ public final class Rows {
             setOrientation(VERTICAL);
             LinearLayout r = Rows.row(c, p, glyph, title, sub, false);
             row = r;
-            // Noctilucent Glow: periwinkle track with a dark thumb instead of green
-            sw = new Ui.IosSwitch(c, on, p.glow ? p.accent : 0xFF34C759, Util.withAlpha(p.text, 0x30));
-            if (p.glow) sw.thumbOn(p.onAccent);
+            // Discovery: aqua track with a dark thumb instead of green
+            sw = new Ui.IosSwitch(c, on, p.disc ? p.accent : 0xFF34C759, p.disc ? 0xFF0B1220 : Util.withAlpha(p.text, 0x30));
+            if (p.disc) sw.thumbOn(p.onAccent);
             sw.setListener(l);
             addTrailing(r, sw);
             r.setOnClickListener(new OnClickListener() {
@@ -267,7 +267,7 @@ public final class Rows {
             rf.set(0, 0, w, h);
             c.drawRoundRect(rf, h / 2f, h / 2f, paint);
             float sw = (w - 2 * pad) / labels.length;
-            paint.setColor(pal.glow ? pal.accent : pal.night ? 0x66FFFFFF : 0xFFFFFFFF);
+            paint.setColor(pal.disc ? pal.accent : pal.night ? 0x66FFFFFF : 0xFFFFFFFF);
             rf.set(pad + anim * sw, pad, pad + (anim + 1) * sw, h - pad);
             c.drawRoundRect(rf, h / 2f, h / 2f, paint);
             paint.setTextAlign(Paint.Align.CENTER);
@@ -275,7 +275,7 @@ public final class Rows {
             paint.setTypeface(Ui.semibold());
             for (int i = 0; i < labels.length; i++) {
                 float t = Util.clamp(1f - Math.abs(anim - i), 0f, 1f);
-                paint.setColor(Util.mix(pal.text2, pal.glow ? pal.onAccent : pal.night ? 0xFFFFFFFF : 0xFF000000, t));
+                paint.setColor(Util.mix(pal.text2, pal.disc ? pal.onAccent : pal.night ? 0xFFFFFFFF : 0xFF000000, t));
                 c.drawText(labels[i], pad + sw * (i + 0.5f), h / 2f + Util.dpf(getContext(), 4.7f), paint);
             }
         }

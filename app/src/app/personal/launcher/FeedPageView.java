@@ -63,7 +63,8 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(Util.dp(c, 20), Util.dp(c, 6), Util.dp(c, 8), 0);
-        title = Ui.text(c, "Feed", 32f, pal.text, Ui.bold());
+        title = pal.disc ? Ui.text(c, "Feed", 30f, pal.text, Fonts.display()) : Ui.text(c, "Feed", 32f, pal.text, Ui.bold());
+        if (pal.disc) title.setLetterSpacing(Fonts.displaySpacing());
         countV = Ui.text(c, "", 12.5f, pal.accent, Ui.medium());
         LinearLayout titleCol = new LinearLayout(c);
         titleCol.setOrientation(LinearLayout.VERTICAL);

@@ -20,6 +20,7 @@ public class ListPane extends Pane {
     public ListPane(Context c, String title) {
         super(c, PUSH);
         if (pal.glow) setBackground(new GlowDrawable(c));
+        else if (pal.disc) setBackground(new NightSky());
         else setBackgroundColor(pal.paneBg);
         column = new LinearLayout(c);
         column.setOrientation(LinearLayout.VERTICAL);
@@ -29,7 +30,7 @@ public class ListPane extends Pane {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(Util.dp(c, 6), 0, Util.dp(c, 6), 0);
-        Ui.IconButton back = new Ui.IconButton(c, Glyphs.BACK, pal.accent, 24f);
+        Ui.IconButton back = new Ui.IconButton(c, Glyphs.BACK, pal.disc ? pal.text : pal.accent, 24f);
         back.setContentDescription("Back");
         back.setOnClickListener(new OnClickListener() {
             @Override
@@ -53,7 +54,8 @@ public class ListPane extends Pane {
         scroll.addView(body, new FrameLayout.LayoutParams(-1, -2));
         column.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        largeTitle = Ui.text(c, title, 32f, pal.text, Ui.bold());
+        largeTitle = pal.disc ? Ui.text(c, title, 30f, pal.text, Fonts.display()) : Ui.text(c, title, 32f, pal.text, Ui.bold());
+        if (pal.disc) largeTitle.setLetterSpacing(Fonts.displaySpacing());
         largeTitle.setPadding(Util.dp(c, 20), Util.dp(c, 2), Util.dp(c, 20), Util.dp(c, 8));
         body.addView(largeTitle, new LinearLayout.LayoutParams(-1, -2));
 

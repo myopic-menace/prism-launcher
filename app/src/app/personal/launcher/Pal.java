@@ -11,47 +11,55 @@ public final class Pal {
     public final int scrim, card, cardStroke, surface, divider, field, paneBg;
     /** Destructive actions, and text on them. */
     public final int danger, onDanger;
-    /** Noctilucent Glow: navy glass over the glow backdrop (see {@link GlowDrawable}). */
+    /** Noctilucent Glow: the ribbon-of-light backdrop behind Prism's own screens (see {@link GlowDrawable}). */
     public final boolean glow;
+    /** The Discovery look: navy, solid cards with a fine edge, aqua accent (Prism's own screens in dark mode). */
+    public final boolean disc;
 
     /** Home, the drawer and search: the user's theme. */
     public static Pal of(Context c) {
         return new Pal(c, false);
     }
 
-    /** Prism's own screens (Settings, Feeds, sheets): Noctilucent Glow when it is on and the phone is in dark mode. */
+    /** Prism's own screens (Settings, Feeds, sheets): the Discovery look in dark mode, over the Glow backdrop when that is on. */
     public static Pal pane(Context c) {
-        return new Pal(c, Util.isNight(c) && LauncherApp.I.prefs.glow());
+        boolean night = Util.isNight(c);
+        return new Pal(c, night && LauncherApp.I.prefs.glow(), night);
     }
 
     private Pal(Context c, boolean glow) {
+        this(c, glow, glow);
+    }
+
+    private Pal(Context c, boolean glow, boolean disc) {
         this.glow = glow;
+        this.disc = disc;
         night = Util.isNight(c);
-        if (glow) {
-            // Every text colour keeps at least 7:1 against the brightest point of the glow behind it.
-            accent = 0xFFBFD2FF;      // periwinkle
-            onAccent = 0xFF17263E;
-            accentSoft = 0x2EBFD2FF;
+        if (disc) {
+            // Discovery OS's Noctilucent set (its installer and Ground Control).
+            accent = 0xFFA8E4F2;      // aqua
+            onAccent = 0xFF0F1626;    // void
+            accentSoft = 0xFF364564;  // raised: icon squares behind aqua glyphs
             homeAccent = accent;
             text = 0xFFF0F4FA;
             text2 = 0xFFCAD4E5;
-            text3 = 0xFFB7C2D6;
-            scrim = 0xB8080A0E;
-            card = 0xB01A2340;        // navy glass, 69%
-            cardStroke = 0x3DD3EFF7;  // ice rim
-            surface = 0xE01A2340;
-            divider = 0x1FD3EFF7;
-            field = 0xD10F1629;
-            paneBg = 0xFF0C1220;
-            danger = 0xFFEFA8C8;      // rose: red on navy fell below 7:1
-            onDanger = 0xFF17263E;
+            text3 = 0xFFA9B5CA;
+            scrim = 0xB8070B16;
+            card = glow ? 0xE6262E45 : 0xFF262E45;  // solid card; a touch of the Glow shows through when it is on
+            cardStroke = 0x1FFFFFFF;  // white 12%
+            surface = 0xF7172136;
+            divider = 0x12FFFFFF;
+            field = 0xFF0B1220;
+            paneBg = 0xFF0F1626;
+            danger = 0xFFFFA09A;
+            onDanger = 0xFF2A1016;
             return;
         }
         danger = Rows.RED;
         onDanger = Color.WHITE;
         int theme = LauncherApp.I.prefs.theme();
         if (theme == Prefs.THEME_CYAN) {
-            accent = night ? 0xFF7FE3EA : 0xFF0B7A85;
+            accent = night ? 0xFFA8E4F2 : 0xFF0B7A85;
             onAccent = night ? 0xFF06222A : Color.WHITE;
         } else if (theme == Prefs.THEME_MONO) {
             accent = night ? 0xFFE6EBF5 : 0xFF2A2F3A;
@@ -61,7 +69,7 @@ public final class Pal {
             onAccent = night ? c.getColor(android.R.color.system_accent1_900) : Color.WHITE;
         }
         accentSoft = Util.withAlpha(accent, 0x38);
-        if (theme == Prefs.THEME_CYAN) homeAccent = 0xFF7FE3EA;
+        if (theme == Prefs.THEME_CYAN) homeAccent = 0xFFA8E4F2;
         else if (theme == Prefs.THEME_MONO) homeAccent = 0xFFE6EBF5;
         else homeAccent = c.getColor(android.R.color.system_accent1_200);
         if (night) {

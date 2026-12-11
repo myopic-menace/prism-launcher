@@ -147,13 +147,76 @@ public class SettingsView extends ListPane {
         return HomeActivity.I.surface;
     }
 
+    private final java.util.HashMap<String, View> sections = new java.util.HashMap<>();
+
+    private View section(Context c, String name) {
+        View h = Rows.sectionHeader(c, pal, name);
+        sections.put(name, h);
+        return h;
+    }
+
+    private static final String[][] JUMPS = {
+                {"Icons", "Style, tiles and glyphs"},
+                {"Home screen", "Grid, dock and pages"},
+                {"App drawer", "Categories and hidden apps"},
+                {"Search", "Commands and sources"},
+                {"Quick Note", "Tiles, shade and targets"},
+                {"Feed", "Sources and reading"}
+    };
+    private static final int[] JUMP_GLYPHS = {Glyphs.WALLPAPER, Glyphs.GRID, Glyphs.LIST, Glyphs.SEARCH, Glyphs.NOTE, Glyphs.RSS};
+
+    /** Two columns of tiles (raised icon square, name, a line on what is inside) that scroll to their section. */
+    private View jumpTiles(final Context c) {
+        LinearLayout grid = new LinearLayout(c);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        grid.setPadding(Util.dp(c, 16), Util.dp(c, 4), Util.dp(c, 16), Util.dp(c, 4));
+        LinearLayout row = null;
+        for (int i = 0; i < JUMPS.length; i++) {
+            if (i % 2 == 0) {
+                row = new LinearLayout(c);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);
+                if (i > 0) rl.topMargin = Util.dp(c, 10);
+                grid.addView(row, rl);
+            }
+            final String name = JUMPS[i][0];
+            LinearLayout t = new LinearLayout(c);
+            t.setOrientation(LinearLayout.VERTICAL);
+            t.setPadding(Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 15));
+            t.setBackground(new GlassDrawable(0xFF1A2540, pal.cardStroke, Util.dpf(c, 1f), Util.dpf(c, 14f)));
+            t.addView(new Rows.Tile(c, JUMP_GLYPHS[i], pal.accentSoft, pal.accent), new LinearLayout.LayoutParams(Util.dp(c, 30), Util.dp(c, 30)));
+            TextView n = Ui.text(c, name, 15f, pal.text, Ui.semibold());
+            n.setPadding(0, Util.dp(c, 9), 0, 0);
+            t.addView(n);
+            TextView d = Ui.ellipsized(c, JUMPS[i][1], 12.5f, pal.text3, null, 2);
+            d.setPadding(0, Util.dp(c, 2), 0, 0);
+            t.addView(d);
+            t.setClickable(true);
+            Rows.dim(t);
+            t.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    View h = sections.get(name);
+                    if (h != null) scroll.smoothScrollTo(0, Math.max(0, h.getTop() - Util.dp(c, 8)));
+                }
+            });
+            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, -1, 1f);
+            if (i % 2 == 1) tl.leftMargin = Util.dp(c, 10);
+            row.addView(t, tl);
+        }
+        return grid;
+    }
+
     private void build() {
         final Context c = getContext();
         final Prefs p = LauncherApp.I.prefs;
         final HomeActivity act = HomeActivity.I;
 
+        // ---------------------------------------------------------- Discovery: Ground Control-style tiles that jump to each section
+        if (pal.disc) body.addView(jumpTiles(c));
+
         // ---------------------------------------------------------- icons
-        body.addView(Rows.sectionHeader(c, pal, "Icons"));
+        body.addView(section(c, "Icons"));
         LinearLayout styles = new LinearLayout(c);
         styles.setOrientation(LinearLayout.HORIZONTAL);
         for (int i = 0; i < 3; i++) {
@@ -279,7 +342,7 @@ public class SettingsView extends ListPane {
         addGroup(ig);
 
         // ---------------------------------------------------------- home screen
-        body.addView(Rows.sectionHeader(c, pal, "Home screen"));
+        body.addView(section(c, "Home screen"));
         Rows.Group hg = new Rows.Group(c, pal);
         hg.add(segRow(c, "Theme", new String[]{"Cyan", "Material You", "Mono"}, p.theme(), new Rows.Choice() {
             @Override
@@ -369,7 +432,7 @@ public class SettingsView extends ListPane {
                 + "Double-tapping empty space on Home opens your assistant."));
 
         // ---------------------------------------------------------- drawer
-        body.addView(Rows.sectionHeader(c, pal, "App drawer"));
+        body.addView(section(c, "App drawer"));
         Rows.Group dg = new Rows.Group(c, pal);
         LinearLayout segRow = new LinearLayout(c);
         segRow.setOrientation(LinearLayout.VERTICAL);
@@ -439,7 +502,7 @@ public class SettingsView extends ListPane {
         addGroup(dg);
 
         // ---------------------------------------------------------- search
-        body.addView(Rows.sectionHeader(c, pal, "Search"));
+        body.addView(section(c, "Search"));
         Rows.Group sg = new Rows.Group(c, pal);
         final LinearLayout engine = Rows.row(c, pal, Glyphs.SEARCH, "Search engine", null, false);
         final TextView engVal = Rows.value(c, pal, SearchEngines.displayName(SearchEngines.current()));
@@ -496,7 +559,7 @@ public class SettingsView extends ListPane {
                 + "Files are only searched in folders you choose."));
 
         // ---------------------------------------------------------- quick note
-        body.addView(Rows.sectionHeader(c, pal, "Quick Note"));
+        body.addView(section(c, "Quick Note"));
         Rows.Group ng = new Rows.Group(c, pal);
         ng.add(segRow(c, "New lines go to", new String[]{"Top", "Bottom"}, p.noteTop() ? 0 : 1, new Rows.Choice() {
             @Override
@@ -526,7 +589,7 @@ public class SettingsView extends ListPane {
                 + "Lines go to the note you last wrote in."));
 
         // ---------------------------------------------------------- feed
-        body.addView(Rows.sectionHeader(c, pal, "Feed"));
+        body.addView(section(c, "Feed"));
         Rows.Group fg = new Rows.Group(c, pal);
         LinearLayout feeds = Rows.row(c, pal, Glyphs.RSS, "Manage feeds", feedSummary(), false);
         Rows.addTrailing(feeds, Rows.chevron(c, pal));

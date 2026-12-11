@@ -32,6 +32,12 @@ public final class Prefs {
 
     public Prefs(Context c) {
         sp = c.getSharedPreferences("prism", Context.MODE_PRIVATE);
+        // 4.0, the Discovery look: a dock that followed the icon look moves to the floating panel once (Settings › Look › Dock puts it back)
+        if (!sp.getBoolean("disc_look_4", false)) {
+            SharedPreferences.Editor e = sp.edit().putBoolean("disc_look_4", true);
+            if (sp.getInt("dock_style", DOCK_MATCH) == DOCK_MATCH) e.putInt("dock_style", DOCK_PANEL);
+            e.apply();
+        }
         reloadCache();
         sp.registerOnSharedPreferenceChangeListener(watcher);
     }
@@ -156,9 +162,9 @@ public final class Prefs {
     public int shimmer() { return shimmer; }
     /** Floor reflection strength under Home and dock icons, 0 (off) to 100. */
     public int reflection() { return reflection; }
-    /** Dock styles: follow the icon look, the classic smoked panel, or no panel. */
-    public static final int DOCK_MATCH = 0, DOCK_CLASSIC = 1, DOCK_HIDDEN = 2;
-    public int dockStyle() { return Math.max(0, Math.min(2, sp.getInt("dock_style", DOCK_MATCH))); }
+    /** Dock styles: follow the icon look, the classic smoked panel, no panel, or Discovery's floating panel. */
+    public static final int DOCK_MATCH = 0, DOCK_CLASSIC = 1, DOCK_HIDDEN = 2, DOCK_PANEL = 3;
+    public int dockStyle() { return Math.max(0, Math.min(3, sp.getInt("dock_style", DOCK_PANEL))); }
     /** How strongly the dock panel shows, 0 to 100 (60 is the original). */
     public int dockStrength() { return Math.max(0, Math.min(100, sp.getInt("dock_strength", 60))); }
     /** Each kind of app takes its own part of the gradient. */

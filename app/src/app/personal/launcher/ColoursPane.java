@@ -207,7 +207,7 @@ final class ColoursPane extends ListPane {
         dk.setOrientation(LinearLayout.VERTICAL);
         dk.setPadding(Util.dp(c, 16), Util.dp(c, 12), Util.dp(c, 16), Util.dp(c, 12));
         dk.addView(Ui.text(c, "Style", 16f, pal.text, Ui.medium()));
-        Rows.Segmented dseg = new Rows.Segmented(c, pal, new String[]{"Match look", "Classic", "Hidden"},
+        Rows.Segmented dseg = new Rows.Segmented(c, pal, new String[]{"Match look", "Classic", "Hidden", "Panel"},
                 p.dockStyle(), new Rows.Choice() {
             @Override
             public void onChoice(int i) {

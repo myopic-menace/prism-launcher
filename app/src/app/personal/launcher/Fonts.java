@@ -21,6 +21,15 @@ final class Fonts {
         return null;
     }
 
+    /** Headings: the system font at medium weight, tightly spaced (Discovery's heading style). Switch here to try another face. */
+    static Typeface display() {
+        return ui(500);
+    }
+
+    static float displaySpacing() {
+        return -0.02f;
+    }
+
     /** The big Home clock: a thin weight of the system font. */
     static Typeface clock() {
         return Typeface.create(Typeface.create("sans-serif", Typeface.NORMAL), 250, false);
