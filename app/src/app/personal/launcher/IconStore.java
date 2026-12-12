@@ -74,6 +74,18 @@ public final class IconStore {
         for (String k : new java.util.ArrayList<String>(noLayers)) if (k.startsWith(prefix)) noLayers.remove(k);
     }
 
+    /**
+     * Drops the rendered icons of every app in a package (after it was installed, updated or
+     * changed), so a new icon shows instead of the one cached before the update.
+     */
+    public void evictPackage(String pkg) {
+        clearGen++;
+        String prefix = pkg + "/";
+        for (String k : cache.snapshot().keySet()) if (k.startsWith(prefix)) cache.remove(k);
+        for (String k : layerCache.snapshot().keySet()) if (k.startsWith(prefix)) layerCache.remove(k);
+        for (String k : new java.util.ArrayList<String>(noLayers)) if (k.startsWith(prefix)) noLayers.remove(k);
+    }
+
     /** Renders already under way are not cached (the colours changed while they ran). */
     public void invalidateRenders() {
         clearGen++;

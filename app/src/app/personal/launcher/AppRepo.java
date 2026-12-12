@@ -50,11 +50,19 @@ public final class AppRepo {
 
     private final LauncherApps.Callback callback = new LauncherApps.Callback() {
         @Override public void onPackageRemoved(String p, UserHandle u) { reload(); }
-        @Override public void onPackageAdded(String p, UserHandle u) { reload(); }
-        @Override public void onPackageChanged(String p, UserHandle u) { reload(); }
-        @Override public void onPackagesAvailable(String[] p, UserHandle u, boolean r) { reload(); }
+        // an app's icon can change with an update: drop the old rendering before the list reloads
+        @Override public void onPackageAdded(String p, UserHandle u) { iconsChanged(p); reload(); }
+        @Override public void onPackageChanged(String p, UserHandle u) { iconsChanged(p); reload(); }
+        @Override public void onPackagesAvailable(String[] p, UserHandle u, boolean r) {
+            if (p != null) for (String s : p) iconsChanged(s);
+            reload();
+        }
         @Override public void onPackagesUnavailable(String[] p, UserHandle u, boolean r) { reload(); }
     };
+
+    private static void iconsChanged(String pkg) {
+        if (pkg != null && LauncherApp.I.icons != null) LauncherApp.I.icons.evictPackage(pkg);
+    }
 
     public AppRepo(Context c) {
         ctx = c.getApplicationContext();
