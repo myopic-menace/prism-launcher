@@ -23,4 +23,8 @@ python3 -I "$APP/tools/axml.py" "$APP/AndroidManifest.xml" "$OUT/AndroidManifest
 python3 -I "$APP/tools/mkapk.py" "$OUT/unsigned.apk" "$OUT/classes.dex" "$OUT/AndroidManifest.bin" "$APP/assets" "$OUT/resout"
 python3 -I "$APP/tools/sign.py" "$OUT/unsigned.apk" "$OUT/$NAME.apk" "${KEY:-$ROOT/launcher.p12}" "${KEY_PASS:?set KEY_PASS to the keystore password}"
 apksigtool verify "$OUT/$NAME.apk" 2>&1 | grep -v PROTOTYPE
+# Signing key guard: the APK must be signed by the key pinned in signing-cert.sha256, or it
+# will not install as an update. Never make a new key to get past this; restore the existing one.
+python3 -I $ROOT/tools/apk-cert.py "$OUT/$NAME.apk" --expect "$(tr -d ' \n' < $ROOT/signing-cert.sha256)" >/dev/null || { rm -f "$OUT/$NAME.apk"; echo "✗ Wrong signing key: restore the original key, do not create a new one." >&2; exit 1; }
+echo "▸ Signer matches signing-cert.sha256"
 ls -la "$OUT/$NAME.apk"
