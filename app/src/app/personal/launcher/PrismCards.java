@@ -33,12 +33,12 @@ final class PrismCards {
     }
 
     static GlassDrawable glass(Context c) {
-        return new GlassDrawable(0x5C121826, 0x33FFFFFF, Util.dpf(c, 0.8f), Util.dpf(c, 22f));
+        return new GlassDrawable(0x5C121826, 0x29D3EFF7, Util.dpf(c, 1f), Util.dpf(c, 20f));
     }
 
-    /** The note's panel: denser and milky, with grain, like frosted glass. */
+    /** The note's panel: Frostline's one frosted card on Home (plum-tinted glass, 1px ice edge). */
     static GlassDrawable frostedGlass(Context c) {
-        return new GlassDrawable(0xB0161C2A, 0x4DFFFFFF, Util.dpf(c, 0.9f), Util.dpf(c, 22f)).frosted();
+        return new GlassDrawable(0xA8262846, 0x29D3EFF7, Util.dpf(c, 1f), Util.dpf(c, 20f)).frosted();
     }
 
     private static LinearLayout header(Context c, int glyph, String title, TextView trailing) {

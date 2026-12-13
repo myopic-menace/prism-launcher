@@ -22,7 +22,7 @@ Release notes: [`docs/prism-notes.md`](docs/prism-notes.md) (3.12 onward) and [`
 
 ## Signing key
 
-Not in this repository, on purpose. Every release must be signed with the same key to install over the previous one and keep data. The key is `prism-signing-key.p12`, which was sent to Ev in the Launcher chat on 2026-11-10; it is not stored in the project (certificate SHA-256 starts `CD 2C 40 86`). Build scripts read the password from a file or `KEY_PASS`; none is stored here.
+Not in this repository, on purpose. Every release must be signed with the same key to install over the previous one and keep data. The key is `prism-signing-key.p12` (alias `launcher`, certificate SHA-256 starts `CD 2C 40 86`, pinned in `signing-cert.sha256`). The owner keeps the one saved copy with the build notes for their apps, outside this repository. Every build, by a person or an assistant, must use that saved key and nothing else; never create a new one, and if it can't be found, stop and ask. Build scripts read the password from a file or `KEY_PASS`; none is stored here.
 
 ## Building
 

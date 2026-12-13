@@ -160,7 +160,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(Util.dp(a, 18), 0, Util.dp(a, 18), 0);
-        row.setBackground(new GlassDrawable(0x40101622, 0x38FFFFFF, Util.dpf(a, 0.8f), Util.dpf(a, 26f)));
+        row.setBackground(new GlassDrawable(0x8F222848, 0x29D3EFF7, Util.dpf(a, 1f), Util.dpf(a, 26f)).frosted());
         Ui.IconButton g = new Ui.IconButton(a, Glyphs.SEARCH, pal.homeAccent, 18f);
         g.setClickable(false);
         row.addView(g, new LinearLayout.LayoutParams(Util.dp(a, 20), Util.dp(a, 20)));

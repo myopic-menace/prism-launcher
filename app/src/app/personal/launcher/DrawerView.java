@@ -61,7 +61,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         FrameLayout fieldBox = new FrameLayout(c);
-        fieldBox.setBackground(pal.night ? new GlassDrawable(0x14FFFFFF, 0x33FFFFFF, Util.dpf(c, 0.8f), Util.dpf(c, 26f))
+        fieldBox.setBackground(pal.night ? new GlassDrawable(0x8F222848, 0x29D3EFF7, Util.dpf(c, 1f), Util.dpf(c, 26f)).frosted()
                 : Gfx.pill(c, pal.field));
         field = new EditText(c);
         if (Fonts.regular() != null) field.setTypeface(Fonts.regular());

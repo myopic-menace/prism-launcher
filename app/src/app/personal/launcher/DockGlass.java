@@ -30,8 +30,8 @@ final class DockGlass {
         float f = Util.clamp(p.dockStrength() / 60f, 0f, 1.67f);
         float stroke = Util.dpf(c, 0.8f), rad = Util.dpf(c, 32f);
         if (style == Prefs.DOCK_PANEL) {
-            // Discovery: a floating navy panel with a fine light edge and 16dp corners, like its desktop panel
-            return new GlassDrawable(a(0xC70B1220, f), a(0x1FFFFFFF, f), Util.dpf(c, 1f), Util.dpf(c, 16f));
+            // Frostline: a floating glass dock (plum-tinted navy, 1px ice edge, 28dp corners); the wallpaper shows through
+            return new GlassDrawable(a(0x8F222848, f), a(0x29D3EFF7, f), Util.dpf(c, 1f), Util.dpf(c, 28f)).frosted();
         }
         int look = style == Prefs.DOCK_CLASSIC || !IconStore.layered() ? IconStore.LOOK_SMOKED : p.glassLook();
         switch (look) {

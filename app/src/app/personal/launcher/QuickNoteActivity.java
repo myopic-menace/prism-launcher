@@ -72,7 +72,7 @@ public class QuickNoteActivity extends Activity {
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(Util.dpf(this, 26));
         bg.setColor(pal.disc ? 0xF7172136 : Util.withAlpha(pal.surface, 0xF5));
-        bg.setStroke(Math.max(1, Util.dp(this, 1)), pal.disc ? 0x1FFFFFFF : pal.divider);
+        bg.setStroke(Math.max(1, Util.dp(this, 1)), pal.disc ? pal.cardStroke : pal.divider);
         box.setBackground(bg);
         box.setPadding(Util.dp(this, 14), Util.dp(this, 12), Util.dp(this, 14), Util.dp(this, 14));
         box.setElevation(Util.dpf(this, 12));

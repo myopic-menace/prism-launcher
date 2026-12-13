@@ -13,7 +13,7 @@ public final class Pal {
     public final int danger, onDanger;
     /** Noctilucent Glow: the ribbon-of-light backdrop behind Prism's own screens (see {@link GlowDrawable}). */
     public final boolean glow;
-    /** The Discovery look: navy, solid cards with a fine edge, aqua accent (Prism's own screens in dark mode). */
+    /** The Frostline look: dark slate, solid cards with a 1px ice edge, aqua accent (Prism's own screens in dark mode). */
     public final boolean disc;
 
     /** Home, the drawer and search: the user's theme. */
@@ -36,20 +36,20 @@ public final class Pal {
         this.disc = disc;
         night = Util.isNight(c);
         if (disc) {
-            // Discovery OS's Noctilucent set (its installer and Ground Control).
+            // Frostline (Noctilucent Zen on dark slate): solid surfaces step up evenly, every edge is ice at 16%.
             accent = 0xFFA8E4F2;      // aqua
             onAccent = 0xFF0F1626;    // void
-            accentSoft = 0xFF364564;  // raised: icon squares behind aqua glyphs
+            accentSoft = 0xFF3A4660;  // slate tile: icon squares behind aqua glyphs
             homeAccent = accent;
             text = 0xFFF0F4FA;
             text2 = 0xFFCAD4E5;
-            text3 = 0xFFA9B5CA;
+            text3 = 0xFFA9B5C8;
             scrim = 0xB8070B16;
-            card = glow ? 0xE6262E45 : 0xFF262E45;  // solid card; a touch of the Glow shows through when it is on
-            cardStroke = 0x1FFFFFFF;  // white 12%
-            surface = 0xF7172136;
-            divider = 0x12FFFFFF;
-            field = 0xFF0B1220;
+            card = glow ? 0xE61F2B42 : 0xFF1F2B42;  // solid card; a touch of the Glow shows through when it is on
+            cardStroke = 0x29D3EFF7;  // ice edge, 16%
+            surface = 0xFF212D44;     // raised: sheets, dialogs, menus
+            divider = 0x1AD3EFF7;     // ice, 10%
+            field = 0xFF172136;       // sunken
             paneBg = 0xFF0F1626;
             danger = 0xFFFFA09A;
             onDanger = 0xFF2A1016;

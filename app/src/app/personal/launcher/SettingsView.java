@@ -183,7 +183,7 @@ public class SettingsView extends ListPane {
             LinearLayout t = new LinearLayout(c);
             t.setOrientation(LinearLayout.VERTICAL);
             t.setPadding(Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 15));
-            t.setBackground(new GlassDrawable(0xFF1A2540, pal.cardStroke, Util.dpf(c, 1f), Util.dpf(c, 14f)));
+            t.setBackground(new GlassDrawable(0xFF1F2B42, pal.cardStroke, Util.dpf(c, 1f), Util.dpf(c, 14f)));
             t.addView(new Rows.Tile(c, JUMP_GLYPHS[i], pal.accentSoft, pal.accent), new LinearLayout.LayoutParams(Util.dp(c, 30), Util.dp(c, 30)));
             TextView n = Ui.text(c, name, 15f, pal.text, Ui.semibold());
             n.setPadding(0, Util.dp(c, 9), 0, 0);
