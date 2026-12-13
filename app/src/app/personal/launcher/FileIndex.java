@@ -70,14 +70,15 @@ public final class FileIndex {
                 org.json.JSONObject o = new org.json.JSONObject(new String(cache(c).readFully(), java.nio.charset.StandardCharsets.UTF_8));
                 List<String> allowed = permitted(c);
                 org.json.JSONObject times = o.getJSONObject("times");
-                for (String root : allowed) if (times.has(root)) rootTimes.put(root, times.optLong(root));
+                java.util.Map<String, Long> savedTimes = new java.util.HashMap<>();
+                for (String root : allowed) if (times.has(root)) savedTimes.put(root, times.optLong(root));
                 org.json.JSONArray a = o.getJSONArray("docs");
                 List<Doc> out = new ArrayList<Doc>();
                 for (int i = 0; i < a.length(); i++) {
                     org.json.JSONArray v = a.getJSONArray(i); Doc d = new Doc();
                     d.name = v.getString(0); d.lower = d.name.toLowerCase(Locale.ROOT); d.mime = v.getString(1); d.uri = Uri.parse(v.getString(2)); d.modified = v.getLong(3); d.size = v.getLong(4); d.root = v.getString(5); if (allowed.contains(d.root)) out.add(d);
                 }
-                docs = out;
+                docs = out; rootTimes.clear(); rootTimes.putAll(savedTimes);
             } catch (Exception ignored) {} finally { loaded = true; }
         }
     }
@@ -147,7 +148,7 @@ public final class FileIndex {
         final Context app = c.getApplicationContext();
         final boolean initialForce = force;
         scanner.execute(new Runnable() { public void run() {
-            boolean forced = initialForce;
+            boolean forced = initialForce, finished = false;
             try {
                 loadCache(app);
                 for (;;) {
@@ -157,7 +158,7 @@ public final class FileIndex {
                     List<Doc> old = docs, out = new ArrayList<Doc>();
                     java.util.Map<String, Long> times;
                     synchronized (diskLock) { times = new java.util.HashMap<>(rootTimes); }
-                    times.keySet().retainAll(current);
+                    boolean rootsChanged = times.keySet().retainAll(current);
                     long now = System.currentTimeMillis();
                     boolean touched = false;
                     for (String root : current) {
@@ -173,17 +174,20 @@ public final class FileIndex {
                         for (Doc d : old) if (root.equals(d.root) && out.size() < 40000) out.add(d);
                         if (again) break;
                     }
+                    List<String> latest = permitted(app);
+                    boolean changedSet = rootsChanged || touched || out.size() != old.size();
                     synchronized (FileIndex.class) {
-                        if (again || !current.equals(permitted(app))) { forced |= forceAgain; forceAgain = false; continue; }
-                        boolean changedSet = touched || out.size() != old.size();
+                        if (again || !current.equals(latest)) { forced |= forceAgain; forceAgain = false; continue; }
                         docs = out;
                         synchronized (diskLock) { rootTimes.clear(); rootTimes.putAll(times); }
-                        if (changedSet) { saveCache(app, times, out); changed(); }
-                        building = false; forceAgain = false;
-                        return;
+                    }
+                    if (changedSet) { saveCache(app, times, out); changed(); }
+                    synchronized (FileIndex.class) {
+                        if (again) { forced |= forceAgain; forceAgain = false; continue; }
+                        building = false; forceAgain = false; finished = true; return;
                     }
                 }
-            } catch (Exception ignored) {} finally { synchronized (FileIndex.class) { building = false; } }
+            } catch (Exception ignored) {} finally { if (!finished) synchronized (FileIndex.class) { building = false; } }
         } });
     }
 
