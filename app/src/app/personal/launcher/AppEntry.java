@@ -19,6 +19,11 @@ public final class AppEntry {
     public final boolean isPrivate;
     public final LauncherActivityInfo info;
     public int category;
+    /**
+     * Changes whenever the app is installed again or updated (Android gives every install its own
+     * folder), so icons rendered from an older copy of the app are never reused for this one.
+     */
+    public final String stamp;
 
     public AppEntry(LauncherActivityInfo info, String origLabel, String label, long serial, boolean isWork, int category) {
         this(info, origLabel, label, serial, isWork, false, category);
@@ -49,6 +54,14 @@ public final class AppEntry {
         this.key = pkg + "|" + serial;
         this.componentKey = cn.flattenToShortString() + "|" + serial;
         this.badgeKey = Badges.keyFor(pkg, serial);
+        String st;
+        try {
+            android.content.pm.ApplicationInfo ai = info.getApplicationInfo();
+            st = Integer.toHexString((ai.sourceDir + "|" + ai.publicSourceDir).hashCode());
+        } catch (Exception ex) {
+            st = "0";
+        }
+        this.stamp = st;
     }
 
     private static final java.util.regex.Pattern MARKS = java.util.regex.Pattern.compile("\\p{M}+");

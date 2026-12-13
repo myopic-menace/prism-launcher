@@ -113,7 +113,7 @@ public final class IconStore {
     /** Everything that changes how this app's icon looks. */
     private String keyFor(AppEntry e, int mode, boolean night, int size) {
         Prefs p = LauncherApp.I.prefs;
-        return e.componentKey() + "#" + mode + "#" + (night ? 1 : 0) + "#" + (p.uniformIcons() ? 1 : 0) + "#" + size
+        return e.componentKey() + "#v" + e.stamp + "#" + mode + "#" + (night ? 1 : 0) + "#" + (p.uniformIcons() ? 1 : 0) + "#" + size
                 + (mode == Prefs.ICON_GLASS && p.glassTint() ? "#t" + Tint.signature()
                         + (p.glassGradient() ? "g" : "") + "s" + Customize.glyphStyle(e) + "l" + p.glassLook()
                         + (p.categoryHues() ? "c" + e.category : "") : "");

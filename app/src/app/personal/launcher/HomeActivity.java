@@ -276,6 +276,7 @@ public class HomeActivity extends Activity {
         inFront = true;
         updateTilt();
         surface.onReturn();
+        LauncherApp.I.apps.catchUp();
         if (stopped) {
             // back from an app, or just unlocked
             stopped = false;

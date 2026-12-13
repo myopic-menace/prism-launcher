@@ -84,6 +84,7 @@ public final class AppRepo {
         f.addAction(Intent.ACTION_MANAGED_PROFILE_REMOVED);
         ctx.registerReceiver(r, f, Context.RECEIVER_NOT_EXPORTED);
         reloadNow();
+        catchUp(); // notes where Android's change count stands now
     }
 
     public void addListener(Listener l) {
@@ -101,6 +102,41 @@ public final class AppRepo {
 
     public boolean isLoaded() {
         return loaded;
+    }
+
+    /** Android's count of package changes when Prism last looked (see {@link #catchUp()}). */
+    private volatile int pkgSeq = -1;
+
+    /**
+     * Back on Home: if any app was installed, updated or removed while Prism wasn't told (its
+     * callbacks can be missed while it sits in the background), drop those apps' icons and reload.
+     */
+    public void catchUp() {
+        LauncherApp.I.io.execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    android.content.pm.PackageManager pm = ctx.getPackageManager();
+                    int seq = pkgSeq;
+                    if (seq < 0) {
+                        android.content.pm.ChangedPackages none = pm.getChangedPackages(0);
+                        pkgSeq = none != null ? none.getSequenceNumber() : 0;
+                        return;
+                    }
+                    final android.content.pm.ChangedPackages ch = pm.getChangedPackages(seq);
+                    if (ch == null) return;
+                    pkgSeq = ch.getSequenceNumber();
+                    LauncherApp.I.main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            for (String p : ch.getPackageNames()) iconsChanged(p);
+                            reload();
+                        }
+                    });
+                } catch (Exception ignored) {
+                }
+            }
+        });
     }
 
     public void reload() {

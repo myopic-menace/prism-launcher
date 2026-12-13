@@ -215,7 +215,7 @@ public class AppIconView extends View {
             AppEntry e = LauncherApp.I.apps.find(k.pkg, k.cls, k.serial);
             if (e != null) {
                 apps.add(e);
-                sig.append('|').append(e.componentKey());
+                sig.append('|').append(e.componentKey()).append('@').append(e.stamp);
             }
         }
         String s = sig.toString();
