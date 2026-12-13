@@ -52,6 +52,9 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
     private volatile List<android.content.pm.ShortcutInfo> shortcuts;
     private volatile int shortcutsGeneration = -1;
     private boolean shortcutsLoading;
+    private final Runnable filesChanged = new Runnable() { public void run() {
+        if (progress > 0.01f && query.length() > 0) run(query);
+    } };
     private java.util.concurrent.Future<?> suggestTask;
 
     interface Maker<T> {
@@ -192,7 +195,7 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
         LauncherApp.I.main.removeCallbacks(runner);
         run("");
         scroll.scrollTo(0, 0);
-        if (LauncherApp.I.prefs.searchFiles()) FileIndex.ensureFresh(getContext());
+        if (LauncherApp.I.prefs.searchFiles()) { FileIndex.listen(filesChanged); FileIndex.ensureFresh(getContext()); }
         senderNames.clear();
         loadShortcuts();
     }
@@ -255,6 +258,7 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
     }
 
     public void onClosed() {
+        FileIndex.listen(null);
         hideKeyboard();
         field.clearFocus();
         field.setText("");

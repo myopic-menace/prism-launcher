@@ -21,6 +21,10 @@ import android.util.LruCache;
 /** Renders and caches icon bitmaps for the three icon styles. */
 public final class IconStore {
     private final Context ctx;
+    private final java.io.File diskDir;
+    private final String diskVersion;
+    private final java.util.concurrent.ExecutorService diskWriter = new java.util.concurrent.ThreadPoolExecutor(1, 1, 30L, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.ArrayBlockingQueue<Runnable>(24), LauncherApp.backgroundThreads("icons-disk"), new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy());
+    private long diskPruned;
     private final LruCache<String, Bitmap> cache = new LruCache<String, Bitmap>(20 * 1024 * 1024) {
         @Override
         protected int sizeOf(String key, Bitmap b) {
@@ -47,6 +51,8 @@ public final class IconStore {
 
     public IconStore(Context c) {
         ctx = c.getApplicationContext();
+        diskDir = new java.io.File(ctx.getCacheDir(), "rendered-icons-v1");
+        diskVersion = android.os.Build.FINGERPRINT + "|" + ctx.getApplicationInfo().sourceDir + "|" + new java.io.File(ctx.getApplicationInfo().sourceDir).lastModified();
         sizePx = Util.dp(ctx, LauncherApp.I.prefs.iconSizeDp());
     }
 
@@ -259,6 +265,9 @@ public final class IconStore {
             b = cache.get(key);
             if (b != null) return b;
             int gen = clearGen;
+            java.io.File disk = diskFile(e, key);
+            Bitmap saved = readDisk(disk, e, mode, key, size);
+            if (saved != null) return saved;
             lastLayers = null;
             boolean failed = false;
             try {
@@ -273,6 +282,7 @@ public final class IconStore {
             }
             if (gen == clearGen && !failed) {
                 cache.put(key, b);
+                writeDisk(disk, b, lastLayers, mode == Prefs.ICON_GLASS && glassKeys.contains(e.componentKey()), gen);
                 // keep the parts too when something will draw them separately
                 if (mode == Prefs.ICON_GLASS && wantLayers.contains(e.componentKey())) {
                     if (lastLayers != null) layerCache.put(key, lastLayers);
@@ -282,6 +292,78 @@ public final class IconStore {
             lastLayers = null;
         }
         return b;
+    }
+
+    // Cache only ordinary personal-profile icons. Custom image and icon-pack variants keep
+    // their current rendering path; private/work profile art is never persisted.
+    private java.io.File diskFile(AppEntry e, String key) {
+        try {
+            if (e.isPrivate || e.isWork || Customize.hasCustomIcon(e)) return null;
+            String pack = Customize.pack(); if (pack != null && !pack.isEmpty()) return null;
+            android.content.pm.ApplicationInfo ai = e.info.getApplicationInfo();
+            String path = ai.sourceDir;
+            long modified = new java.io.File(path).lastModified();
+            if (modified <= 0) return null;
+            String raw = diskVersion + "|" + key + "|" + e.label + "|" + path + "|" + modified + "|" + ai.icon + "|" + ctx.getResources().getDisplayMetrics().densityDpi;
+            return new java.io.File(diskDir, java.util.UUID.nameUUIDFromBytes(raw.getBytes(java.nio.charset.StandardCharsets.UTF_8)) + ".bin");
+        } catch (Exception ignored) { return null; }
+    }
+
+    private Bitmap readDisk(java.io.File f, AppEntry e, int mode, String key, int size) {
+        if (f == null || !f.isFile()) return null;
+        try (java.io.DataInputStream in = new java.io.DataInputStream(new java.io.BufferedInputStream(new android.util.AtomicFile(f).openRead()))) {
+            if (in.readInt() != 1) return null;
+            boolean glass = in.readBoolean(), layered = in.readBoolean();
+            Bitmap image = readBitmap(in, size);
+            if (image == null) return null;
+            if (layered) {
+                Bitmap tile = readBitmap(in, size), glyph = readBitmap(in, size);
+                if (tile == null || glyph == null) return null;
+                layerCache.put(key, new Layers(tile, glyph));
+            } else if (mode == Prefs.ICON_GLASS && layered()) noLayers.add(key);
+            markGlass(e, mode, glass);
+            cache.put(key, image); return image;
+        } catch (Exception ignored) { return null; }
+    }
+    private static Bitmap readBitmap(java.io.DataInputStream in, int size) throws java.io.IOException {
+        int n = in.readInt();
+        if (n <= 0 || n > 8 * 1024 * 1024) throw new java.io.IOException("Invalid icon cache entry");
+        byte[] bytes = new byte[n]; in.readFully(bytes);
+        Bitmap b = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, n);
+        return b != null && b.getWidth() == size && b.getHeight() == size ? b : null;
+    }
+    private static void writeBitmap(java.io.DataOutputStream out, Bitmap b) throws java.io.IOException {
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        if (!b.compress(Bitmap.CompressFormat.PNG, 100, bytes)) throw new java.io.IOException("Cannot encode icon");
+        out.writeInt(bytes.size()); bytes.writeTo(out);
+    }
+    private void writeDisk(final java.io.File f, final Bitmap b, final Layers layers, final boolean glass, final int gen) {
+        if (f == null) return;
+        diskWriter.execute(new Runnable() { public void run() {
+            if (gen != clearGen || f.isFile()) return;
+            android.os.PowerManager pm = (android.os.PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+            if (pm != null && (pm.isPowerSaveMode() || (android.os.Build.VERSION.SDK_INT >= 29 && pm.getCurrentThermalStatus() >= android.os.PowerManager.THERMAL_STATUS_MODERATE))) return;
+            if (!diskDir.isDirectory() && !diskDir.mkdirs()) return;
+            android.util.AtomicFile af = new android.util.AtomicFile(f); java.io.FileOutputStream file = null;
+            try {
+                file = af.startWrite();
+                java.io.DataOutputStream out = new java.io.DataOutputStream(file);
+                out.writeInt(1); out.writeBoolean(glass); out.writeBoolean(layers != null);
+                writeBitmap(out, b);
+                if (layers != null) { writeBitmap(out, layers.tile); writeBitmap(out, layers.glyph); }
+                out.flush(); if (gen == clearGen) af.finishWrite(file); else af.failWrite(file);
+            } catch (Exception e) { if (file != null) af.failWrite(file); }
+            pruneDisk();
+        } });
+    }
+    private void pruneDisk() {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (diskPruned != 0 && now - diskPruned < 60000L) return;
+        diskPruned = now;
+        java.io.File[] files = diskDir.listFiles(); if (files == null) return;
+        java.util.Arrays.sort(files, new java.util.Comparator<java.io.File>() { public int compare(java.io.File a, java.io.File b) { return Long.compare(a.lastModified(), b.lastModified()); } });
+        long bytes = 0; for (java.io.File f : files) if (f.getName().endsWith(".bin")) bytes += f.length();
+        for (java.io.File f : files) if (bytes > 32L * 1024 * 1024 && f.getName().endsWith(".bin")) { long n = f.length(); if (f.delete()) bytes -= n; }
     }
 
     /**
