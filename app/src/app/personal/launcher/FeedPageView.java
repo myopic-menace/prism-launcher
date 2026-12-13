@@ -583,7 +583,7 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
         FeedSync.runner.execute(new Runnable() {
             @Override
             public void run() {
-                final int n = FeedSync.refreshAll(getContext(), false);
+                final int n = auto ? FeedSync.refreshAutomatic(getContext()) : FeedSync.refreshAll(getContext(), false);
                 LauncherApp.I.main.post(new Runnable() {
                     @Override
                     public void run() {

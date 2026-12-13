@@ -59,8 +59,11 @@ public class LauncherApp extends Application {
         apps = new AppRepo(this);
         feedDb = new FeedDb(this);
         images = new ImageLoader(this);
-        FeedSync.schedule(this);
-        NoteBar.sync(this); // re-post the optional quick-note notification
+        // Scheduling and reposting the optional notification need not block the initial Home frame.
+        main.postDelayed(new Runnable() { public void run() {
+            FeedSync.schedule(LauncherApp.this);
+            NoteBar.sync(LauncherApp.this);
+        } }, 500L);
     }
 
     /**

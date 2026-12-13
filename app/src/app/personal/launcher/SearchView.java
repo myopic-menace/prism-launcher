@@ -50,6 +50,11 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
     /** Per search session: names for message senders, app shortcuts and app names, loaded once. */
     private final java.util.Map<String, String> senderNames = new java.util.concurrent.ConcurrentHashMap<String, String>();
     private volatile List<android.content.pm.ShortcutInfo> shortcuts;
+    private volatile int shortcutsGeneration = -1;
+    private boolean shortcutsLoading;
+    private final Runnable filesChanged = new Runnable() { public void run() {
+        if (progress > 0.01f && query.length() > 0) run(query);
+    } };
     private java.util.concurrent.Future<?> suggestTask;
 
     interface Maker<T> {
@@ -187,16 +192,19 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
     public void onOpening() {
         cascadeNext = true;
         field.setText("");
+        LauncherApp.I.main.removeCallbacks(runner);
         run("");
         scroll.scrollTo(0, 0);
-        FileIndex.ensureFresh(getContext());
+        if (LauncherApp.I.prefs.searchFiles()) { FileIndex.listen(filesChanged); FileIndex.ensureFresh(getContext()); }
         senderNames.clear();
         loadShortcuts();
     }
 
     /** All apps' shortcuts, fetched once per search session instead of on every keystroke. */
     private void loadShortcuts() {
-        shortcuts = null;
+        final int version = LauncherApp.I.apps.shortcutGeneration();
+        if (shortcutsLoading || (shortcuts != null && shortcutsGeneration == version)) return;
+        shortcuts = null; shortcutsLoading = true;
         LauncherApp.I.io.execute(new Runnable() {
             @Override
             public void run() {
@@ -213,7 +221,12 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
                     }
                 } catch (Exception ignored) {
                 }
-                shortcuts = out;
+                LauncherApp.I.main.post(new Runnable() { public void run() {
+                    shortcutsLoading = false;
+                    if (version != LauncherApp.I.apps.shortcutGeneration()) return;
+                    shortcuts = out; shortcutsGeneration = version;
+                    if (progress > 0.01f && query.length() >= 2) run(query);
+                } });
             }
         });
     }
@@ -245,9 +258,11 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
     }
 
     public void onClosed() {
+        FileIndex.listen(null);
         hideKeyboard();
         field.clearFocus();
         field.setText("");
+        LauncherApp.I.main.removeCallbacks(runner);
         gen++;
     }
 
@@ -766,7 +781,8 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
         fillFew(secSettings, "Settings", srows, false);
 
         final LinearLayout secShortcuts = newSection();
-        List<android.content.pm.ShortcutInfo> sc = shortcuts;
+        List<android.content.pm.ShortcutInfo> sc = shortcutsGeneration == LauncherApp.I.apps.shortcutGeneration() ? shortcuts : null;
+        if (sc == null && ql.length() >= 2) loadShortcuts();
         if (ql.length() >= 2 && sc != null) {
             List<android.content.pm.ShortcutInfo> hits = new ArrayList<android.content.pm.ShortcutInfo>();
             for (android.content.pm.ShortcutInfo si : sc) {

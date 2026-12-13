@@ -53,10 +53,11 @@ public final class FeedSync {
             }
             long interval = min * 60000L;
             JobInfo existing = js.getPendingJob(JOB_ID);
-            if (existing != null && existing.getIntervalMillis() == interval) return;
+            if (existing != null && existing.getIntervalMillis() == interval && existing.isRequireBatteryNotLow()) return;
             js.schedule(new JobInfo.Builder(JOB_ID, new ComponentName(c, FeedJobService.class))
                     .setPeriodic(interval)
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setRequiresBatteryNotLow(true)
                     .setPersisted(true)
                     .build());
         } catch (Exception ignored) {
@@ -93,6 +94,26 @@ public final class FeedSync {
     private static java.util.concurrent.FutureTask<Integer> inFlight;
     /** Set if any caller of the running refresh wants notifications, even one that joined late. */
     private static volatile boolean wantNotify;
+    static final class JobRequest { volatile boolean cancelled; }
+    static final class RunControl {
+        final JobRequest job;
+        volatile boolean manual, cancelled, acceptingManual = true;
+        final java.util.concurrent.ConcurrentLinkedQueue<Feed> skipped = new java.util.concurrent.ConcurrentLinkedQueue<>();
+        final java.util.concurrent.ConcurrentHashMap<String, String> paceUpdates = new java.util.concurrent.ConcurrentHashMap<>();
+        final java.util.Set<java.net.HttpURLConnection> connections = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<java.net.HttpURLConnection, Boolean>());
+        RunControl(JobRequest job) { this.job = job; manual = job == null; }
+        void check() throws java.io.InterruptedIOException { if (cancelled) throw new java.io.InterruptedIOException("Feed refresh stopped"); }
+    }
+    private static RunControl control;
+    static synchronized void cancelScheduled(JobRequest job) {
+        job.cancelled = true;
+        if (control != null && control.job == job && !control.manual) {
+            final RunControl stopped = control; stopped.cancelled = true;
+            runner.execute(new Runnable() { public void run() { for (java.net.HttpURLConnection c : stopped.connections) c.disconnect(); } });
+        }
+    }
+    static int refreshScheduled(Context ctx, JobRequest job) { return refreshAll(ctx, true, job); }
+    static int refreshAutomatic(Context ctx) { return refreshAll(ctx, false, new JobRequest()); }
     /**
      * Runs refresh requests from the UI. Separate from the shared network pool, because a caller
      * that joins a running refresh waits for all of it, and shouldn't hold up images meanwhile.
@@ -103,20 +124,28 @@ public final class FeedSync {
      * Blocking. Returns the number of new articles. A refresh asked for while one is running
      * joins it and gets its result, instead of starting a second one.
      */
-    public static int refreshAll(final Context ctx, final boolean notify) {
+    public static int refreshAll(final Context ctx, final boolean notify) { return refreshAll(ctx, notify, null); }
+    private static int refreshAll(final Context ctx, final boolean notify, final JobRequest job) {
         java.util.concurrent.FutureTask<Integer> task;
         boolean mine = false;
         synchronized (FeedSync.class) {
+            while (control != null && (control.cancelled || (job == null && !control.acceptingManual))) {
+                if (job != null && job.cancelled) return 0;
+                try { FeedSync.class.wait(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return 0; }
+            }
+            if (job != null && job.cancelled) return 0;
             if (notify) wantNotify = true;
             if (inFlight == null) {
+                final RunControl run = new RunControl(job); control = run;
                 inFlight = new java.util.concurrent.FutureTask<Integer>(new Callable<Integer>() {
                     @Override
                     public Integer call() {
-                        return refreshAllNow(ctx);
+                        return refreshAllNow(ctx, run);
                     }
                 });
                 mine = true;
             }
+            if (job == null) control.manual = true;
             task = inFlight;
         }
         if (mine) {
@@ -125,10 +154,10 @@ public final class FeedSync {
                 task.run();
             } finally {
                 synchronized (FeedSync.class) {
-                    inFlight = null;
-                    wantNotify = false;
+                    inFlight = null; control = null;
+                    wantNotify = false; running.set(false);
+                    FeedSync.class.notifyAll();
                 }
-                running.set(false);
             }
         }
         try {
@@ -138,7 +167,33 @@ public final class FeedSync {
         }
     }
 
-    private static int refreshAllNow(final Context ctx) {
+    private static android.content.SharedPreferences pace(Context c) { return c.getSharedPreferences("feed-pace", Context.MODE_PRIVATE); }
+    private static String paceKey(Feed f) { return f.id + ":" + Integer.toHexString(f.url.hashCode()); }
+    private static int[] streak(Context c, Feed f) {
+        String[] parts = pace(c).getString(paceKey(f), "0:0").split(":");
+        try { return new int[]{Integer.parseInt(parts[0]), Integer.parseInt(parts[1])}; } catch (Exception e) { return new int[]{0,0}; }
+    }
+    private static boolean due(Context c, Feed f) {
+        if (f.lastFetch <= 0 || System.currentTimeMillis() < f.lastFetch) return true;
+        long base = Math.max(15, LauncherApp.I.prefs.feedIntervalMin()) * 60000L;
+        int[] st = streak(c, f);
+        long delay = base;
+        if (f.error != null) delay = Math.max(base, Math.min(24 * 3600000L, 30 * 60000L * (1L << Math.min(5, Math.max(1, st[0])))));
+        else if (!f.notify) {
+            long factor = st[1] >= 8 ? 4 : st[1] >= 3 ? 2 : 1;
+            android.os.PowerManager pm = (android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE);
+            if (pm != null && (pm.isPowerSaveMode() || (android.os.Build.VERSION.SDK_INT >= 29 && pm.getCurrentThermalStatus() >= android.os.PowerManager.THERMAL_STATUS_MODERATE))) factor = Math.max(2, factor);
+            delay = Math.max(base, Math.min(6 * 3600000L, base * factor));
+        }
+        return System.currentTimeMillis() - f.lastFetch >= Math.max(0L, delay - 60000L);
+    }
+    private static void recordPace(Context c, Feed f, int result, RunControl run) {
+        if (run != null && run.cancelled) return;
+        int[] st = streak(c, f);
+        String v = result < 0 ? Math.min(10, st[0] + 1) + ":0" : result == 0 ? "0:" + Math.min(20, st[1] + 1) : "0:0";
+        if (run == null) pace(c).edit().putString(paceKey(f), v).apply(); else run.paceUpdates.put(paceKey(f), v);
+    }
+    private static int refreshAllNow(final Context ctx, final RunControl run) {
         FeedDb db = LauncherApp.I.feedDb;
         List<Feed> feeds = db.feeds();
         lastTotal = feeds.size();
@@ -151,10 +206,13 @@ public final class FeedSync {
         }
         List<Future<Integer>> fs = new ArrayList<Future<Integer>>();
         for (final Feed f : feeds) {
+            if (run.cancelled) break;
             fs.add(fetchPool.submit(new Callable<Integer>() {
                 @Override
                 public Integer call() {
-                    return refreshFeed(ctx, f, wantNotify);
+                    if (run.cancelled) return 0;
+                    if (!run.manual && !due(ctx, f)) { run.skipped.add(f); return 0; }
+                    return refreshFeed(ctx, f, wantNotify, run);
                 }
             }));
         }
@@ -168,9 +226,23 @@ public final class FeedSync {
                 lastFailed++;
             }
         }
-        db.trim();
-        db.changed();
-        LauncherApp.I.images.pruneDisk();
+        // If a manual refresh joined a paced scheduled run, process every skipped feed.
+        // Close the join window before testing the flag, so a late manual caller starts a new run.
+        synchronized (FeedSync.class) { run.acceptingManual = false; }
+        if (run.manual && !run.cancelled) {
+            List<Future<Integer>> missed = new ArrayList<>();
+            for (final Feed f : run.skipped) missed.add(fetchPool.submit(new Callable<Integer>() { public Integer call() { return refreshFeed(ctx, f, wantNotify, run); } }));
+            for (Future<Integer> x : missed) try { int n = x.get(); if (n < 0) lastFailed++; else total += n; } catch (Exception e) { lastFailed++; }
+        }
+        android.content.SharedPreferences p = pace(ctx);
+        android.content.SharedPreferences.Editor edit = p.edit();
+        for (java.util.Map.Entry<String,String> e : run.paceUpdates.entrySet()) edit.putString(e.getKey(), e.getValue());
+        long now = System.currentTimeMillis(), lastMaintenance = p.getLong("maintenance", 0);
+        if (!run.cancelled && (total > 0 || now - lastMaintenance >= 86400000L || now < lastMaintenance)) {
+            db.trim(); LauncherApp.I.images.pruneDisk(); edit.putLong("maintenance", now);
+        }
+        edit.apply();
+        if (!run.cancelled || total > 0) db.changed();
         return total;
     }
 
@@ -197,17 +269,21 @@ public final class FeedSync {
     }
 
     /** Returns the number of new articles, or -1 if the feed could not be refreshed. */
-    public static int refreshFeed(Context ctx, Feed f, boolean notify) {
+    public static int refreshFeed(Context ctx, Feed f, boolean notify) { return refreshFeed(ctx, f, notify, null); }
+    private static int refreshFeed(Context ctx, Feed f, boolean notify, RunControl run) {
         FeedDb db = LauncherApp.I.feedDb;
         Exception last = null;
         for (int attempt = 0; attempt < 2; attempt++) {
             try {
-                FeedFetcher.Response r = FeedFetcher.get(f.url, f.etag, f.lastModified, 8000000);
+                if (run != null) run.check();
+                FeedFetcher.Response r = FeedFetcher.get(f.url, f.etag, f.lastModified, 8000000, run);
+                if (run != null) run.check();
                 if (r.code == 304) {
                     db.updateFeedFetch(f.id, null, null, null, f.etag, f.lastModified, null);
-                    return 0;
+                    recordPace(ctx, f, 0, run); return 0;
                 }
                 FeedParser.Result res = FeedFetcher.parseBytes(r.body, r.finalUrl != null ? r.finalUrl : f.url);
+                if (run != null) run.check();
                 List<Article> added = db.insertArticles(f.id, res.items);
                 boolean blankTitle = f.title == null || f.title.trim().length() == 0;
                 db.updateFeedFetch(f.id, blankTitle ? res.title : null,
@@ -216,8 +292,10 @@ public final class FeedSync {
                         r.etag, r.lastModified, null);
                 boolean first = f.lastFetch == 0;
                 if (notify && f.notify && !first && !added.isEmpty()) postNotifications(ctx, f, added);
+                recordPace(ctx, f, added.size(), run);
                 return added.size();
             } catch (Exception e) {
+                if (run != null && run.cancelled) return 0;
                 last = e;
                 if (!transientError(e) || attempt == 1) break;
                 try {
@@ -227,8 +305,9 @@ public final class FeedSync {
                 }
             }
         }
+        if (run != null && run.cancelled) return 0;
         db.setFeedError(f.id, friendly(last, f.url));
-        return -1;
+        recordPace(ctx, f, -1, run); return -1;
     }
 
     // ----------------------------------------------------------- notifications
