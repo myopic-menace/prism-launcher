@@ -200,6 +200,12 @@ public class HomeActivity extends Activity {
             if (st >= 0 && st < surface.model.items.size() && surface.model.items.get(st).isStack()) {
                 pendingStack = surface.model.items.get(st);
             }
+            int rb = b.getInt("pw_rebind", -1), kid = b.getInt("pw_rebind_kid", -1);
+            if (rb >= 0 && rb < surface.model.items.size()) {
+                HomeItem at = surface.model.items.get(rb);
+                if (kid < 0) pendingRebind = at;
+                else if (at.isStack() && kid < at.kids.size()) pendingRebind = at.kids.get(kid);
+            }
         }
 
         watchBlurSupport();
@@ -240,6 +246,19 @@ public class HomeActivity extends Activity {
             out.putInt("pw_sx", pendingSx);
             out.putInt("pw_sy", pendingSy);
             out.putInt("pw_stack", pendingStack == null ? -1 : surface.model.items.indexOf(pendingStack));
+            if (pendingRebind != null) {
+                // a widget being set up again: where it sits, so it isn't added as a second copy
+                List<HomeItem> items = surface.model.items;
+                int top = items.indexOf(pendingRebind), kid = -1;
+                for (int i = 0; top < 0 && i < items.size(); i++) {
+                    if (items.get(i).isStack() && items.get(i).kids.contains(pendingRebind)) {
+                        top = i;
+                        kid = items.get(i).kids.indexOf(pendingRebind);
+                    }
+                }
+                out.putInt("pw_rebind", top);
+                out.putInt("pw_rebind_kid", kid);
+            }
         }
     }
 

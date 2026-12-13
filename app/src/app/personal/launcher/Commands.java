@@ -52,6 +52,8 @@ final class Commands {
     private static final Pattern NOTE = Pattern.compile("^(?:note|add note|jot|remember)[:\\s]\\s*(.+)$", Pattern.DOTALL | Pattern.CASE_INSENSITIVE);
     private static final Pattern DIRECTIONS = Pattern.compile("^(?:directions to|navigate to|take me to|route to|map of|map) (.+)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern LIGHT = Pattern.compile("^(?:turn (?:the )?)?(?:flashlight|torch)(?: (on|off))?$|^turn (on|off) (?:the )?(?:flashlight|torch)$", Pattern.CASE_INSENSITIVE);
+    /** A phone number typed on its own: "555-123-4567", "(555) 123 4567", "+1 555 123 4567". */
+    private static final Pattern PHONE = Pattern.compile("^\\+?(?:\\d{1,3}[ .-]?)?\\(?\\d{3}\\)?[ .-]?\\d{3}[ .-]\\d{4}$");
     private static final Pattern NUMBER = Pattern.compile("^[+\\d][\\d\\s().-]{2,}$");
 
     /** Seconds in "10 min", "1h 30m", "90s", "5" (minutes), or -1. */
@@ -167,6 +169,23 @@ final class Commands {
                     }
                 }));
             }
+        }
+
+        if (PHONE.matcher(q).matches()) {
+            // a bare phone number: call or text it
+            final String num = q.replaceAll("[^+\\d]", "");
+            out.add(new Command(Glyphs.PHONE, "Call " + q, "Phone", new Runnable() {
+                @Override
+                public void run() {
+                    start(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(num))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                }
+            }));
+            out.add(new Command(Glyphs.MESSAGE, "Text " + q, "Messages", new Runnable() {
+                @Override
+                public void run() {
+                    sms(num, "");
+                }
+            }));
         }
 
         m = CALL.matcher(q);
@@ -543,8 +562,10 @@ final class Commands {
         String when = f.format(now) + ", " + day.format(now);
         long diff = tz.getOffset(now.getTime()) - java.util.TimeZone.getDefault().getOffset(now.getTime());
         int mins = (int) (Math.abs(diff) / 60000);
-        String rel = diff == 0 ? "Same time as here" : (mins / 60 + (mins % 60 != 0 ? ":" + String.format(Locale.US, "%02d", mins % 60) : "")
-                + (mins / 60 == 1 && mins % 60 == 0 ? " hour " : " hours ") + (diff > 0 ? "ahead" : "behind"));
+        String span = mins < 60 ? mins + " minutes"
+                : mins / 60 + (mins % 60 != 0 ? ":" + String.format(Locale.US, "%02d", mins % 60) : "")
+                        + (mins == 60 ? " hour" : " hours");
+        String rel = diff == 0 ? "Same time as here" : span + (diff > 0 ? " ahead" : " behind");
         String name = Character.toUpperCase(city.charAt(0)) + city.substring(1);
         return new Command(Glyphs.CLOCK, name + " · " + when, rel, copier(when));
     }

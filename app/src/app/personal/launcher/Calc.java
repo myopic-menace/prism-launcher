@@ -17,6 +17,8 @@ public final class Calc {
     /** @return formatted result, or null if the text is not a calculation worth showing. */
     public static String eval(String input) {
         if (input == null) return null;
+        // a phone number ("555-123-4567") or a date ("2026-12-13", "12/25/2026") is not a sum
+        if (NOT_A_SUM.matcher(input.trim()).matches()) return null;
         String t = input.toLowerCase(Locale.ROOT).replace(" ", "").replace(",", "").replace('×', '*')
                 .replace('÷', '/').replace('−', '-');
         if (t.length() < 2 || t.length() > 80) return null;
@@ -34,6 +36,9 @@ public final class Calc {
             return null;
         }
     }
+
+    private static final java.util.regex.Pattern NOT_A_SUM = java.util.regex.Pattern.compile(
+            "\\(?\\d{3}\\)?[ -]?\\d{3}-\\d{4}|\\d{4}([-/.])\\d{1,2}\\1\\d{1,2}|\\d{1,2}([-/.])\\d{1,2}\\2\\d{4}|\\d{1,2}/\\d{1,2}/\\d{2}");
 
     static String format(double v) {
         if (Math.abs(v - Math.rint(v)) < 1e-9 && Math.abs(v) < 1e15) return String.valueOf((long) Math.rint(v));
@@ -87,7 +92,19 @@ public final class Calc {
         return v;
     }
 
+    /** A sign applies after powers, as on paper: -2^2 is -4. */
     private double power() {
+        if (pos < s.length()) {
+            char c = s.charAt(pos);
+            if (c == '-') {
+                pos++;
+                return -power();
+            }
+            if (c == '+') {
+                pos++;
+                return power();
+            }
+        }
         double b = unary();
         if (pos < s.length() && s.charAt(pos) == '^') {
             pos++;
@@ -98,17 +115,6 @@ public final class Calc {
     }
 
     private double unary() {
-        if (pos < s.length()) {
-            char c = s.charAt(pos);
-            if (c == '-') {
-                pos++;
-                return -unary();
-            }
-            if (c == '+') {
-                pos++;
-                return unary();
-            }
-        }
         double v = primary();
         while (pos < s.length() && s.charAt(pos) == '%') {
             pos++;

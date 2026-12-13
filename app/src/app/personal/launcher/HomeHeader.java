@@ -106,7 +106,7 @@ final class HomeHeader extends LinearLayout implements FeedDb.Listener {
         cardLp.topMargin = Util.dp(c, 14);
         addView(card, cardLp);
         // 4.0: Home shows only the clock and date; the feed stays one swipe to the right
-        card.setVisibility(GONE);
+        card.setVisibility(FEED_CARD ? VISIBLE : GONE);
     }
 
     private void openClock() {
@@ -148,9 +148,13 @@ final class HomeHeader extends LinearLayout implements FeedDb.Listener {
         super.onMeasure(w, h);
     }
 
+    /** The feed glance card is hidden since 4.0, so Home reads nothing from the feed database. */
+    private static final boolean FEED_CARD = false;
+
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        if (!FEED_CARD) return;
         LauncherApp.I.feedDb.addListener(this);
         refresh();
     }

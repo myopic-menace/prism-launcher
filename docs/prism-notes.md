@@ -2,7 +2,7 @@
 
 Newer than the Prism row and "Prism notes" section in `00-index` when the two disagree (that table is rewritten by other app chats, so Prism's release notes live here from 3.12 on).
 
-- Latest: 3.13 (code 35), package `app.personal.launcher`, label "Prism Launcher". Not confirmed on the phone (nothing since 3.8 is, though Ev said on 2026-11-17 he is "really loving" the launcher).
+- Notes for 3.12 and 3.13. Later releases have their notes in `releases/notes-<version>.md`. Package `app.personal.launcher`, label "Prism Launcher". Not confirmed on the phone (nothing since 3.8 is, though Ev said on 2026-11-17 he is "really loving" the launcher).
 - Signing, source and build: see "Prism notes" in `00-index` (key file `prism-signing-key.p12` is with Ev, certificate SHA-256 starts `CD 2C 40 86 2C 0D 1F 5E`; source is not stored in the project).
 
 ## 3.13: named notes

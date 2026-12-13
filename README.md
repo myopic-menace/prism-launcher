@@ -2,19 +2,19 @@
 
 Ev's custom Android home-screen launcher (package `app.personal.launcher`): home grid and dock, app drawer with categories and private space, universal search with typed commands (timers, conversions, calculator, notes), RSS feeds and reader, Quick Note widgets (named notes, Quick Settings tiles, share/selected-text, notification jot box), Smart Stacks, glass icon looks with tilt shimmer, and the Noctilucent Glow theme.
 
-**Latest release: 3.13.1 (versionCode 36).**
+**Latest release:** see the repository's Releases page (versions and notes are in `releases/`).
 
 ## What's in this repo
 
 | Folder | What it is |
 |---|---|
-| `app/` | Complete, buildable 3.13.1 source (Java, resources, manifest, custom packers, signer) |
+| `app/` | Complete, buildable source of the current release (Java, resources, manifest, custom packers, signer) |
 | `releases/` | The signed APK of the current release, published by the release workflow |
 | `archive/` | Older APKs (3.8) |
 
 Only the 3.8 source had been saved, so the 3.9 to 3.13.1 changes were ported back from a jadx decompile of the signed 3.13.1 APK (2026-12-10). Checks: the rebuilt APK's manifest, resources.arsc and every resource file are byte-identical to 3.13.1, and decompiling the rebuilt classes.dex matches the 3.13.1 classes except for compiler-level differences (inlined private helpers, constant folding). The port has not been run on a phone yet, so treat the next release as the real test.
 
-Release notes: [`docs/prism-notes.md`](docs/prism-notes.md) (3.12 onward) and [`docs/prism-notes-3.8-3.11.md`](docs/prism-notes-3.8-3.11.md).
+Release notes: `releases/notes-<version>.md` (3.13.1 onward), [`docs/prism-notes.md`](docs/prism-notes.md) (3.12, 3.13) and [`docs/prism-notes-3.8-3.11.md`](docs/prism-notes-3.8-3.11.md).
 
 ## Build
 

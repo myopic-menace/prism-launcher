@@ -143,9 +143,23 @@ public final class FeedFetcher {
     private static boolean looksLikeFeed(Response r) {
         int n = Math.min(r.body.length, 3000);
         String head = new String(r.body, 0, n, Charset.forName("UTF-8")).toLowerCase(Locale.ROOT);
-        if (head.contains("<html") || head.contains("<!doctype html")) return false;
-        return head.contains("<rss") || head.contains("<feed") || head.contains("<rdf:rdf")
-                || (head.trim().startsWith("{") && head.contains("\"items\""));
+        String t = head.trim();
+        // JSON Feed names its version first; "items" can come after a long description
+        if (t.startsWith("{")) return head.contains("jsonfeed.org/version") || head.contains("\"items\"");
+        // whichever root comes first decides: a feed can quote "<html" in an early item
+        int feed = first(head, "<rss", "<feed", "<rdf:rdf");
+        int html = first(head, "<html", "<!doctype html");
+        return feed >= 0 && (html < 0 || feed < html);
+    }
+
+    /** Where the earliest of these appears, or -1. */
+    private static int first(String s, String... needles) {
+        int best = -1;
+        for (String n : needles) {
+            int i = s.indexOf(n);
+            if (i >= 0 && (best < 0 || i < best)) best = i;
+        }
+        return best;
     }
 
     private static Found tryFeed(Response r, String url) {

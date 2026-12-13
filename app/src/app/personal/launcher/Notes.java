@@ -64,12 +64,15 @@ final class Notes {
      * continues a bullet or checklist found there.
      */
     static void add(String id, String line) {
-        String t = line.trim();
+        // typed "- milk" or "[ ] call back" becomes a real bullet or task
+        String t = NoteText.normalize(line.trim());
         if (t.length() == 0) return;
+        // a line that brings its own bullet or checkbox keeps it, instead of getting a second one
+        boolean own = NoteText.marked(t, 0, NoteText.lineEnd(t, 0));
         String cur = get(id).replaceAll("\\s+$", "");
         if (cur.trim().length() == 0) set(id, t);
-        else if (LauncherApp.I.prefs.noteTop()) set(id, NoteText.markerForTop(cur) + t + "\n" + cur);
-        else set(id, cur + "\n" + NoteText.markerForAppend(cur) + t);
+        else if (LauncherApp.I.prefs.noteTop()) set(id, (own ? "" : NoteText.markerForTop(cur)) + t + "\n" + cur);
+        else set(id, cur + "\n" + (own ? "" : NoteText.markerForAppend(cur)) + t);
         lastTouched = id;
         lastTouchedAt = System.currentTimeMillis();
         touched(id);
