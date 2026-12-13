@@ -18,7 +18,7 @@ Release notes: [`docs/prism-notes.md`](docs/prism-notes.md) (3.12 onward) and [`
 
 ## Build
 
-`TC=<toolchain dir> KEY=<path to .p12> KEY_PASS=<password> app/build.sh [name]`: javac, dx, then `tools/mkres.py` and `tools/axml.py` (own resource and manifest packers), `tools/mkapk.py`, `tools/sign.py` (APK Signature Scheme v3 signer, needs Python `cryptography`) and `apksigtool verify` (`pip install apksigtool`). `TC` needs `aj/android-36/android.jar` and `bt/common/framework/dx.jar`. Output: `app/build/out/<name>.apk`. No lambdas or method references (dx).
+`TC=<toolchain dir> KEY=<path to .p12> KEY_PASS=<password> app/build.sh [name]`: javac, dx, then `tools/mkres.py` and `tools/axml.py` (own resource and manifest packers), `tools/mkapk.py`, `tools/sign.py` (APK Signature Scheme v3 signer, needs Python `cryptography`) and `apksigtool verify` (`pip install apksigtool`). `TC` needs `aj/android-36/android.jar` and `bt/common/framework/dx.jar`; `TC=<dir> tools/toolchain.sh` sets both up and installs the Python packages. Output: `app/build/out/<name>.apk`. No lambdas or method references (dx).
 
 ## Signing key
 
@@ -38,3 +38,13 @@ Installs and updates come from this repo's GitHub Releases, which Obtainium watc
 2. Build and sign with the same key as every earlier release (see Signing key). A different key can't install over the old app.
 3. Commit the APK as `releases/PrismLauncher-<version>.apk`, with optional notes in `releases/notes-<version>.md`, along with the source changes. Move the previous APK to `archive/` or delete it.
 4. Push to `main`. `.github/workflows/release.yml` creates release `v<version>` with the APK attached, and Obtainium offers the update.
+
+### Releasing from GitHub (no key on your computer)
+
+GitHub can build and sign a release itself, so any assistant (Claude, ChatGPT/Codex) or a person can ship from the repository alone:
+
+1. Bump `android:versionCode` and `android:versionName` in `app/AndroidManifest.xml`, add `releases/notes-<version>.md`, and push to `main`.
+2. Run **Actions > Build and sign release > Run workflow** on `main`. It sets up the toolchain (`tools/toolchain.sh`, pinned downloads), restores the key from the repository secrets `PRISM_KEYSTORE_B64` and `PRISM_KEYSTORE_PASSWORD`, runs `build.sh` (which refuses any key but the pinned one), commits `releases/PrismLauncher-<version>.apk` in place of the previous APK, and starts the publish workflow.
+3. Tick **dry run** to only build and sign, with nothing committed or published.
+
+The secrets hold the same saved key as above. If they are missing the workflow stops; never replace them with a new key.
