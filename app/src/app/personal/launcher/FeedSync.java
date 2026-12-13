@@ -113,6 +113,7 @@ public final class FeedSync {
         }
     }
     static int refreshScheduled(Context ctx, JobRequest job) { return refreshAll(ctx, true, job); }
+    static int refreshAutomatic(Context ctx) { return refreshAll(ctx, false, new JobRequest()); }
     /**
      * Runs refresh requests from the UI. Separate from the shared network pool, because a caller
      * that joins a running refresh waits for all of it, and shouldn't hold up images meanwhile.
