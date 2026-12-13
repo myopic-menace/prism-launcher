@@ -365,8 +365,12 @@ public final class IconStore {
         warm.execute(new Runnable() {
             @Override
             public void run() {
+                android.os.PowerManager pm = (android.os.PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+                int n = 0;
                 for (AppEntry e : list) {
                     if (g != warmGen) return;
+                    if (pm != null && (pm.isPowerSaveMode() || (android.os.Build.VERSION.SDK_INT >= 29 && pm.getCurrentThermalStatus() >= android.os.PowerManager.THERMAL_STATUS_MODERATE)) && n >= 12) return;
+                    if (++n > 24) { try { Thread.sleep(12L); } catch (InterruptedException ex) { Thread.currentThread().interrupt(); return; } }
                     try {
                         get(e);
                     } catch (Throwable ignored) {

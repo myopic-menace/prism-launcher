@@ -28,7 +28,13 @@ final class Tilt implements SensorEventListener {
     private SensorManager sm;
     private boolean running;
     private float bx, by, sx, sy, lastX, lastY;
-    private long lastT;
+    private long lastT, lastDraw, lastMotion;
+    private float lastAx, lastAy;
+    private Sensor sensor;
+    private int periodUs;
+    private android.os.PowerManager power;
+    private long lastPolicy;
+    private boolean constrained;
     private boolean primed;
 
     private Tilt() {}
@@ -55,8 +61,13 @@ final class Tilt implements SensorEventListener {
         Sensor s = sm.getDefaultSensor(Sensor.TYPE_GRAVITY);
         if (s == null) s = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
         if (s == null) return;
-        primed = false;
-        running = sm.registerListener(this, s, SensorManager.SENSOR_DELAY_GAME, LauncherApp.I.main);
+        primed = false; lastT = lastDraw = lastMotion = lastPolicy = 0;
+        lastX = lastY = 0f;
+        sensor = s;
+        power = (android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE);
+        constrained = power != null && (power.isPowerSaveMode() || (android.os.Build.VERSION.SDK_INT >= 29 && power.getCurrentThermalStatus() >= android.os.PowerManager.THERMAL_STATUS_MODERATE));
+        periodUs = constrained ? 100000 : 33333;
+        running = sm.registerListener(this, sensor, periodUs, LauncherApp.I.main);
     }
 
     void stop() {
@@ -74,6 +85,7 @@ final class Tilt implements SensorEventListener {
 
     @Override
     public void onSensorChanged(SensorEvent e) {
+        if (!running) return;
         float gx = e.values[0], gy = e.values[1], gz = e.values[2];
         float n = (float) Math.sqrt(gx * gx + gy * gy + gz * gz);
         if (n < 1f) return;
@@ -82,6 +94,19 @@ final class Tilt implements SensorEventListener {
         long now = e.timestamp;
         float dt = lastT == 0 ? 0.02f : Util.clamp((now - lastT) / 1e9f, 0.001f, 0.2f);
         lastT = now;
+        if (now - lastPolicy >= 1000000000L || lastPolicy == 0) {
+            lastPolicy = now;
+            constrained = power != null && (power.isPowerSaveMode() || (android.os.Build.VERSION.SDK_INT >= 29 && power.getCurrentThermalStatus() >= android.os.PowerManager.THERMAL_STATUS_MODERATE));
+        }
+        if (!primed || Math.abs(ax - lastAx) > 0.002f || Math.abs(ay - lastAy) > 0.002f) lastMotion = now;
+        lastAx = ax; lastAy = ay;
+        int desired = constrained ? 100000 : now - lastMotion < 600000000L ? 16667 : now - lastMotion < 2000000000L ? 33333 : 100000;
+        if (desired != periodUs) {
+            sm.unregisterListener(this, sensor);
+            running = sm.registerListener(this, sensor, desired, LauncherApp.I.main);
+            periodUs = desired;
+            if (!running) return;
+        }
         if (!primed) {
             bx = ax;
             by = ay;
@@ -94,9 +119,12 @@ final class Tilt implements SensorEventListener {
         float range = 0.32f; // about 18 degrees for the full effect
         float tx = Util.clamp((ax - bx) / range, -1f, 1f);
         float ty = Util.clamp((ay - by) / range, -1f, 1f);
-        sx += (tx - sx) * 0.22f;
-        sy += (ty - sy) * 0.22f;
+        float smooth = 1f - (float) Math.exp(-dt / 0.08f);
+        sx += (tx - sx) * smooth;
+        sy += (ty - sy) * smooth;
         if (Math.abs(sx - lastX) < 0.006f && Math.abs(sy - lastY) < 0.006f) return;
+        if (now - lastDraw < (constrained ? 100000000L : 16000000L)) return;
+        lastDraw = now;
         lastX = sx;
         lastY = sy;
         x = sx;
@@ -127,7 +155,7 @@ final class Tilt implements SensorEventListener {
      * when they scroll back in, but don't cost a frame each time the phone moves.
      */
     private void redraw(boolean everyone) {
-        boolean sweep = everyone || (++tick & 7) == 0;
+        boolean sweep = everyone;
         // copy first: invalidating can attach or detach views, which changes the set
         scratch.clear();
         scratch.addAll(watchers);

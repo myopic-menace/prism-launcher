@@ -52,14 +52,17 @@ public final class FeedFetcher {
         }
     }
 
-    public static Response get(String url, String etag, String lastModified, int maxBytes) throws IOException {
+    public static Response get(String url, String etag, String lastModified, int maxBytes) throws IOException { return get(url, etag, lastModified, maxBytes, null); }
+    static Response get(String url, String etag, String lastModified, int maxBytes, FeedSync.RunControl run) throws IOException {
         String cur = upgrade(url.trim());
         for (int hop = 0; hop < 7; hop++) {
             URL u = new URL(cur);
             String proto = u.getProtocol();
             if (!proto.equals("http") && !proto.equals("https")) throw new IOException("Unsupported URL: " + cur);
             HttpURLConnection c = (HttpURLConnection) u.openConnection();
+            if (run != null) run.connections.add(c);
             try {
+                if (run != null) run.check();
                 c.setConnectTimeout(12000);
                 c.setReadTimeout(20000);
                 c.setInstanceFollowRedirects(false);
@@ -83,21 +86,23 @@ public final class FeedFetcher {
                 r.lastModified = c.getHeaderField("Last-Modified");
                 if (code == 304) return r;
                 if (code >= 400) throw new IOException("HTTP " + code);
-                r.body = readAll(c.getInputStream(), maxBytes);
+                r.body = readAll(c.getInputStream(), maxBytes, run);
                 return r;
             } finally {
+                if (run != null) run.connections.remove(c);
                 c.disconnect();
             }
         }
         throw new IOException("Too many redirects");
     }
 
-    private static byte[] readAll(InputStream in, int max) throws IOException {
+    private static byte[] readAll(InputStream in, int max, FeedSync.RunControl run) throws IOException {
         try {
             ByteArrayOutputStream out = new ByteArrayOutputStream(16 * 1024);
             byte[] buf = new byte[16 * 1024];
             int n;
             while ((n = in.read(buf)) > 0) {
+                if (run != null) run.check();
                 out.write(buf, 0, n);
                 if (out.size() > max) throw new IOException("Response too large");
             }

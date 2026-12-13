@@ -25,6 +25,49 @@ public final class FileIndex {
     private static volatile List<Doc> docs = new ArrayList<Doc>();
     private static volatile long builtAt;
     private static volatile boolean building;
+    private static volatile boolean loaded;
+    private static final Object diskLock = new Object();
+    private static final java.util.concurrent.ExecutorService scanner = java.util.concurrent.Executors.newSingleThreadExecutor(LauncherApp.backgroundThreads("file-index"));
+    private static long age(Context c) {
+        android.os.PowerManager pm = (android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE);
+        return (pm != null && pm.isPowerSaveMode() ? 6 : 1) * 3600000L;
+    }
+    private static android.util.AtomicFile cache(Context c) {
+        return new android.util.AtomicFile(new java.io.File(c.getCacheDir(), "file-index-v1.json"));
+    }
+    private static List<String> permitted(Context c) {
+        List<String> out = roots();
+        java.util.Set<String> held = new java.util.HashSet<String>();
+        for (android.content.UriPermission p : c.getContentResolver().getPersistedUriPermissions()) if (p.isReadPermission()) held.add(p.getUri().toString());
+        out.retainAll(held); return out;
+    }
+    private static void loadCache(Context c) {
+        if (loaded) return;
+        synchronized (diskLock) {
+            if (loaded) return;
+            try {
+                org.json.JSONObject o = new org.json.JSONObject(new String(cache(c).readFully(), java.nio.charset.StandardCharsets.UTF_8));
+                List<String> allowed = permitted(c);
+                if (!o.getString("roots").equals(allowed.toString())) return;
+                org.json.JSONArray a = o.getJSONArray("docs");
+                List<Doc> out = new ArrayList<Doc>();
+                for (int i = 0; i < a.length(); i++) {
+                    org.json.JSONArray v = a.getJSONArray(i); Doc d = new Doc();
+                    d.name = v.getString(0); d.lower = d.name.toLowerCase(Locale.ROOT); d.mime = v.getString(1); d.uri = Uri.parse(v.getString(2)); d.modified = v.getLong(3); d.size = v.getLong(4); out.add(d);
+                }
+                docs = out; builtAt = o.optLong("builtAt");
+            } catch (Exception ignored) {} finally { loaded = true; }
+        }
+    }
+    private static void saveCache(Context c, List<String> roots, List<Doc> list, long when) {
+        android.util.AtomicFile file = cache(c); java.io.FileOutputStream out = null;
+        try {
+            org.json.JSONArray a = new org.json.JSONArray();
+            for (Doc d : list) a.put(new org.json.JSONArray().put(d.name).put(d.mime == null ? "application/octet-stream" : d.mime).put(d.uri.toString()).put(d.modified).put(d.size));
+            org.json.JSONObject o = new org.json.JSONObject().put("roots", roots.toString()).put("builtAt", when).put("docs", a);
+            out = file.startWrite(); out.write(o.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)); file.finishWrite(out);
+        } catch (Exception e) { if (out != null) file.failWrite(out); }
+    }
 
     public static List<String> roots() {
         String s = LauncherApp.I.prefs.getString("file_roots", "");
@@ -54,6 +97,7 @@ public final class FileIndex {
         List<String> r = roots();
         r.remove(tree);
         saveRoots(r);
+        docs = new ArrayList<Doc>(); builtAt = 0;
         try {
             c.getContentResolver().releasePersistableUriPermission(Uri.parse(tree), Intent.FLAG_GRANT_READ_URI_PERMISSION);
         } catch (Exception ignored) {
@@ -77,12 +121,17 @@ public final class FileIndex {
             docs = new ArrayList<Doc>();
             return;
         }
-        if (System.currentTimeMillis() - builtAt > 10 * 60 * 1000L) rebuild(c);
+        final Context app = c.getApplicationContext();
+        if (building || (loaded && builtAt > 0 && System.currentTimeMillis() - builtAt < age(app))) return;
+        scanner.execute(new Runnable() { public void run() {
+            loadCache(app);
+            if (builtAt == 0 || System.currentTimeMillis() - builtAt >= age(app)) rebuild(app);
+        } });
     }
 
     private static volatile boolean again;
 
-    public static void rebuild(final Context c) {
+    public static synchronized void rebuild(final Context c) {
         if (building) {
             // folders changed mid-crawl: crawl again when this one finishes
             again = true;
@@ -90,20 +139,25 @@ public final class FileIndex {
         }
         building = true;
         final Context app = c.getApplicationContext();
-        LauncherApp.I.io.execute(new Runnable() {
+        scanner.execute(new Runnable() {
             @Override
             public void run() {
-                do {
+                loadCache(app);
+                for (;;) {
                     again = false;
                     List<Doc> out = new ArrayList<Doc>();
+                    List<String> current = permitted(app);
                     try {
-                        for (String r : roots()) crawl(app.getContentResolver(), Uri.parse(r), out);
-                    } catch (Exception ignored) {
+                        for (String r : current) { if (again) break; crawl(app.getContentResolver(), Uri.parse(r), out); }
+                    } catch (Exception ignored) {}
+                    synchronized (FileIndex.class) {
+                        if (again || !current.equals(permitted(app))) continue;
+                        docs = out; builtAt = System.currentTimeMillis();
+                        building = false;
                     }
-                    docs = out;
-                    builtAt = System.currentTimeMillis();
-                } while (again);
-                building = false;
+                    saveCache(app, current, out, builtAt);
+                    break;
+                }
             }
         });
     }
@@ -117,14 +171,14 @@ public final class FileIndex {
             DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_LAST_MODIFIED,
             DocumentsContract.Document.COLUMN_SIZE};
         int head = 0;
-        while (head < queue.size() && out.size() < 40000) {
+        while (head < queue.size() && out.size() < 40000 && !again) {
             String id = queue.get(head);
             int d = depth.get(head);
             head++;
             Cursor c = null;
             try {
                 c = cr.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, id), proj, null, null, null);
-                while (c != null && c.moveToNext()) {
+                while (c != null && out.size() < 40000 && !again && c.moveToNext()) {
                     String cid = c.getString(0), name = c.getString(1), mime = c.getString(2);
                     if (name == null) continue;
                     if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
@@ -152,9 +206,18 @@ public final class FileIndex {
     }
 
     public static List<Doc> search(String q, int limit) {
+        Context ctx = LauncherApp.I;
+        loadCache(ctx);
+        List<String> allowed = permitted(ctx);
         String ql = q.toLowerCase(Locale.ROOT);
         List<Doc> starts = new ArrayList<Doc>(), contains = new ArrayList<Doc>();
         for (Doc d : docs) {
+            boolean access = false;
+            for (String root : allowed) {
+                Uri u = Uri.parse(root);
+                if (java.util.Objects.equals(u.getAuthority(), d.uri.getAuthority()) && DocumentsContract.getTreeDocumentId(u).equals(DocumentsContract.getTreeDocumentId(d.uri))) { access = true; break; }
+            }
+            if (!access) continue;
             if (d.lower.startsWith(ql)) starts.add(d);
             else if (d.lower.contains(ql)) contains.add(d);
             if (starts.size() >= limit * 3 && contains.size() >= limit * 3) break;

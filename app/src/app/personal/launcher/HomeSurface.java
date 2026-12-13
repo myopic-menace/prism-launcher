@@ -480,7 +480,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         for (CellLayout l : pageLayouts) l.requestLayout();
         dockLayout.requestLayout();
         drawer.reload();
-        LauncherApp.I.icons.prewarm(LauncherApp.I.apps.all());
+        prewarmPriority();
     }
 
     /** Called when the home grid size changes. */
@@ -699,7 +699,21 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
             }
         }
         drawer.reload();
-        LauncherApp.I.icons.prewarm(repo.all());
+        prewarmPriority();
+    }
+
+    private void prewarmPriority() {
+        AppRepo repo = LauncherApp.I.apps;
+        java.util.LinkedHashSet<AppEntry> ordered = new java.util.LinkedHashSet<AppEntry>();
+        for (HomeItem it : model.items) if (it.type == HomeItem.APP && (it.isDock() || it.page == Math.max(0, pager.page() - 1))) {
+            AppEntry e = repo.find(it.pkg, it.cls, it.serial); if (e != null) ordered.add(e);
+        }
+        List<AppEntry> remaining = new ArrayList<AppEntry>(repo.all());
+        final java.util.Map<AppEntry, Integer> counts = new java.util.HashMap<AppEntry, Integer>();
+        for (AppEntry e : remaining) counts.put(e, repo.launchCount(e));
+        java.util.Collections.sort(remaining, new java.util.Comparator<AppEntry>() { public int compare(AppEntry a, AppEntry b) { return Integer.compare(counts.get(b), counts.get(a)); } });
+        ordered.addAll(remaining);
+        LauncherApp.I.icons.prewarm(new ArrayList<AppEntry>(ordered));
     }
 
     // ------------------------------------------------------------------ menus

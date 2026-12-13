@@ -40,6 +40,8 @@ public final class AppRepo {
     /** False when the last load couldn't read everything; Home then keeps icons it can't find. */
     private boolean complete = true;
     private int retries;
+    private volatile int shortcutGeneration;
+    int shortcutGeneration() { return shortcutGeneration; }
 
     private final Runnable reloadRunnable = new Runnable() {
         @Override
@@ -49,6 +51,7 @@ public final class AppRepo {
     };
 
     private final LauncherApps.Callback callback = new LauncherApps.Callback() {
+        @Override public void onShortcutsChanged(String p, List<android.content.pm.ShortcutInfo> shortcuts, UserHandle u) { shortcutGeneration++; }
         @Override public void onPackageRemoved(String p, UserHandle u) { reload(); }
         // an app's icon can change with an update: drop the old rendering before the list reloads
         @Override public void onPackageAdded(String p, UserHandle u) { iconsChanged(p); reload(); }
@@ -104,6 +107,7 @@ public final class AppRepo {
     }
 
     public void reload() {
+        shortcutGeneration++;
         retries = 0; // a fresh change gets a fresh set of retries
         LauncherApp.I.main.removeCallbacks(reloadRunnable);
         LauncherApp.I.main.postDelayed(reloadRunnable, 250);
