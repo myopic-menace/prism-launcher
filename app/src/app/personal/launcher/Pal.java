@@ -51,7 +51,7 @@ public final class Pal {
             divider = 0x1AD3EFF7;     // ice, 10%
             field = 0xFF172136;       // sunken
             paneBg = 0xFF0F1626;
-            danger = 0xFFFFA09A;
+            danger = 0xFFEFA8C8;
             onDanger = 0xFF2A1016;
             return;
         }
@@ -73,16 +73,18 @@ public final class Pal {
         else if (theme == Prefs.THEME_MONO) homeAccent = 0xFFE6EBF5;
         else homeAccent = c.getColor(android.R.color.system_accent1_200);
         if (night) {
-            text = 0xFFFFFFFF;
-            text2 = 0xBFFFFFFF;
-            text3 = 0x80FFFFFF;
-            scrim = 0xB8080A0E;
-            card = 0x29FFFFFF;
-            cardStroke = 0x3DFFFFFF;
-            surface = 0xF2181A1F;
-            divider = 0x24FFFFFF;
-            field = 0x33FFFFFF;
-            paneBg = 0xFF0B0C10;
+            // Frostline over the wallpaper: solid slate result groups with the ice edge; only the dock and
+            // the search field are glass, so the wallpaper never shows through text
+            text = 0xFFF0F4FA;
+            text2 = 0xFFCAD4E5;
+            text3 = 0xFFA9B5C8;
+            scrim = 0xB8070B16;
+            card = 0xF21F2B42;
+            cardStroke = 0x29D3EFF7;
+            surface = 0xF5212D44;
+            divider = 0x1AD3EFF7;
+            field = 0xFF172136;
+            paneBg = 0xFF0F1626;
         } else {
             text = 0xFF101216;
             text2 = 0xBF101216;

@@ -61,7 +61,8 @@ final class GlassDrawable extends Drawable {
         edgeH = h;
         int a = android.graphics.Color.alpha(strokeColor);
         int rgb = strokeColor & 0xFFFFFF;
-        int top = (Math.min(0xB0, Math.round(a * 2.2f)) << 24) | (rgb == 0 ? 0xFFFFFF : rgb);
+        // Frostline: the top edge carries the faint highlight (white at ~22%), the sides the 16% ice edge
+        int top = (Math.min(0x38, Math.max(a, Math.round(a * 1.4f))) << 24) | 0xFFFFFF;
         int bottom = (Math.round(a * 0.55f) << 24) | rgb;
         stroke.setShader(new LinearGradient(0, 0, 0, Math.max(1, h), new int[]{top, strokeColor, bottom},
                 new float[]{0f, 0.28f, 1f}, Shader.TileMode.CLAMP));
@@ -125,8 +126,10 @@ final class GlassDrawable extends Drawable {
         if (frost) {
             if (hazeH != b.height()) {
                 hazeH = b.height();
-                haze.setShader(new LinearGradient(0, 0, 0, b.height(),
-                        new int[]{0x3CFFFFFF, 0x16FFFFFF, 0x08FFFFFF}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+                // Frostline sheen: white 10% at the top left fading to 2% by 44%, then clear
+                float hw = b.width() * 0.36f;
+                haze.setShader(new LinearGradient(0, 0, hw, b.height(),
+                        new int[]{0x1AFFFFFF, 0x05FFFFFF, 0x00FFFFFF}, new float[]{0f, 0.44f, 1f}, Shader.TileMode.CLAMP));
             }
             c.save();
             c.translate(b.left, b.top);
@@ -134,7 +137,6 @@ final class GlassDrawable extends Drawable {
             c.drawRoundRect(r, rad, rad, haze);
             r.offset(b.left, b.top);
             c.restore();
-            c.drawRoundRect(r, rad, rad, grain);
         }
         c.save();
         c.translate(b.left, b.top);
@@ -142,7 +144,8 @@ final class GlassDrawable extends Drawable {
         c.drawRoundRect(r, rad, rad, stroke);
         r.offset(b.left, b.top);
         c.restore();
-        if (!LauncherApp.I.prefs.tilt()) return;
+        // Frostline: the moving light belongs to glass only; solid cards (settings, results) stay still and flat
+        if (!frost || !LauncherApp.I.prefs.tilt()) return;
         ensureShaders(b.width(), b.height());
         // the light sits near the top and drifts with the tilt; the rim catches it where it's closest
         float lx = b.left + b.width() * (0.5f - 0.42f * Tilt.I.x);

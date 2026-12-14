@@ -38,13 +38,12 @@ final class HomeHeader extends LinearLayout implements FeedDb.Listener {
         addView(clock, new LinearLayout.LayoutParams(-2, -2));
 
         TextClock date = new TextClock(c);
-        date.setFormat12Hour("EEEE, MMM d");
-        date.setFormat24Hour("EEEE, MMM d");
-        date.setTextSize(13f);
-        date.setTextColor(pal.homeAccent);
-        date.setTypeface(Ui.semibold());
-        date.setLetterSpacing(0.06f);
-        date.setAllCaps(true);
+        // Frostline: the date reads as quiet secondary text under the clock (aqua is kept for actions)
+        date.setFormat12Hour("EEEE, MMMM d");
+        date.setFormat24Hour("EEEE, MMMM d");
+        date.setTextSize(16f);
+        date.setTextColor(0xFFCAD4E5);
+        date.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
         date.setIncludeFontPadding(false);
         date.setShadowLayer(Util.dpf(c, 6f), 0, Util.dpf(c, 1f), 0x66000000);
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-2, -2);
