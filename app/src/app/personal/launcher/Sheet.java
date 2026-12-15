@@ -60,7 +60,9 @@ public class Sheet extends Pane {
         float r = Util.dpf(c, 28f);
         if (pal.night) {
             // frosted glass, like every other panel, dense enough to read on
-            card.setBackground(new GlassDrawable(pal.disc ? pal.surface : 0xF0161A22, pal.cardStroke, Util.dpf(c, 0.8f), r).frosted().squareBottom());
+            // Aurora: the Discovery window's teal-slate panel; otherwise frosted glass, dense enough to read on
+            if (pal.disc) card.setBackground(Aurora.panel(c, r, true));
+            else card.setBackground(new GlassDrawable(0xF0161A22, pal.cardStroke, Util.dpf(c, 0.8f), r).frosted().squareBottom());
         } else {
             GradientDrawable bg = new GradientDrawable();
             bg.setColor(pal.surface);
@@ -79,7 +81,13 @@ public class Sheet extends Pane {
         glp.topMargin = Util.dp(c, 8);
         card.addView(grab, glp);
 
-        titleView = Ui.text(c, title == null ? "" : title, 17f, pal.text, Ui.semibold());
+        if (pal.disc) {
+            // Aurora: the sheet's title as a widely spaced capital label
+            titleView = Ui.text(c, title == null ? "" : title.toUpperCase(java.util.Locale.ROOT), 12.5f, Aurora.LABEL, Fonts.ui(500));
+            titleView.setLetterSpacing(0.3f);
+        } else {
+            titleView = Ui.text(c, title == null ? "" : title, 17f, pal.text, Ui.semibold());
+        }
         titleView.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, -2);
         tlp.topMargin = Util.dp(c, 14);

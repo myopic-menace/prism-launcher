@@ -67,7 +67,7 @@ final class StackEditor extends ListPane {
             });
             g.add(r);
         }
-        holder.addView(g, Rows.groupLp(c));
+        holder.addView(g, Rows.groupLp(c, pal));
         holder.addView(Rows.footer(c, pal, "On Home, swipe up or down on the stack to flip through it. A widget with a list of its own, like a calendar, scrolls first; swipe along the stack’s right edge to flip past it."));
 
         holder.addView(Rows.sectionHeader(c, pal, "Add"));
@@ -98,7 +98,7 @@ final class StackEditor extends ListPane {
             }
         });
         add.add(feed);
-        holder.addView(add, Rows.groupLp(c));
+        holder.addView(add, Rows.groupLp(c, pal));
 
         holder.addView(Rows.pad(c, 18));
         Rows.Group opt = new Rows.Group(c, pal);
@@ -111,7 +111,7 @@ final class StackEditor extends ListPane {
                         s.model.saveQuiet();
                     }
                 }));
-        holder.addView(opt, Rows.groupLp(c));
+        holder.addView(opt, Rows.groupLp(c, pal));
     }
 
     private void cardMenu(final int idx, final HomeItem k) {

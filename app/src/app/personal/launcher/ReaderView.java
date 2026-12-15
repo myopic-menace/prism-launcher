@@ -102,7 +102,10 @@ public class ReaderView extends Pane {
         moreBtn.setColor(a);
         saveBtn.setColor(a);
         fullBtn.setColor(fullLoaded ? tx3 : a);
-        if (lightTheme == !pal.night) {
+        if (pal.disc && !lightTheme && LauncherApp.I.prefs.getInt("reader_theme", 0) == 0) {
+            // Aurora: the reading progress is a thick aurora bar
+            progressDot.setBackground(Aurora.thickDrawable(Util.dpf(getContext(), 1.5f)));
+        } else if (lightTheme == !pal.night) {
             progressDot.setBackground(Gfx.accentFill(getContext(), pal, 0));
         } else {
             progressDot.setBackground(new android.graphics.drawable.GradientDrawable(
@@ -110,9 +113,9 @@ public class ReaderView extends Pane {
         }
     }
 
-    /** Noctilucent Glow behind the reader's default theme; a flat page colour otherwise. */
+    /** The Aurora backdrop behind the reader's default theme in dark mode; a flat page colour otherwise. */
     private void paintBackground() {
-        if (pal.glow && LauncherApp.I.prefs.getInt("reader_theme", 0) == 0) setBackground(new GlowDrawable(getContext()));
+        if (pal.disc && !lightTheme && LauncherApp.I.prefs.getInt("reader_theme", 0) == 0) setBackground(new AuroraSky(getContext(), pal.glow));
         else setBackgroundColor(bgc);
     }
 
@@ -167,7 +170,7 @@ public class ReaderView extends Pane {
         tintBar();
         progressDot.setPivotX(0f);
         progressDot.setScaleX(0f);
-        column.addView(progressDot, new LinearLayout.LayoutParams(-1, Math.max(2, Util.dp(c, 2))));
+        column.addView(progressDot, new LinearLayout.LayoutParams(-1, Math.max(2, Util.dp(c, pal.disc ? 3 : 2))));
 
         scroll = new ScrollView(c);
         scroll.setVerticalScrollBarEnabled(false);
@@ -815,7 +818,7 @@ public class ReaderView extends Pane {
                         render();
                     }
                 }));
-        s.body.addView(g, Rows.groupLp(c));
+        s.body.addView(g, Rows.groupLp(c, pal));
         s.show();
     }
 

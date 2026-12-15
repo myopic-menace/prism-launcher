@@ -85,7 +85,8 @@ public final class Gfx {
 
     /** A filled accent shape: the gradient left to right, or the flat accent. */
     public static android.graphics.drawable.Drawable accentFill(Context c, Pal p, float radiusPx) {
-        if (!gradientOn()) return round(p.accent, radiusPx);
+        // Aurora keeps buttons, chips and tabs plain teal: the gradient is only for bars, rings and charts
+        if (!gradientOn() || p.disc) return round(p.accent, radiusPx);
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{gradA(p), gradB(p)});
         g.setCornerRadius(radiusPx);
         return g;
@@ -97,7 +98,7 @@ public final class Gfx {
 
     /** A horizontal accent shader between two x positions, for things drawn by hand. */
     public static android.graphics.Shader accentShader(Pal p, float x0, float x1) {
-        if (!gradientOn()) return null;
+        if (!gradientOn() || p.disc) return null;
         return new android.graphics.LinearGradient(x0, 0, Math.max(x0 + 1, x1), 0, gradA(p), gradB(p),
                 android.graphics.Shader.TileMode.CLAMP);
     }

@@ -165,11 +165,15 @@ public class SettingsView extends ListPane {
     };
     private static final int[] JUMP_GLYPHS = {Glyphs.WALLPAPER, Glyphs.GRID, Glyphs.LIST, Glyphs.SEARCH, Glyphs.NOTE, Glyphs.RSS};
 
-    /** Two columns of tiles (raised icon square, name, a line on what is inside) that scroll to their section. */
+    /**
+     * Two columns of shortcuts (glyph, name, a line on what is inside) that scroll to their section.
+     * Aurora (Open): no tiles, just the teal glyph and text on the backdrop.
+     */
     private View jumpTiles(final Context c) {
         LinearLayout grid = new LinearLayout(c);
         grid.setOrientation(LinearLayout.VERTICAL);
         grid.setPadding(Util.dp(c, 16), Util.dp(c, 4), Util.dp(c, 16), Util.dp(c, 4));
+        if (pal.disc) grid.setPadding(Util.dp(c, Aurora.PAD_DP - 4), Util.dp(c, 4), Util.dp(c, Aurora.PAD_DP - 4), Util.dp(c, 4));
         LinearLayout row = null;
         for (int i = 0; i < JUMPS.length; i++) {
             if (i % 2 == 0) {
@@ -183,8 +187,13 @@ public class SettingsView extends ListPane {
             LinearLayout t = new LinearLayout(c);
             t.setOrientation(LinearLayout.VERTICAL);
             t.setPadding(Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 15));
-            t.setBackground(new GlassDrawable(0xFF1F2B42, pal.cardStroke, Util.dpf(c, 1f), Util.dpf(c, 14f)));
-            t.addView(new Rows.Tile(c, JUMP_GLYPHS[i], pal.accentSoft, pal.accent), new LinearLayout.LayoutParams(Util.dp(c, 30), Util.dp(c, 30)));
+            if (pal.disc) {
+                t.setPadding(Util.dp(c, 4), Util.dp(c, 10), Util.dp(c, 10), Util.dp(c, 10));
+                t.addView(new Rows.Tile(c, JUMP_GLYPHS[i], 0, pal.accent), new LinearLayout.LayoutParams(Util.dp(c, 24), Util.dp(c, 24)));
+            } else {
+                t.setBackground(new GlassDrawable(0xFF1F2B42, pal.cardStroke, Util.dpf(c, 1f), Util.dpf(c, 14f)));
+                t.addView(new Rows.Tile(c, JUMP_GLYPHS[i], pal.accentSoft, pal.accent), new LinearLayout.LayoutParams(Util.dp(c, 30), Util.dp(c, 30)));
+            }
             TextView n = Ui.text(c, name, 15f, pal.text, Ui.semibold());
             n.setPadding(0, Util.dp(c, 9), 0, 0);
             t.addView(n);
@@ -224,8 +233,9 @@ public class SettingsView extends ListPane {
             LinearLayout card = styleCard(mode);
             styleCards[i] = card;
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
-            lp.leftMargin = Util.dp(c, i == 0 ? 16 : 5);
-            lp.rightMargin = Util.dp(c, i == 2 ? 16 : 5);
+            int edge = pal.disc ? Aurora.PAD_DP : 16;
+            lp.leftMargin = Util.dp(c, i == 0 ? edge : 5);
+            lp.rightMargin = Util.dp(c, i == 2 ? edge : 5);
             styles.addView(card, lp);
             card.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -353,7 +363,7 @@ public class SettingsView extends ListPane {
             }
         }));
         if (pal.night) {
-            hg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Noctilucent Glow", "Navy glass on a soft ribbon of light, behind Settings, Feeds and the reader", p.glow(),
+            hg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Aurora glow", "A soft band of aurora light in the backdrop behind Settings, Feeds and the reader", p.glow(),
                     new Ui.IosSwitch.Listener() {
                         @Override
                         public void onChanged(boolean on) {
@@ -857,6 +867,11 @@ public class SettingsView extends ListPane {
     private android.graphics.drawable.Drawable styleBg(int mode) {
         Context c = getContext();
         boolean sel = LauncherApp.I.prefs.iconMode() == mode;
+        if (pal.disc) {
+            // Aurora: open choices; the chosen one gets a teal ring and a faint teal wash, like a lit toggle
+            return Gfx.stroked(sel ? pal.accentSoft : 0, sel ? pal.accent : 0x1FFFFFFF,
+                    sel ? Util.dpf(c, 1.5f) : Util.dpf(c, 1f), Util.dpf(c, 18f));
+        }
         return Gfx.stroked(sel ? pal.accentSoft : pal.card, sel ? pal.accent : pal.cardStroke,
                 sel ? Util.dpf(c, 2f) : Util.dpf(c, 0.8f), Util.dpf(c, 18f));
     }
