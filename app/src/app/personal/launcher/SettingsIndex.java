@@ -10,6 +10,8 @@ import java.util.Locale;
 public final class SettingsIndex {
     private SettingsIndex() {}
 
+    static final String AURORA_GLOW = "Aurora glow";
+
     public static final class Entry {
         public final String title, keywords, action;
         public final int glyph;
@@ -81,7 +83,7 @@ public final class SettingsIndex {
             {"Note in notifications", "quick note notification shade jot bar"},
             {"Add Quick Settings tiles", "quick note tile quick settings shade"},
             {"Theme", "theme cyan material you mono"},
-            {"Noctilucent Glow", "glow background navy glass ribbon theme"}, {"Clock & feed card", "clock feed card header"},
+            {AURORA_GLOW, "noctilucent glow background navy glass ribbon theme"}, {"Clock & feed card", "clock feed card header"},
             {"Tilt-reactive glass", "tilt reactive glass motion sensor light"}, {"Icon depth", "icon depth parallax 3d float"},
             {"Search pill", "search pill bar dock"}, {"Columns", "columns grid size"}, {"Rows", "rows grid size"},
             {"Folders", "folders"}, {"Double-tap Home", "double tap home gesture assistant"},
@@ -97,10 +99,12 @@ public final class SettingsIndex {
         for (String[] m : mine) own(m[0], m[1].toLowerCase(Locale.ROOT), Glyphs.SLIDERS);
     }
 
-    public static List<Entry> match(String q) {
+    public static List<Entry> match(String q, boolean night) {
         String ql = q.toLowerCase(Locale.ROOT);
         List<Entry> first = new ArrayList<Entry>(), rest = new ArrayList<Entry>();
         for (Entry e : ALL) {
+            // This toggle only exists on the Home screen settings page in dark mode.
+            if (!night && AURORA_GLOW.equals(e.title)) continue;
             String t = e.title.toLowerCase(Locale.ROOT);
             if (t.startsWith(ql)) first.add(e);
             else if (t.contains(ql) || e.keywords.contains(ql)) rest.add(e);

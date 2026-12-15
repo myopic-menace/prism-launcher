@@ -395,7 +395,7 @@ public class SettingsView extends ListPane {
                 }
             }));
             if (pal.night) {
-                hg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Aurora glow", "A soft band of light behind Settings, Feeds and the reader", p.glow(),
+                hg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, SettingsIndex.AURORA_GLOW, "A soft band of light behind Settings, Feeds and the reader", p.glow(),
                         new Ui.IosSwitch.Listener() {
                             @Override
                             public void onChanged(boolean on) {

@@ -755,7 +755,7 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
         // settings
         LinearLayout secSettings = newSection();
         List<View> srows = new ArrayList<View>();
-        for (final SettingsIndex.Entry e : SettingsIndex.match(ql)) {
+        for (final SettingsIndex.Entry e : SettingsIndex.match(ql, pal.night)) {
             srows.add(resultRow(e.glyph, e.title, e.own ? "Launcher" : "Settings", new Runnable() {
                 @Override
                 public void run() {
