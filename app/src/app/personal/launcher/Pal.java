@@ -36,19 +36,19 @@ public final class Pal {
         this.disc = disc;
         night = Util.isNight(c);
         if (disc) {
-            // Aurora (Afterglow + Open): no boxes on the teal-slate backdrop, hairlines between rows, a teal accent.
+            // Northlight (Aurora): no boxes on the blue backdrop, hairlines between rows, a soft teal accent, blue glass panels.
             // The thick teal-blue-violet aurora is kept for sliders, progress bars, rings and charts (see Aurora).
-            accent = Aurora.TEAL;
+            accent = Aurora.ACCENT;
             onAccent = Aurora.INK;
-            accentSoft = 0x1A5EE9D4;  // teal 10%: the wash behind a selected choice
+            accentSoft = 0x1A8DE3D4;  // soft teal 10%: the wash behind a selected choice
             homeAccent = accent;
             text = Aurora.TEXT;
             text2 = Aurora.SUB;
             text3 = Aurora.MUTE;
             scrim = 0xB8050A12;
-            card = glow ? 0x8C0E1926 : 0xB30E1926;  // the few things that stay framed (choice cards, previews)
+            card = 0xA6131A2E;        // blue glass, 65%: the few things that stay framed (previews)
             cardStroke = Aurora.EDGE;
-            surface = 0xFA132230;     // raised: sheets, dialogs, menus (the Discovery window's teal-slate)
+            surface = 0xF21B243B;     // raised: dialogs and menus drawn without the glass panel
             divider = Aurora.LINE;
             field = 0x14FFFFFF;       // white 8%: text fields and empty tracks
             paneBg = AuroraSky.BOTTOM;

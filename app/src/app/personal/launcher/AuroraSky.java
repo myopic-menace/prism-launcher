@@ -14,15 +14,15 @@ import android.graphics.drawable.Drawable;
 import java.io.InputStream;
 
 /**
- * The Afterglow backdrop of the Aurora look, behind Prism's own screens in dark mode: the deep
- * teal-slate of the Discovery OS window, lighter top-left, with one soft band of aurora light
- * (teal, blue, violet) a third of the way down. The light is the painted backdrop Ev approved on the
- * Aurora canvas, shipped as a small image (assets/aurora_sky.webp, all blur, so it scales up
- * cleanly) and drawn to cover the screen. With "Aurora glow" off only the teal-slate base remains.
+ * The Northlight backdrop behind Prism's own screens in dark mode: deep blue, lighter top-left,
+ * with one soft band of aurora light (teal, blue, violet) a third of the way down, scattered wide
+ * as if seen through frosted glass. The light is the painted backdrop Ev approved on the Aurora
+ * canvas, shipped as a small image (assets/aurora_sky.webp, all blur, so it scales up cleanly) and
+ * drawn to cover the screen. With "Aurora glow" off only the blue base remains.
  */
 final class AuroraSky extends Drawable {
-    /** The base when there is no image: top-left teal-slate, top-right navy, night at the bottom. */
-    static final int TL = 0xFF1D323E, TR = 0xFF122030, BOTTOM = 0xFF0B1421;
+    /** The base when there is no image: lighter blue top-left, deep blue top-right, night blue at the bottom. */
+    static final int TL = 0xFF243149, TR = 0xFF171F38, BOTTOM = 0xFF0E1427;
 
     private static Bitmap shared;
     private static boolean tried;

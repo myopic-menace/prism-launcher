@@ -69,16 +69,15 @@ public class QuickNoteActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setClickable(true); // taps inside don't reach root
-        GradientDrawable bg;
         if (pal.disc) {
-            bg = Aurora.panel(this, Util.dpf(this, 26), false); // Aurora: the teal-slate window panel
+            box.setBackground(Aurora.panel(this, Util.dpf(this, 26), false)); // Northlight: blue frosted glass over the blurred app behind
         } else {
-            bg = new GradientDrawable();
+            GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(Util.dpf(this, 26));
             bg.setColor(Util.withAlpha(pal.surface, 0xF5));
             bg.setStroke(Math.max(1, Util.dp(this, 1)), pal.divider);
+            box.setBackground(bg);
         }
-        box.setBackground(bg);
         box.setPadding(Util.dp(this, 14), Util.dp(this, 12), Util.dp(this, 14), Util.dp(this, 14));
         box.setElevation(Util.dpf(this, 12));
 
