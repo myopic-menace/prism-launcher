@@ -51,10 +51,13 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
     public FeedPageView(Context c) {
         super(c);
         act = HomeActivity.I;
-        pal = act.pal;
-        if (pal.night) setBackground(new Gfx.Orbs(c, 0xF2090C13, Gfx.gradA(pal), Gfx.gradB(pal)).drift());
+        // Prism's own screen: Northlight in dark mode (same look as Settings), the user's theme otherwise
+        pal = Pal.pane(c);
+        if (pal.disc) setBackground(new AuroraSky(c, pal.glow));
+        else if (pal.night) setBackground(new Gfx.Orbs(c, 0xF2090C13, Gfx.gradA(pal), Gfx.gradB(pal)).drift());
         else setBackgroundColor(pal.surface);
 
+        if (pal.disc) Aurora.fonts(this);
         column = new LinearLayout(c);
         column.setOrientation(LinearLayout.VERTICAL);
         addView(column, new FrameLayout.LayoutParams(-1, -1));
@@ -63,8 +66,7 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(Util.dp(c, 20), Util.dp(c, 6), Util.dp(c, 8), 0);
-        title = pal.disc ? Ui.text(c, "Feed", 30f, pal.text, Fonts.display()) : Ui.text(c, "Feed", 32f, pal.text, Ui.bold());
-        if (pal.disc) title.setLetterSpacing(Fonts.displaySpacing());
+        title = pal.disc ? Aurora.title(c, "Feed", 24f) : Ui.text(c, "Feed", 32f, pal.text, Ui.bold());
         countV = Ui.text(c, "", 12.5f, pal.accent, Ui.medium());
         LinearLayout titleCol = new LinearLayout(c);
         titleCol.setOrientation(LinearLayout.VERTICAL);
@@ -268,8 +270,9 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
 
     private void setQuery(String q) {
         query = q;
-        title.setText(query.length() == 0 ? "Feed" : "“" + query + "”");
-        title.setTextSize(query.length() == 0 ? 32f : 24f);
+        String tt = query.length() == 0 ? "Feed" : "“" + query + "”";
+        title.setText(pal.disc ? tt.toUpperCase(java.util.Locale.ROOT) : tt);
+        title.setTextSize(pal.disc ? (query.length() == 0 ? 24f : 18f) : (query.length() == 0 ? 32f : 24f));
         searchBtn.set(query.length() == 0 ? Glyphs.SEARCH : Glyphs.CLOSE, false);
         searchBtn.setContentDescription(query.length() == 0 ? "Search articles" : "Clear search");
         list.setSelection(0);
@@ -435,10 +438,17 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
 
     private void addChip(String label, final String scope, boolean selected) {
         Context c = getContext();
-        TextView t = Ui.ellipsized(c, label, 14f, selected ? pal.onAccent : pal.text, Ui.medium(), 1);
+        TextView t = Ui.ellipsized(c, label, 14f, pal.disc ? (selected ? pal.accent : pal.text2) : (selected ? pal.onAccent : pal.text), Ui.medium(), 1);
         t.setMaxWidth(Util.dp(c, 180));
         t.setPadding(Util.dp(c, 14), Util.dp(c, 7), Util.dp(c, 14), Util.dp(c, 7));
-        t.setBackground(selected ? Gfx.accentPill(c, pal) : Gfx.pill(c, pal.field));
+        if (pal.disc) {
+            // Northlight: outlined chips; the chosen one gets a soft teal wash and edge, never a filled pill
+            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+            g.setCornerRadius(Util.dpf(c, 18f));
+            g.setColor(selected ? pal.accentSoft : 0);
+            g.setStroke(Math.max(1, Util.dp(c, 1)), selected ? Util.withAlpha(pal.accent, 0x8C) : 0x26FFFFFF);
+            t.setBackground(g);
+        } else t.setBackground(selected ? Gfx.accentPill(c, pal) : Gfx.pill(c, pal.field));
         t.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -832,7 +842,8 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
             if (convert == null) {
                 Context c = parent.getContext();
                 FrameLayout wrap = new FrameLayout(c);
-                wrap.setPadding(Util.dp(c, 12), Util.dp(c, 5), Util.dp(c, 12), Util.dp(c, 5));
+                if (pal.disc) wrap.setPadding(Util.dp(c, Aurora.PAD_DP - 4), 0, Util.dp(c, Aurora.PAD_DP - 4), 0);
+                else wrap.setPadding(Util.dp(c, 12), Util.dp(c, 5), Util.dp(c, 12), Util.dp(c, 5));
                 card = new Card(c, getItemViewType(i) == 1);
                 wrap.addView(card, new FrameLayout.LayoutParams(-1, -2));
                 wrap.setTag(card);
@@ -855,14 +866,20 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
             super(c);
             this.hero = hero;
             setOrientation(hero ? VERTICAL : HORIZONTAL);
-            setBackground(new GlassDrawable(pal.night ? 0x14FFFFFF : pal.card, pal.night ? 0x29FFFFFF : pal.cardStroke,
+            if (pal.disc) {
+                // Northlight's Open layout: no boxes, a hairline under each article
+                setBackground(new Hairline(Util.dp(c, 4)));
+                setPadding(Util.dp(c, 4), Util.dp(c, 14), Util.dp(c, 4), Util.dp(c, 14));
+            } else setBackground(new GlassDrawable(pal.night ? 0x14FFFFFF : pal.card, pal.night ? 0x29FFFFFF : pal.cardStroke,
                     Util.dpf(c, 0.8f), Util.dpf(c, hero ? 22f : 18f)));
-            if (hero) setPadding(Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 14));
-            else setPadding(Util.dp(c, 12), Util.dp(c, 12), Util.dp(c, 12), Util.dp(c, 12));
+            if (!pal.disc) {
+                if (hero) setPadding(Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 14));
+                else setPadding(Util.dp(c, 12), Util.dp(c, 12), Util.dp(c, 12), Util.dp(c, 12));
+            }
             textCol = new LinearLayout(c);
             textCol.setOrientation(VERTICAL);
             metaV = Ui.ellipsized(c, "", hero ? 12f : 11.5f, pal.text3, Ui.medium(), 1);
-            titleV = Ui.ellipsized(c, "", hero ? 18f : 14.5f, pal.text, Ui.semibold(), hero ? 3 : 2);
+            titleV = Ui.ellipsized(c, "", hero ? 18f : (pal.disc ? 15.5f : 14.5f), pal.text, Ui.semibold(), hero ? 3 : 2);
             titleV.setLineSpacing(0, 1.08f);
             summaryV = Ui.ellipsized(c, "", 13.5f, pal.text2, null, 2);
             if (hero) {
@@ -910,8 +927,15 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
             if (a.saved) m.append("  ·  Saved");
             metaV.setText(m.toString());
             titleV.setText(a.title == null ? "(untitled)" : a.title);
-            setAlpha(a.read ? 0.58f : 1f);
-            metaV.setTextColor(a.read ? pal.text3 : pal.accent);
+            if (pal.disc) {
+                // read articles step down to the secondary greys, which stay easy to read; no fading
+                titleV.setTextColor(a.read ? pal.text2 : pal.text);
+                metaV.setTextColor(a.read ? pal.text3 : pal.accent);
+                thumb.setAlpha(a.read ? 0.7f : 1f);
+            } else {
+                setAlpha(a.read ? 0.58f : 1f);
+                metaV.setTextColor(a.read ? pal.text3 : pal.accent);
+            }
             String sum = a.summary == null ? "" : a.summary.trim();
             summaryV.setText(sum);
             summaryV.setVisibility(hero && sum.length() > 0 ? VISIBLE : GONE);
@@ -921,6 +945,36 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
             if (img) LauncherApp.I.images.into(thumb, a.image,
                     hero ? getResources().getDisplayMetrics().widthPixels : Util.dp(getContext(), 60));
             else thumb.setTag(null);
+        }
+    }
+
+    /** A 1px line along the bottom of a Northlight article row. */
+    private static final class Hairline extends android.graphics.drawable.Drawable {
+        private final android.graphics.Paint p = new android.graphics.Paint();
+        private final int inset;
+
+        Hairline(int inset) {
+            this.inset = inset;
+            p.setColor(Aurora.LINE);
+        }
+
+        @Override
+        public void draw(android.graphics.Canvas cv) {
+            android.graphics.Rect b = getBounds();
+            cv.drawRect(b.left + inset, b.bottom - 1, b.right - inset, b.bottom, p);
+        }
+
+        @Override
+        public void setAlpha(int a) {
+        }
+
+        @Override
+        public void setColorFilter(android.graphics.ColorFilter cf) {
+        }
+
+        @Override
+        public int getOpacity() {
+            return android.graphics.PixelFormat.TRANSLUCENT;
         }
     }
 }
