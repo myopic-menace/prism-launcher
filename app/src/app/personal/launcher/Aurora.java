@@ -26,7 +26,8 @@ final class Aurora {
     static final int ACCENT = 0xFF8DE3D4;
     /** Dark ink on a teal fill. */
     static final int INK = 0xFF06181D;
-    static final int TITLE = 0xFFF6F9FC, TEXT = 0xFFEEF3FA, SUB = 0xFFB4C0D1, MUTE = 0xFF93A1B5, LABEL = 0xFFE3E9F2;
+    // secondary text is bright enough for 4.5:1 (SUB) and 3.7:1 (MUTE) on the brightest part of the backdrop
+    static final int TITLE = 0xFFF6F9FC, TEXT = 0xFFF0F4FA, SUB = 0xFFCDD6E4, MUTE = 0xFFB4C0D1, LABEL = 0xFFE3E9F2;
     /** Hairline between rows (white 8%) and the edge of the blue glass (pale blue 20%). */
     static final int LINE = 0x14FFFFFF, EDGE = 0x33ADCDFC;
     /** Blue frosted glass: the Discovery window's gradient, top-left to bottom-right, at 65%. */
