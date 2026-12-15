@@ -11,21 +11,27 @@ import android.graphics.drawable.GradientDrawable;
 import android.widget.TextView;
 
 /**
- * The Aurora look (Dec 2026) for Prism's own screens in dark mode: the Afterglow backdrop
- * ({@link AuroraSky}), the Open interface (no boxes, big wide titles, more air, hairlines between
- * rows) and the thick teal-blue-violet aurora only on sliders, progress bars, rings and charts.
- * Tabs, buttons, toggles, checks and labels stay plain: no gradient on them.
+ * Northlight, the finished Aurora look (Dec 2026), for Prism's own screens in dark mode: the
+ * painted blue backdrop ({@link AuroraSky}), the Open interface (no boxes, big Michroma titles,
+ * Sora text, hairlines between rows), blue frosted glass for raised panels, a soft teal accent for
+ * what is active, and the thick teal-blue-violet aurora only on sliders, progress bars, rings and
+ * charts. Tabs, buttons, toggles, checks and labels stay plain: no gradient on them.
  */
 final class Aurora {
     private Aurora() {}
 
-    // the sleep-stage colours Ev picked
+    // the sleep-stage colours Ev picked: the thick aurora keeps them at full strength
     static final int TEAL = 0xFF5EE9D4, BLUE = 0xFF7AA7FF, VIOLET = 0xFFA78BFA;
+    /** The soft teal for what is active or done (tabs, on switches, glyphs). */
+    static final int ACCENT = 0xFF8DE3D4;
     /** Dark ink on a teal fill. */
     static final int INK = 0xFF06181D;
     static final int TITLE = 0xFFF6F9FC, TEXT = 0xFFEEF3FA, SUB = 0xFFB4C0D1, MUTE = 0xFF93A1B5, LABEL = 0xFFE3E9F2;
-    /** Hairline between rows (white 8%) and the edge of raised panels (pale teal 12%). */
-    static final int LINE = 0x14FFFFFF, EDGE = 0x1FA0D2E1;
+    /** Hairline between rows (white 8%) and the edge of the blue glass (pale blue 20%). */
+    static final int LINE = 0x14FFFFFF, EDGE = 0x33ADCDFC;
+    /** Blue frosted glass: the Discovery window's gradient, top-left to bottom-right, at 65%. */
+    static final int[] GLASS = {0xA6222D44, 0xA61B243B, 0xA6131A2E, 0xA60E1427};
+    static final float[] GLASS_STOPS = {0f, 0.24f, 0.52f, 1f};
     /** Empty part of a slider or progress track (white 12%). */
     static final int TRACK = 0x1FFFFFFF;
     /** Side margin of the Open layout. */
@@ -112,12 +118,23 @@ final class Aurora {
         });
     }
 
-    /** A raised panel (sheets, menus, dialogs): the Discovery window's teal-slate glass, a pale edge. */
-    static GradientDrawable panel(Context c, float radiusPx, boolean squareBottom) {
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFA1B2E3A, 0xFA132230, 0xFA0C1522});
-        if (squareBottom) g.setCornerRadii(new float[]{radiusPx, radiusPx, radiusPx, radiusPx, 0, 0, 0, 0});
-        else g.setCornerRadius(radiusPx);
-        g.setStroke(Math.max(1, Util.dp(c, 1)), EDGE);
-        return g;
+    /**
+     * A raised panel (sheets, Quick Note): Northlight's blue frosted glass, 65% over whatever is
+     * behind (which is blurred: see {@link Sheet}), a faint white sheen fading out by 38% from the
+     * top and a pale blue edge.
+     */
+    static android.graphics.drawable.Drawable panel(Context c, float radiusPx, boolean squareBottom) {
+        float[] radii = squareBottom ? new float[]{radiusPx, radiusPx, radiusPx, radiusPx, 0, 0, 0, 0}
+                : new float[]{radiusPx, radiusPx, radiusPx, radiusPx, radiusPx, radiusPx, radiusPx, radiusPx};
+        GradientDrawable body = new GradientDrawable();
+        body.setOrientation(GradientDrawable.Orientation.TL_BR);
+        body.setColors(GLASS, GLASS_STOPS);
+        body.setCornerRadii(radii);
+        body.setStroke(Math.max(1, Util.dp(c, 1)), EDGE);
+        GradientDrawable sheen = new GradientDrawable();
+        sheen.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
+        sheen.setColors(new int[]{0x11FFFFFF, 0x00FFFFFF, 0x00FFFFFF}, new float[]{0f, 0.38f, 1f});
+        sheen.setCornerRadii(radii);
+        return new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{body, sheen});
     }
 }

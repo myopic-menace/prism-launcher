@@ -60,7 +60,7 @@ public class Sheet extends Pane {
         float r = Util.dpf(c, 28f);
         if (pal.night) {
             // frosted glass, like every other panel, dense enough to read on
-            // Aurora: the Discovery window's teal-slate panel; otherwise frosted glass, dense enough to read on
+            // Northlight: blue frosted glass over the blurred screen below; otherwise frosted glass, dense enough to read on
             if (pal.disc) card.setBackground(Aurora.panel(c, r, true));
             else card.setBackground(new GlassDrawable(0xF0161A22, pal.cardStroke, Util.dpf(c, 0.8f), r).frosted().squareBottom());
         } else {
@@ -101,6 +101,31 @@ public class Sheet extends Pane {
         card.addView(scroll, new LinearLayout.LayoutParams(-1, -2));
         card.setPadding(0, 0, 0, Util.dp(c, 12));
         setVisibility(INVISIBLE);
+    }
+
+    /** The layer under this sheet, blurred while it is open so the glass reads as frosted (Northlight). */
+    private View frosted;
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (!pal.disc || !(getParent() instanceof android.view.ViewGroup)) return;
+        android.view.ViewGroup layer = (android.view.ViewGroup) getParent();
+        int i = layer.indexOfChild(this);
+        View under = i > 0 ? layer.getChildAt(i - 1) : null;
+        if (under == null) return;
+        float r = Util.dpf(getContext(), 22f);
+        under.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP));
+        frosted = under;
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        if (frosted != null) {
+            frosted.setRenderEffect(null);
+            frosted = null;
+        }
+        super.onDetachedFromWindow();
     }
 
     public Sheet row(int glyph, String title, String sub, boolean destructive, final Runnable action) {
