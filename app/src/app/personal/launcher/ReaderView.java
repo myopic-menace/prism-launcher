@@ -102,7 +102,7 @@ public class ReaderView extends Pane {
         moreBtn.setColor(a);
         saveBtn.setColor(a);
         fullBtn.setColor(fullLoaded ? tx3 : a);
-        if (pal.disc && !lightTheme && LauncherApp.I.prefs.getInt("reader_theme", 0) == 0) {
+        if (aurora()) {
             // Aurora: the reading progress is a thick aurora bar
             progressDot.setBackground(Aurora.thickDrawable(Util.dpf(getContext(), 1.5f)));
         } else if (lightTheme == !pal.night) {
@@ -113,9 +113,15 @@ public class ReaderView extends Pane {
         }
     }
 
+    /** Northlight applies: the default reader theme in dark mode. */
+    private boolean aurora() {
+        return pal.disc && !lightTheme && LauncherApp.I.prefs.getInt("reader_theme", 0) == 0;
+    }
+
     /** The Aurora backdrop behind the reader's default theme in dark mode; a flat page colour otherwise. */
     private void paintBackground() {
-        if (pal.disc && !lightTheme && LauncherApp.I.prefs.getInt("reader_theme", 0) == 0) setBackground(new AuroraSky(getContext(), pal.glow));
+        // Northlight's calm blue backdrop with no band of light: long text needs an even, dark page behind it
+        if (aurora()) setBackground(new AuroraSky(getContext(), false));
         else setBackgroundColor(bgc);
     }
 
@@ -379,8 +385,17 @@ public class ReaderView extends Pane {
         int pad = Util.dp(c, 22);
         float sp = textSp();
 
-        TextView meta = Ui.ellipsized(c, a.feedTitle == null ? "" : a.feedTitle.toUpperCase(), 12.5f, accent(), Ui.semibold(), 1);
-        meta.setLetterSpacing(0.05f);
+        TextView meta;
+        if (aurora()) {
+            // Northlight label: Michroma capitals in the soft teal accent
+            meta = Aurora.label(c, a.feedTitle == null ? "" : a.feedTitle, 10.5f);
+            meta.setTextColor(accent());
+            meta.setSingleLine(true);
+            meta.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        } else {
+            meta = Ui.ellipsized(c, a.feedTitle == null ? "" : a.feedTitle.toUpperCase(), 12.5f, accent(), Ui.semibold(), 1);
+            meta.setLetterSpacing(0.05f);
+        }
         LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-1, -2);
         mlp.setMargins(pad, Util.dp(c, 6), pad, 0);
         body.addView(meta, mlp);
@@ -643,7 +658,7 @@ public class ReaderView extends Pane {
         }
         android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(text, i + n, text.length());
         DropCap cap = new DropCap(new String(Character.toChars(cp)), t, 3, boldFace() != null ? boldFace() : Typeface.DEFAULT_BOLD,
-                accentA(), accentB());
+                aurora() ? pal.accent : accentA(), aurora() ? pal.accent : accentB());
         int spanEnd = nl < 0 ? sb.length() : nl + 1 - (i + n);
         sb.setSpan(cap, 0, spanEnd, android.text.Spanned.SPAN_INCLUSIVE_EXCLUSIVE);
         t.setText(sb);
