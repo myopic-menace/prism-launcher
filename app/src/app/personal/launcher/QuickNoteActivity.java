@@ -152,6 +152,7 @@ public class QuickNoteActivity extends Activity {
         bl.setMargins(m, m, m, m);
         root.addView(box, bl);
         setContentView(root);
+        if (pal.disc) Aurora.fonts(root);
         field.requestFocus();
         box.setAlpha(0f);
         box.setTranslationY(Util.dpf(this, 24));

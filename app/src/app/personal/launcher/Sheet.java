@@ -83,8 +83,7 @@ public class Sheet extends Pane {
 
         if (pal.disc) {
             // Aurora: the sheet's title as a widely spaced capital label
-            titleView = Ui.text(c, title == null ? "" : title.toUpperCase(java.util.Locale.ROOT), 12.5f, Aurora.LABEL, Fonts.ui(500));
-            titleView.setLetterSpacing(0.3f);
+            titleView = Aurora.label(c, title == null ? "" : title, 11f);
         } else {
             titleView = Ui.text(c, title == null ? "" : title, 17f, pal.text, Ui.semibold());
         }

@@ -328,7 +328,7 @@ public final class Rows {
             float base = h / 2f + Util.dpf(ctx, 1f);
             for (int i = 0; i < labels.length; i++) {
                 float t = Util.clamp(1f - Math.abs(anim - i), 0f, 1f);
-                paint.setTypeface(t > 0.5f ? Ui.semibold() : null);
+                paint.setTypeface(Fonts.sora(t > 0.5f ? 600 : 400));
                 paint.setColor(Util.mix(pal.text3, Aurora.TITLE, t));
                 c.drawText(labels[i], sw * (i + 0.5f), base, paint);
             }

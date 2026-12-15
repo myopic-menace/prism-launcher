@@ -40,8 +40,8 @@ public class ListPane extends Pane {
         bar.addView(back, new LinearLayout.LayoutParams(Util.dp(c, 44), Util.dp(c, 48)));
         if (pal.disc) {
             // Aurora: the collapsed title is the app-bar label, small widely spaced capitals
-            smallTitle = Ui.text(c, title.toUpperCase(java.util.Locale.ROOT), 12f, pal.text, Fonts.ui(400));
-            smallTitle.setLetterSpacing(0.3f);
+            smallTitle = Aurora.label(c, title, 11f);
+            smallTitle.setTextColor(pal.text);
             smallTitle.setSingleLine(true);
             smallTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         } else {

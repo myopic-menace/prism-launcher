@@ -45,6 +45,8 @@ public class HomeActivity extends Activity {
     private boolean pendingNoteBar;
     /** Settings scroll position to come back to after {@link #recreateInSettings}; -1 for none. */
     private static int reopenSettingsY = -1;
+    /** The Settings page (Aurora) to come back to with it; null for the tile page. */
+    private static String reopenSettingsPage;
     public int insetTop, insetBottom, insetLeft, insetRight, imeBottom;
     public HomeSurface surface;
     public AppWidgetHost widgetHost;
@@ -215,16 +217,24 @@ public class HomeActivity extends Activity {
         if (reopenSettingsY >= 0) {
             // recreated after a theme change from Settings: put Settings back where it was
             SettingsView sv = new SettingsView(this);
+            if (reopenSettingsPage != null && panePal.disc) {
+                // back on the page the change was made from, with the tile page under it
+                sv.instantly();
+                pushPane(sv);
+                sv = new SettingsView(this, reopenSettingsPage);
+            }
             sv.restoreScrollY = reopenSettingsY;
             reopenSettingsY = -1;
+            reopenSettingsPage = null;
             sv.instantly();
             pushPane(sv);
         }
     }
 
     /** Recreates the activity (for a theme change) and reopens Settings at this scroll position. */
-    void recreateInSettings(int scrollY) {
+    void recreateInSettings(String page, int scrollY) {
         reopenSettingsY = Math.max(0, scrollY);
+        reopenSettingsPage = page;
         recreate();
     }
 
@@ -584,10 +594,19 @@ public class HomeActivity extends Activity {
             pushPane(new ColoursPane(this));
             return;
         }
-        // searching for a setting while Settings is open scrolls it instead of stacking a second copy
+        // Aurora: Settings is split into pages; open the tile page, then the page that holds the setting
+        String page = panePal.disc ? SettingsView.pageOf(this, title) : null;
+        // searching for a setting while its page is open scrolls it instead of stacking a second copy
         Pane top = topPane();
-        if (top instanceof SettingsView) {
+        if (top instanceof SettingsView && (page == null || page.equals(((SettingsView) top).page))) {
             ((SettingsView) top).focusOn(title);
+            return;
+        }
+        if (page != null) {
+            if (!(top instanceof SettingsView)) pushPane(new SettingsView(this));
+            SettingsView sv = new SettingsView(this, page);
+            sv.pendingFocus = title;
+            pushPane(sv);
             return;
         }
         SettingsView sv = new SettingsView(this);

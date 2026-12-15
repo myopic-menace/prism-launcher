@@ -19,9 +19,36 @@ public class SettingsView extends ListPane {
 
     private final LinearLayout[] styleCards = new LinearLayout[3];
 
+    /**
+     * The page this view shows. In the Aurora look Settings is a set of tiles, and each tile opens
+     * its own page (one of {@link #PAGES}) with that part's settings; null is the tile page.
+     * Otherwise (light mode) everything is on one page and this is null.
+     */
+    final String page;
+
     public SettingsView(Context c) {
-        super(c, "Settings");
+        this(c, null);
+    }
+
+    public SettingsView(Context c, String page) {
+        super(c, page == null ? "Settings" : page);
+        this.page = page;
         build();
+    }
+
+    /** Whether this view shows the named part of Settings. */
+    private boolean shows(String name) {
+        if (!pal.disc) return true;
+        return name.equals(page);
+    }
+
+    /** The page that holds the setting with this title, or null when none does. */
+    static String pageOf(Context c, String title) {
+        for (String[] pg : PAGES) {
+            SettingsView v = new SettingsView(c, pg[0]);
+            if (findText(v.body, title) != null) return pg[0];
+        }
+        return null;
     }
 
     private TextView dtVal;
@@ -150,32 +177,35 @@ public class SettingsView extends ListPane {
     private final java.util.HashMap<String, View> sections = new java.util.HashMap<>();
 
     private View section(Context c, String name) {
-        View h = Rows.sectionHeader(c, pal, name);
+        // on its own page the page title already names the part
+        View h = page != null && page.equals(name) ? Rows.pad(c, 4) : Rows.sectionHeader(c, pal, name);
         sections.put(name, h);
         return h;
     }
 
-    private static final String[][] JUMPS = {
+    static final String[][] PAGES = {
                 {"Icons", "Style, tiles and glyphs"},
                 {"Home screen", "Grid, dock and pages"},
                 {"App drawer", "Categories and hidden apps"},
                 {"Search", "Commands and sources"},
                 {"Quick Note", "Tiles, shade and targets"},
-                {"Feed", "Sources and reading"}
+                {"Feed", "Sources and reading"},
+                {"Motion", "Animation and glow"},
+                {"General", "Behaviour and backup"}
     };
-    private static final int[] JUMP_GLYPHS = {Glyphs.WALLPAPER, Glyphs.GRID, Glyphs.LIST, Glyphs.SEARCH, Glyphs.NOTE, Glyphs.RSS};
+    private static final int[] PAGE_GLYPHS = {Glyphs.WALLPAPER, Glyphs.GRID, Glyphs.LIST, Glyphs.SEARCH, Glyphs.NOTE, Glyphs.RSS, Glyphs.BOLT, Glyphs.SLIDERS};
 
     /**
-     * Two columns of shortcuts (glyph, name, a line on what is inside) that scroll to their section.
-     * Aurora (Open): no tiles, just the teal glyph and text on the backdrop.
+     * The Aurora Settings home: two columns of tiles (glyph, name, a line on what is inside), each
+     * opening its page. Open style: no boxes, just the teal glyph and text on the backdrop.
      */
-    private View jumpTiles(final Context c) {
+    private View pageTiles(final Context c) {
         LinearLayout grid = new LinearLayout(c);
         grid.setOrientation(LinearLayout.VERTICAL);
         grid.setPadding(Util.dp(c, 16), Util.dp(c, 4), Util.dp(c, 16), Util.dp(c, 4));
         if (pal.disc) grid.setPadding(Util.dp(c, Aurora.PAD_DP - 4), Util.dp(c, 4), Util.dp(c, Aurora.PAD_DP - 4), Util.dp(c, 4));
         LinearLayout row = null;
-        for (int i = 0; i < JUMPS.length; i++) {
+        for (int i = 0; i < PAGES.length; i++) {
             if (i % 2 == 0) {
                 row = new LinearLayout(c);
                 row.setOrientation(LinearLayout.HORIZONTAL);
@@ -183,21 +213,21 @@ public class SettingsView extends ListPane {
                 if (i > 0) rl.topMargin = Util.dp(c, 10);
                 grid.addView(row, rl);
             }
-            final String name = JUMPS[i][0];
+            final String name = PAGES[i][0];
             LinearLayout t = new LinearLayout(c);
             t.setOrientation(LinearLayout.VERTICAL);
             t.setPadding(Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 15));
             if (pal.disc) {
                 t.setPadding(Util.dp(c, 4), Util.dp(c, 10), Util.dp(c, 10), Util.dp(c, 10));
-                t.addView(new Rows.Tile(c, JUMP_GLYPHS[i], 0, pal.accent), new LinearLayout.LayoutParams(Util.dp(c, 24), Util.dp(c, 24)));
+                t.addView(new Rows.Tile(c, PAGE_GLYPHS[i], 0, pal.accent), new LinearLayout.LayoutParams(Util.dp(c, 24), Util.dp(c, 24)));
             } else {
                 t.setBackground(new GlassDrawable(0xFF1F2B42, pal.cardStroke, Util.dpf(c, 1f), Util.dpf(c, 14f)));
-                t.addView(new Rows.Tile(c, JUMP_GLYPHS[i], pal.accentSoft, pal.accent), new LinearLayout.LayoutParams(Util.dp(c, 30), Util.dp(c, 30)));
+                t.addView(new Rows.Tile(c, PAGE_GLYPHS[i], pal.accentSoft, pal.accent), new LinearLayout.LayoutParams(Util.dp(c, 30), Util.dp(c, 30)));
             }
             TextView n = Ui.text(c, name, 15f, pal.text, Ui.semibold());
             n.setPadding(0, Util.dp(c, 9), 0, 0);
             t.addView(n);
-            TextView d = Ui.ellipsized(c, JUMPS[i][1], 12.5f, pal.text3, null, 2);
+            TextView d = Ui.ellipsized(c, PAGES[i][1], 12.5f, pal.text3, null, 2);
             d.setPadding(0, Util.dp(c, 2), 0, 0);
             t.addView(d);
             t.setClickable(true);
@@ -205,8 +235,7 @@ public class SettingsView extends ListPane {
             t.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    View h = sections.get(name);
-                    if (h != null) scroll.smoothScrollTo(0, Math.max(0, h.getTop() - Util.dp(c, 8)));
+                    HomeActivity.I.pushPane(new SettingsView(c, name));
                 }
             });
             LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, -1, 1f);
@@ -221,544 +250,568 @@ public class SettingsView extends ListPane {
         final Prefs p = LauncherApp.I.prefs;
         final HomeActivity act = HomeActivity.I;
 
-        // ---------------------------------------------------------- Discovery: Ground Control-style tiles that jump to each section
-        if (pal.disc) body.addView(jumpTiles(c));
+        // ---------------------------------------------------------- Aurora: tiles that open each page
+        if (pal.disc && page == null) body.addView(pageTiles(c));
 
         // ---------------------------------------------------------- icons
-        body.addView(section(c, "Icons"));
-        LinearLayout styles = new LinearLayout(c);
-        styles.setOrientation(LinearLayout.HORIZONTAL);
-        for (int i = 0; i < 3; i++) {
-            final int mode = i;
-            LinearLayout card = styleCard(mode);
-            styleCards[i] = card;
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
-            int edge = pal.disc ? Aurora.PAD_DP : 16;
-            lp.leftMargin = Util.dp(c, i == 0 ? edge : 5);
-            lp.rightMargin = Util.dp(c, i == 2 ? edge : 5);
-            styles.addView(card, lp);
-            card.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    if (p.iconMode() == mode) return;
-                    p.setIconMode(mode);
-                    Util.tick(v);
-                    surface().refreshIcons();
-                    for (int k = 0; k < 3; k++) styleCards[k].setBackground(styleBg(k));
-                }
-            });
-        }
-        body.addView(styles, new LinearLayout.LayoutParams(-1, -2));
-        body.addView(Rows.footer(c, pal, "Material You tints icons with your wallpaper colours. Glass gives every icon a frosted tile."));
-
-        Rows.Group ig = new Rows.Group(c, pal);
-        ig.add(new Rows.SwitchRow(c, pal, Glyphs.GRID, "Uniform tiles", "Same tile for every app; icons with their own background lose it", p.uniformIcons(),
-                new Ui.IosSwitch.Listener() {
+        if (shows("Icons")) {
+            body.addView(section(c, "Icons"));
+            LinearLayout styles = new LinearLayout(c);
+            styles.setOrientation(LinearLayout.HORIZONTAL);
+            for (int i = 0; i < 3; i++) {
+                final int mode = i;
+                LinearLayout card = styleCard(mode);
+                styleCards[i] = card;
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+                int edge = pal.disc ? Aurora.PAD_DP : 16;
+                lp.leftMargin = Util.dp(c, i == 0 ? edge : 5);
+                lp.rightMargin = Util.dp(c, i == 2 ? edge : 5);
+                styles.addView(card, lp);
+                card.setOnClickListener(new View.OnClickListener() {
                     @Override
-                    public void onChanged(boolean on) {
-                        p.setUniformIcons(on);
+                    public void onClick(View v) {
+                        if (p.iconMode() == mode) return;
+                        p.setIconMode(mode);
+                        Util.tick(v);
                         surface().refreshIcons();
-                        for (int k = 0; k < 3; k++) {
-                            if (styleCards[k] != null) styleCards[k].setBackground(styleBg(k));
-                        }
+                        for (int k = 0; k < 3; k++) styleCards[k].setBackground(styleBg(k));
                     }
-                }));
-        ig.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Tinted glyphs", "Glass style: draw every icon in your accent colour on smoked glass", p.glassTint(),
-                new Ui.IosSwitch.Listener() {
-                    @Override
-                    public void onChanged(boolean on) {
-                        p.setGlassTint(on);
-                        surface().refreshIcons();
-                        for (int k = 0; k < 3; k++) {
-                            if (styleCards[k] != null) styleCards[k].setBackground(styleBg(k));
-                        }
-                    }
-                }));
-        ig.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Gradient glyphs", "Tinted glyphs blend your accent into a second hue", p.glassGradient(),
-                new Ui.IosSwitch.Listener() {
-                    @Override
-                    public void onChanged(boolean on) {
-                        p.setGlassGradient(on);
-                        surface().refreshIcons();
-                        for (int k = 0; k < 3; k++) {
-                            if (styleCards[k] != null) styleCards[k].setBackground(styleBg(k));
-                        }
-                    }
-                }));
-        LinearLayout colours = Rows.row(c, pal, Glyphs.WALLPAPER, "Colours & Gradient", "Presets, colours, strength and glow", false);
-        Rows.addTrailing(colours, Rows.chevron(c, pal));
-        colours.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                act.pushPane(new ColoursPane(c));
+                });
             }
-        });
-        ig.add(colours);
-        LinearLayout pk = Rows.row(c, pal, Glyphs.WIDGETS, "Icon pack", null, false);
-        packVal = Rows.value(c, pal, packSummary());
-        Rows.addTrailing(pk, packVal);
-        Rows.addTrailing(pk, Rows.chevron(c, pal));
-        pk.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                showPacks();
-            }
-        });
-        ig.add(pk);
-        badgeRow = Rows.row(c, pal, Glyphs.BELL, "Notification badges", badgeSummary(), false);
-        badgeVal = Rows.value(c, pal, badgeStyleName());
-        Rows.addTrailing(badgeRow, badgeVal);
-        Rows.addTrailing(badgeRow, Rows.chevron(c, pal));
-        badgeRow.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                showBadges();
-            }
-        });
-        ig.add(badgeRow);
-        ig.add(new Rows.SwitchRow(c, pal, Glyphs.TEXT, "Icon labels", "Show names under icons on Home", p.labels(),
-                new Ui.IosSwitch.Listener() {
-                    @Override
-                    public void onChanged(boolean on) {
-                        p.setLabels(on);
-                        surface().refreshLabels();
-                    }
-                }));
-        ig.add(Rows.sliderRow(c, pal, "Icon size", 44, 72, p.iconSizeDp(), " dp", new Rows.Slider.Listener() {
-            @Override
-            public void onValue(int v, boolean user) {
-            }
+            body.addView(styles, new LinearLayout.LayoutParams(-1, -2));
+            body.addView(Rows.footer(c, pal, "Material You tints icons with your wallpaper colours. Glass gives every icon a frosted tile."));
 
-            @Override
-            public void onStop(int v) {
-                if (v == p.iconSizeDp()) return;
-                p.setIconSizeDp(v);
-                surface().refreshIcons();
-            }
-        }), false);
-        ig.add(Rows.sliderRow(c, pal, "Label size", 10, 16, p.labelSizeSp(), " sp", new Rows.Slider.Listener() {
-            @Override
-            public void onValue(int v, boolean user) {
-            }
-
-            @Override
-            public void onStop(int v) {
-                if (v == p.labelSizeSp()) return;
-                p.setLabelSizeSp(v);
-                surface().refreshIcons();
-            }
-        }), false);
-        body.addView(Rows.pad(c, 12));
-        addGroup(ig);
-
-        // ---------------------------------------------------------- home screen
-        body.addView(section(c, "Home screen"));
-        Rows.Group hg = new Rows.Group(c, pal);
-        hg.add(segRow(c, "Theme", new String[]{"Cyan", "Material You", "Mono"}, p.theme(), new Rows.Choice() {
-            @Override
-            public void onChoice(int i) {
-                if (p.theme() == i) return;
-                p.setTheme(i);
-                HomeActivity.I.recreateInSettings(scroll.getScrollY());
-            }
-        }));
-        if (pal.night) {
-            hg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Aurora glow", "A soft band of aurora light in the backdrop behind Settings, Feeds and the reader", p.glow(),
+            Rows.Group ig = new Rows.Group(c, pal);
+            ig.add(new Rows.SwitchRow(c, pal, Glyphs.GRID, "Uniform tiles", "Same tile for every app; icons with their own background lose it", p.uniformIcons(),
                     new Ui.IosSwitch.Listener() {
                         @Override
                         public void onChanged(boolean on) {
-                            p.setGlow(on);
-                            HomeActivity.I.recreateInSettings(scroll.getScrollY());
+                            p.setUniformIcons(on);
+                            surface().refreshIcons();
+                            for (int k = 0; k < 3; k++) {
+                                if (styleCards[k] != null) styleCards[k].setBackground(styleBg(k));
+                            }
                         }
                     }));
+            ig.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Tinted glyphs", "Glass style: draw every icon in your accent colour on smoked glass", p.glassTint(),
+                    new Ui.IosSwitch.Listener() {
+                        @Override
+                        public void onChanged(boolean on) {
+                            p.setGlassTint(on);
+                            surface().refreshIcons();
+                            for (int k = 0; k < 3; k++) {
+                                if (styleCards[k] != null) styleCards[k].setBackground(styleBg(k));
+                            }
+                        }
+                    }));
+            ig.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Gradient glyphs", "Tinted glyphs blend your accent into a second hue", p.glassGradient(),
+                    new Ui.IosSwitch.Listener() {
+                        @Override
+                        public void onChanged(boolean on) {
+                            p.setGlassGradient(on);
+                            surface().refreshIcons();
+                            for (int k = 0; k < 3; k++) {
+                                if (styleCards[k] != null) styleCards[k].setBackground(styleBg(k));
+                            }
+                        }
+                    }));
+            LinearLayout colours = Rows.row(c, pal, Glyphs.WALLPAPER, "Colours & Gradient", "Presets, colours, strength and glow", false);
+            Rows.addTrailing(colours, Rows.chevron(c, pal));
+            colours.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    act.pushPane(new ColoursPane(c));
+                }
+            });
+            ig.add(colours);
+            LinearLayout pk = Rows.row(c, pal, Glyphs.WIDGETS, "Icon pack", null, false);
+            packVal = Rows.value(c, pal, packSummary());
+            Rows.addTrailing(pk, packVal);
+            Rows.addTrailing(pk, Rows.chevron(c, pal));
+            pk.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showPacks();
+                }
+            });
+            ig.add(pk);
+            badgeRow = Rows.row(c, pal, Glyphs.BELL, "Notification badges", badgeSummary(), false);
+            badgeVal = Rows.value(c, pal, badgeStyleName());
+            Rows.addTrailing(badgeRow, badgeVal);
+            Rows.addTrailing(badgeRow, Rows.chevron(c, pal));
+            badgeRow.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showBadges();
+                }
+            });
+            ig.add(badgeRow);
+            ig.add(new Rows.SwitchRow(c, pal, Glyphs.TEXT, "Icon labels", "Show names under icons on Home", p.labels(),
+                    new Ui.IosSwitch.Listener() {
+                        @Override
+                        public void onChanged(boolean on) {
+                            p.setLabels(on);
+                            surface().refreshLabels();
+                        }
+                    }));
+            ig.add(Rows.sliderRow(c, pal, "Icon size", 44, 72, p.iconSizeDp(), " dp", new Rows.Slider.Listener() {
+                @Override
+                public void onValue(int v, boolean user) {
+                }
+
+                @Override
+                public void onStop(int v) {
+                    if (v == p.iconSizeDp()) return;
+                    p.setIconSizeDp(v);
+                    surface().refreshIcons();
+                }
+            }), false);
+            ig.add(Rows.sliderRow(c, pal, "Label size", 10, 16, p.labelSizeSp(), " sp", new Rows.Slider.Listener() {
+                @Override
+                public void onValue(int v, boolean user) {
+                }
+
+                @Override
+                public void onStop(int v) {
+                    if (v == p.labelSizeSp()) return;
+                    p.setLabelSizeSp(v);
+                    surface().refreshIcons();
+                }
+            }), false);
+            body.addView(Rows.pad(c, 12));
+            addGroup(ig);
         }
-        hg.add(new Rows.SwitchRow(c, pal, Glyphs.PAGE, "Clock & feed card", "Big clock and a feed preview on the first page", p.clockHeader(),
-                new Ui.IosSwitch.Listener() {
-                    @Override
-                    public void onChanged(boolean on) {
-                        p.setClockHeader(on);
-                        surface().applyChrome();
-                    }
-                }));
-        hg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Tilt-reactive glass", "Light moves across glass as you tilt the phone",
-                p.getBool("tilt_glass", true), new Ui.IosSwitch.Listener() {
-                    @Override
-                    public void onChanged(boolean on) {
-                        p.putBool("tilt_glass", on);
-                        HomeActivity.I.updateTilt();
-                        surface().refreshIconWatch();
-                    }
-                }));
-        hg.add(new Rows.SwitchRow(c, pal, Glyphs.STACK, "Icon depth", "Glyphs float above the glass and shift as you tilt (with tilt-reactive glass)",
-                p.depth(), new Ui.IosSwitch.Listener() {
-                    @Override
-                    public void onChanged(boolean on) {
-                        p.putBool("icon_depth", on);
-                        surface().refreshIcons();
-                    }
-                }));
-        hg.add(new Rows.SwitchRow(c, pal, Glyphs.SEARCH, "Search pill", "A search bar above the dock", p.searchPill(),
-                new Ui.IosSwitch.Listener() {
-                    @Override
-                    public void onChanged(boolean on) {
-                        p.setSearchPill(on);
-                        surface().applyChrome();
-                    }
-                }));
-        hg.add(segRow(c, "Columns", new String[]{"3", "4", "5", "6"}, p.homeCols() - 3, new Rows.Choice() {
-            @Override
-            public void onChoice(int i) {
-                p.setHomeCols(i + 3);
-                surface().applyGrid();
+
+        // ---------------------------------------------------------- home screen
+        if (shows("Home screen")) {
+            body.addView(section(c, "Home screen"));
+            Rows.Group hg = new Rows.Group(c, pal);
+            hg.add(segRow(c, "Theme", new String[]{"Cyan", "Material You", "Mono"}, p.theme(), new Rows.Choice() {
+                @Override
+                public void onChoice(int i) {
+                    if (p.theme() == i) return;
+                    p.setTheme(i);
+                    HomeActivity.I.recreateInSettings(page, scroll.getScrollY());
+                }
+            }));
+            if (pal.night) {
+                hg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Aurora glow", "A soft band of light behind Settings, Feeds and the reader", p.glow(),
+                        new Ui.IosSwitch.Listener() {
+                            @Override
+                            public void onChanged(boolean on) {
+                                p.setGlow(on);
+                                HomeActivity.I.recreateInSettings(page, scroll.getScrollY());
+                            }
+                        }));
             }
-        }), false);
-        hg.add(segRow(c, "Rows", new String[]{"4", "5", "6", "7", "8"}, p.homeRows() - 4, new Rows.Choice() {
-            @Override
-            public void onChoice(int i) {
-                p.setHomeRows(i + 4);
-                surface().applyGrid();
-            }
-        }), false);
-        hg.add(new Rows.SwitchRow(c, pal, Glyphs.GRID, "Folders", "Drop one app on another to make a folder", p.folders(),
-                new Ui.IosSwitch.Listener() {
-                    @Override
-                    public void onChanged(boolean on) {
-                        p.setFolders(on);
-                    }
-                }));
-        LinearLayout dt = Rows.row(c, pal, Glyphs.SEARCH, "Double-tap Home", null, false);
-        dtVal = Rows.value(c, pal, doubleTapSummary());
-        Rows.addTrailing(dt, dtVal);
-        Rows.addTrailing(dt, Rows.chevron(c, pal));
-        dt.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                showDoubleTap();
-            }
-        });
-        hg.add(dt);
-        addGroup(hg);
-        body.addView(Rows.footer(c, pal, "Changing the grid moves anything that no longer fits to the next page. "
-                + "Double-tapping empty space on Home opens your assistant."));
+            hg.add(new Rows.SwitchRow(c, pal, Glyphs.PAGE, "Clock & feed card", "Big clock and a feed preview on the first page", p.clockHeader(),
+                    new Ui.IosSwitch.Listener() {
+                        @Override
+                        public void onChanged(boolean on) {
+                            p.setClockHeader(on);
+                            surface().applyChrome();
+                        }
+                    }));
+            hg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Tilt-reactive glass", "Light moves across glass as you tilt the phone",
+                    p.getBool("tilt_glass", true), new Ui.IosSwitch.Listener() {
+                        @Override
+                        public void onChanged(boolean on) {
+                            p.putBool("tilt_glass", on);
+                            HomeActivity.I.updateTilt();
+                            surface().refreshIconWatch();
+                        }
+                    }));
+            hg.add(new Rows.SwitchRow(c, pal, Glyphs.STACK, "Icon depth", "Glyphs float above the glass and shift as you tilt (with tilt-reactive glass)",
+                    p.depth(), new Ui.IosSwitch.Listener() {
+                        @Override
+                        public void onChanged(boolean on) {
+                            p.putBool("icon_depth", on);
+                            surface().refreshIcons();
+                        }
+                    }));
+            hg.add(new Rows.SwitchRow(c, pal, Glyphs.SEARCH, "Search pill", "A search bar above the dock", p.searchPill(),
+                    new Ui.IosSwitch.Listener() {
+                        @Override
+                        public void onChanged(boolean on) {
+                            p.setSearchPill(on);
+                            surface().applyChrome();
+                        }
+                    }));
+            hg.add(segRow(c, "Columns", new String[]{"3", "4", "5", "6"}, p.homeCols() - 3, new Rows.Choice() {
+                @Override
+                public void onChoice(int i) {
+                    p.setHomeCols(i + 3);
+                    surface().applyGrid();
+                }
+            }), false);
+            hg.add(segRow(c, "Rows", new String[]{"4", "5", "6", "7", "8"}, p.homeRows() - 4, new Rows.Choice() {
+                @Override
+                public void onChoice(int i) {
+                    p.setHomeRows(i + 4);
+                    surface().applyGrid();
+                }
+            }), false);
+            hg.add(new Rows.SwitchRow(c, pal, Glyphs.GRID, "Folders", "Drop one app on another to make a folder", p.folders(),
+                    new Ui.IosSwitch.Listener() {
+                        @Override
+                        public void onChanged(boolean on) {
+                            p.setFolders(on);
+                        }
+                    }));
+            LinearLayout dt = Rows.row(c, pal, Glyphs.SEARCH, "Double-tap Home", null, false);
+            dtVal = Rows.value(c, pal, doubleTapSummary());
+            Rows.addTrailing(dt, dtVal);
+            Rows.addTrailing(dt, Rows.chevron(c, pal));
+            dt.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showDoubleTap();
+                }
+            });
+            hg.add(dt);
+            addGroup(hg);
+            body.addView(Rows.footer(c, pal, "Changing the grid moves anything that no longer fits to the next page. "
+                    + "Double-tapping empty space on Home opens your assistant."));
+        }
 
         // ---------------------------------------------------------- drawer
-        body.addView(section(c, "App drawer"));
-        Rows.Group dg = new Rows.Group(c, pal);
-        LinearLayout segRow = new LinearLayout(c);
-        segRow.setOrientation(LinearLayout.VERTICAL);
-        segRow.setPadding(Util.dp(c, 16), Util.dp(c, 12), Util.dp(c, 16), Util.dp(c, 12));
-        TextView lbl = Ui.text(c, "Layout", 16f, pal.text, Ui.medium());
-        segRow.addView(lbl);
-        Rows.Segmented seg = new Rows.Segmented(c, pal, new String[]{"Categories", "A–Z"}, p.drawerMode(), new Rows.Choice() {
-            @Override
-            public void onChoice(int i) {
-                p.setDrawerMode(i);
-                surface().drawer.reload();
-            }
-        });
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, Util.dp(c, 34));
-        slp.topMargin = Util.dp(c, 10);
-        segRow.addView(seg, slp);
-        dg.add(segRow, false);
-        LinearLayout colRow = new LinearLayout(c);
-        colRow.setOrientation(LinearLayout.VERTICAL);
-        colRow.setPadding(Util.dp(c, 16), Util.dp(c, 12), Util.dp(c, 16), Util.dp(c, 12));
-        colRow.addView(Ui.text(c, "Columns", 16f, pal.text, Ui.medium()));
-        Rows.Segmented cols = new Rows.Segmented(c, pal, new String[]{"3", "4", "5", "6"}, p.drawerColumns() - 3, new Rows.Choice() {
-            @Override
-            public void onChoice(int i) {
-                p.setDrawerColumns(i + 3);
-                surface().drawer.reload();
-            }
-        });
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, Util.dp(c, 34));
-        clp.topMargin = Util.dp(c, 10);
-        colRow.addView(cols, clp);
-        dg.add(colRow, false);
-        dg.add(new Rows.SwitchRow(c, pal, Glyphs.GRID, "Categories", "Category chips and groups; off shows all your apps in one grid",
-                p.drawerCategories(), new Ui.IosSwitch.Listener() {
-                    @Override
-                    public void onChanged(boolean on) {
-                        p.putBool("drawer_categories", on);
-                        surface().drawer.reload();
-                    }
-                }));
-        dg.add(new Rows.SwitchRow(c, pal, Glyphs.SEARCH, "Search at the bottom", "Search and categories sit in a glass bar within thumb reach", p.drawerSearchBottom(),
-                new Ui.IosSwitch.Listener() {
-                    @Override
-                    public void onChanged(boolean on) {
-                        p.setDrawerSearchBottom(on);
-                        surface().drawer.applyLayout();
-                    }
-                }));
-        LinearLayout hidden = Rows.row(c, pal, Glyphs.EYEOFF, "Hidden apps", hiddenSummary(), false);
-        Rows.addTrailing(hidden, Rows.chevron(c, pal));
-        hidden.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                act.pushPane(new HiddenAppsPane(c));
-            }
-        });
-        dg.add(hidden);
-        hiddenRow = hidden;
-        LinearLayout ps = Rows.row(c, pal, Glyphs.EYEOFF, "Private space", LauncherApp.I.apps.privateStatus(), false);
-        ps.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (!LauncherApp.I.apps.openPrivateSettings(act)) Util.toast(c, LauncherApp.I.apps.privateStatus());
-            }
-        });
-        dg.add(ps);
-        addGroup(dg);
+        if (shows("App drawer")) {
+            body.addView(section(c, "App drawer"));
+            Rows.Group dg = new Rows.Group(c, pal);
+            LinearLayout segRow = new LinearLayout(c);
+            segRow.setOrientation(LinearLayout.VERTICAL);
+            segRow.setPadding(Util.dp(c, 16), Util.dp(c, 12), Util.dp(c, 16), Util.dp(c, 12));
+            TextView lbl = Ui.text(c, "Layout", 16f, pal.text, Ui.medium());
+            segRow.addView(lbl);
+            Rows.Segmented seg = new Rows.Segmented(c, pal, new String[]{"Categories", "A–Z"}, p.drawerMode(), new Rows.Choice() {
+                @Override
+                public void onChoice(int i) {
+                    p.setDrawerMode(i);
+                    surface().drawer.reload();
+                }
+            });
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, Util.dp(c, 34));
+            slp.topMargin = Util.dp(c, 10);
+            segRow.addView(seg, slp);
+            dg.add(segRow, false);
+            LinearLayout colRow = new LinearLayout(c);
+            colRow.setOrientation(LinearLayout.VERTICAL);
+            colRow.setPadding(Util.dp(c, 16), Util.dp(c, 12), Util.dp(c, 16), Util.dp(c, 12));
+            colRow.addView(Ui.text(c, "Columns", 16f, pal.text, Ui.medium()));
+            Rows.Segmented cols = new Rows.Segmented(c, pal, new String[]{"3", "4", "5", "6"}, p.drawerColumns() - 3, new Rows.Choice() {
+                @Override
+                public void onChoice(int i) {
+                    p.setDrawerColumns(i + 3);
+                    surface().drawer.reload();
+                }
+            });
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, Util.dp(c, 34));
+            clp.topMargin = Util.dp(c, 10);
+            colRow.addView(cols, clp);
+            dg.add(colRow, false);
+            dg.add(new Rows.SwitchRow(c, pal, Glyphs.GRID, "Categories", "Category chips and groups; off shows all your apps in one grid",
+                    p.drawerCategories(), new Ui.IosSwitch.Listener() {
+                        @Override
+                        public void onChanged(boolean on) {
+                            p.putBool("drawer_categories", on);
+                            surface().drawer.reload();
+                        }
+                    }));
+            dg.add(new Rows.SwitchRow(c, pal, Glyphs.SEARCH, "Search at the bottom", "Search and categories sit in a glass bar within thumb reach", p.drawerSearchBottom(),
+                    new Ui.IosSwitch.Listener() {
+                        @Override
+                        public void onChanged(boolean on) {
+                            p.setDrawerSearchBottom(on);
+                            surface().drawer.applyLayout();
+                        }
+                    }));
+            LinearLayout hidden = Rows.row(c, pal, Glyphs.EYEOFF, "Hidden apps", hiddenSummary(), false);
+            Rows.addTrailing(hidden, Rows.chevron(c, pal));
+            hidden.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    act.pushPane(new HiddenAppsPane(c));
+                }
+            });
+            dg.add(hidden);
+            hiddenRow = hidden;
+            LinearLayout ps = Rows.row(c, pal, Glyphs.EYEOFF, "Private space", LauncherApp.I.apps.privateStatus(), false);
+            ps.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (!LauncherApp.I.apps.openPrivateSettings(act)) Util.toast(c, LauncherApp.I.apps.privateStatus());
+                }
+            });
+            dg.add(ps);
+            addGroup(dg);
+        }
 
         // ---------------------------------------------------------- search
-        body.addView(section(c, "Search"));
-        Rows.Group sg = new Rows.Group(c, pal);
-        final LinearLayout engine = Rows.row(c, pal, Glyphs.SEARCH, "Search engine", null, false);
-        final TextView engVal = Rows.value(c, pal, SearchEngines.displayName(SearchEngines.current()));
-        Rows.addTrailing(engine, engVal);
-        Rows.addTrailing(engine, Rows.chevron(c, pal));
-        engine.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                showEngines(engVal);
-            }
-        });
-        sg.add(engine);
-        sg.add(new Rows.SwitchRow(c, pal, Glyphs.TEXT, "Web suggestions", "Ask the engine for suggestions as you type",
-                p.webSuggestions(), new Ui.IosSwitch.Listener() {
-                    @Override
-                    public void onChanged(boolean on) {
-                        p.setWebSuggestions(on);
-                    }
-                }));
-        addGroup(sg);
-        body.addView(Rows.footer(c, pal, "Suggestions are off by default. When on, what you type is sent to the search engine."));
-        body.addView(Rows.pad(c, 6));
-        Rows.Group src = new Rows.Group(c, pal);
-        src.add(new Rows.SwitchRow(c, pal, Glyphs.INFO, "Contacts", null, p.searchContacts(), new Ui.IosSwitch.Listener() {
-            @Override
-            public void onChanged(boolean on) {
-                p.setSearchContacts(on);
-            }
-        }));
-        src.add(new Rows.SwitchRow(c, pal, Glyphs.PAGE, "Messages", null, p.searchMessages(), new Ui.IosSwitch.Listener() {
-            @Override
-            public void onChanged(boolean on) {
-                p.setSearchMessages(on);
-            }
-        }));
-        src.add(new Rows.SwitchRow(c, pal, Glyphs.PAGE, "Files", null, p.searchFiles(), new Ui.IosSwitch.Listener() {
-            @Override
-            public void onChanged(boolean on) {
-                p.setSearchFiles(on);
-            }
-        }));
-        LinearLayout folders = Rows.row(c, pal, Glyphs.LIST, "Folders to search", folderSummary(), false);
-        Rows.addTrailing(folders, Rows.chevron(c, pal));
-        folders.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                showFolders();
-            }
-        });
-        src.add(folders);
-        foldersRow = folders;
-        addGroup(src);
-        body.addView(Rows.footer(c, pal, "Contacts and messages ask for permission the first time you search. "
-                + "Files are only searched in folders you choose."));
+        if (shows("Search")) {
+            body.addView(section(c, "Search"));
+            Rows.Group sg = new Rows.Group(c, pal);
+            final LinearLayout engine = Rows.row(c, pal, Glyphs.SEARCH, "Search engine", null, false);
+            final TextView engVal = Rows.value(c, pal, SearchEngines.displayName(SearchEngines.current()));
+            Rows.addTrailing(engine, engVal);
+            Rows.addTrailing(engine, Rows.chevron(c, pal));
+            engine.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showEngines(engVal);
+                }
+            });
+            sg.add(engine);
+            sg.add(new Rows.SwitchRow(c, pal, Glyphs.TEXT, "Web suggestions", "Ask the engine for suggestions as you type",
+                    p.webSuggestions(), new Ui.IosSwitch.Listener() {
+                        @Override
+                        public void onChanged(boolean on) {
+                            p.setWebSuggestions(on);
+                        }
+                    }));
+            addGroup(sg);
+            body.addView(Rows.footer(c, pal, "Suggestions are off by default. When on, what you type is sent to the search engine."));
+            body.addView(Rows.pad(c, 6));
+            Rows.Group src = new Rows.Group(c, pal);
+            src.add(new Rows.SwitchRow(c, pal, Glyphs.INFO, "Contacts", null, p.searchContacts(), new Ui.IosSwitch.Listener() {
+                @Override
+                public void onChanged(boolean on) {
+                    p.setSearchContacts(on);
+                }
+            }));
+            src.add(new Rows.SwitchRow(c, pal, Glyphs.PAGE, "Messages", null, p.searchMessages(), new Ui.IosSwitch.Listener() {
+                @Override
+                public void onChanged(boolean on) {
+                    p.setSearchMessages(on);
+                }
+            }));
+            src.add(new Rows.SwitchRow(c, pal, Glyphs.PAGE, "Files", null, p.searchFiles(), new Ui.IosSwitch.Listener() {
+                @Override
+                public void onChanged(boolean on) {
+                    p.setSearchFiles(on);
+                }
+            }));
+            LinearLayout folders = Rows.row(c, pal, Glyphs.LIST, "Folders to search", folderSummary(), false);
+            Rows.addTrailing(folders, Rows.chevron(c, pal));
+            folders.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showFolders();
+                }
+            });
+            src.add(folders);
+            foldersRow = folders;
+            addGroup(src);
+            body.addView(Rows.footer(c, pal, "Contacts and messages ask for permission the first time you search. "
+                    + "Files are only searched in folders you choose."));
+        }
 
         // ---------------------------------------------------------- quick note
-        body.addView(section(c, "Quick Note"));
-        Rows.Group ng = new Rows.Group(c, pal);
-        ng.add(segRow(c, "New lines go to", new String[]{"Top", "Bottom"}, p.noteTop() ? 0 : 1, new Rows.Choice() {
-            @Override
-            public void onChoice(int i) {
-                p.setNoteTop(i == 0);
-            }
-        }));
-        noteBarRow = new Rows.SwitchRow(c, pal, Glyphs.NOTE, "Note in notifications", "Keeps a Quick note box in the shade: tap Jot and type, in any app", NoteBar.on(c),
-                new Ui.IosSwitch.Listener() {
-                    @Override
-                    public void onChanged(boolean on) {
-                        if (on) act.turnOnNoteBar();
-                        else NoteBar.set(c, false);
-                    }
-                });
-        ng.add(noteBarRow);
-        LinearLayout tiles = Rows.row(c, pal, Glyphs.GRID, "Add Quick Settings tiles", "Quick note opens a note box over any app. Note in shade turns the notification on and off.", false);
-        tiles.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                addNoteTiles();
-            }
-        });
-        ng.add(tiles);
-        addGroup(ng);
-        body.addView(Rows.footer(c, pal, "Also: share text to Save to Prism, or choose Add to note after selecting text in any app. "
-                + "Lines go to the note you last wrote in."));
+        if (shows("Quick Note")) {
+            body.addView(section(c, "Quick Note"));
+            Rows.Group ng = new Rows.Group(c, pal);
+            ng.add(segRow(c, "New lines go to", new String[]{"Top", "Bottom"}, p.noteTop() ? 0 : 1, new Rows.Choice() {
+                @Override
+                public void onChoice(int i) {
+                    p.setNoteTop(i == 0);
+                }
+            }));
+            noteBarRow = new Rows.SwitchRow(c, pal, Glyphs.NOTE, "Note in notifications", "Keeps a Quick note box in the shade: tap Jot and type, in any app", NoteBar.on(c),
+                    new Ui.IosSwitch.Listener() {
+                        @Override
+                        public void onChanged(boolean on) {
+                            if (on) act.turnOnNoteBar();
+                            else NoteBar.set(c, false);
+                        }
+                    });
+            ng.add(noteBarRow);
+            LinearLayout tiles = Rows.row(c, pal, Glyphs.GRID, "Add Quick Settings tiles", "Quick note opens a note box over any app. Note in shade turns the notification on and off.", false);
+            tiles.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    addNoteTiles();
+                }
+            });
+            ng.add(tiles);
+            addGroup(ng);
+            body.addView(Rows.footer(c, pal, "Also: share text to Save to Prism, or choose Add to note after selecting text in any app. "
+                    + "Lines go to the note you last wrote in."));
+        }
 
         // ---------------------------------------------------------- feed
-        body.addView(section(c, "Feed"));
-        Rows.Group fg = new Rows.Group(c, pal);
-        LinearLayout feeds = Rows.row(c, pal, Glyphs.RSS, "Manage feeds", feedSummary(), false);
-        Rows.addTrailing(feeds, Rows.chevron(c, pal));
-        feeds.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                act.openFeedManager();
-            }
-        });
-        fg.add(feeds);
-        feedsRow = feeds;
-        fg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Show images", null, p.feedImages(), new Ui.IosSwitch.Listener() {
-            @Override
-            public void onChanged(boolean on) {
-                p.setFeedImages(on);
-                LauncherApp.I.feedDb.changed();
-            }
-        }));
-        addGroup(fg);
+        if (shows("Feed")) {
+            body.addView(section(c, "Feed"));
+            Rows.Group fg = new Rows.Group(c, pal);
+            LinearLayout feeds = Rows.row(c, pal, Glyphs.RSS, "Manage feeds", feedSummary(), false);
+            Rows.addTrailing(feeds, Rows.chevron(c, pal));
+            feeds.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    act.openFeedManager();
+                }
+            });
+            fg.add(feeds);
+            feedsRow = feeds;
+            fg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Show images", null, p.feedImages(), new Ui.IosSwitch.Listener() {
+                @Override
+                public void onChanged(boolean on) {
+                    p.setFeedImages(on);
+                    LauncherApp.I.feedDb.changed();
+                }
+            }));
+            addGroup(fg);
+        }
 
         // ---------------------------------------------------------- general
-        body.addView(Rows.sectionHeader(c, pal, "Motion"));
-        Rows.Group mg = new Rows.Group(c, pal);
-        mg.add(new Rows.SwitchRow(c, pal, Glyphs.GRID, "Settle-in", "Home icons ease in when you unlock or come back from an app",
-                p.settleAnim(), new Ui.IosSwitch.Listener() {
-                    @Override
-                    public void onChanged(boolean on) {
-                        p.putBool("settle_anim", on);
-                    }
-                }));
-        mg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Wallpaper parallax", "The wallpaper drifts as you swipe between pages, if it supports scrolling",
-                p.parallax(), new Ui.IosSwitch.Listener() {
-                    @Override
-                    public void onChanged(boolean on) {
-                        p.putBool("wall_parallax", on);
-                        surface().updateWallpaperOffset(true);
-                    }
-                }));
-        mg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Moving aurora", "The glow behind the feed, drawer and search drifts slowly; off keeps it still and saves a little battery",
-                p.auroraMotion(), new Ui.IosSwitch.Listener() {
-                    @Override
-                    public void onChanged(boolean on) {
-                        p.putBool("aurora_motion", on);
-                        if (on) surface().resumeAurora();
-                    }
-                }));
-        mg.add(new Rows.SwitchRow(c, pal, Glyphs.BOLT, "Charging glow", "A pulse of light rises through the dock when you plug in",
-                p.getBool("charge_glow", true), new Ui.IosSwitch.Listener() {
-                    @Override
-                    public void onChanged(boolean on) {
-                        p.putBool("charge_glow", on);
-                    }
-                }));
-        mg.add(new Rows.SwitchRow(c, pal, Glyphs.ARROWUP, "Glyph lift", "Opening an app from Home lifts its glyph off the glass first",
-                p.launchLift(), new Ui.IosSwitch.Listener() {
-                    @Override
-                    public void onChanged(boolean on) {
-                        p.putBool("launch_lift", on);
-                    }
-                }));
-        mg.add(new Rows.SwitchRow(c, pal, Glyphs.LIST, "Drawer wave", "Rows rise in a short wave as the app drawer opens",
-                p.drawerWave(), new Ui.IosSwitch.Listener() {
-                    @Override
-                    public void onChanged(boolean on) {
-                        p.putBool("drawer_wave", on);
-                    }
-                }));
-        addGroup(mg);
-        body.addView(Rows.footer(c, pal, "Android's own \"Remove animations\" setting turns all of these off."));
+        if (shows("Motion")) {
+            body.addView(section(c, "Motion"));
+            Rows.Group mg = new Rows.Group(c, pal);
+            mg.add(new Rows.SwitchRow(c, pal, Glyphs.GRID, "Settle-in", "Home icons ease in when you unlock or come back from an app",
+                    p.settleAnim(), new Ui.IosSwitch.Listener() {
+                        @Override
+                        public void onChanged(boolean on) {
+                            p.putBool("settle_anim", on);
+                        }
+                    }));
+            mg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Wallpaper parallax", "The wallpaper drifts as you swipe between pages, if it supports scrolling",
+                    p.parallax(), new Ui.IosSwitch.Listener() {
+                        @Override
+                        public void onChanged(boolean on) {
+                            p.putBool("wall_parallax", on);
+                            surface().updateWallpaperOffset(true);
+                        }
+                    }));
+            mg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Moving aurora", "The glow behind the feed, drawer and search drifts slowly; off keeps it still and saves a little battery",
+                    p.auroraMotion(), new Ui.IosSwitch.Listener() {
+                        @Override
+                        public void onChanged(boolean on) {
+                            p.putBool("aurora_motion", on);
+                            if (on) surface().resumeAurora();
+                        }
+                    }));
+            mg.add(new Rows.SwitchRow(c, pal, Glyphs.BOLT, "Charging glow", "A pulse of light rises through the dock when you plug in",
+                    p.getBool("charge_glow", true), new Ui.IosSwitch.Listener() {
+                        @Override
+                        public void onChanged(boolean on) {
+                            p.putBool("charge_glow", on);
+                        }
+                    }));
+            mg.add(new Rows.SwitchRow(c, pal, Glyphs.ARROWUP, "Glyph lift", "Opening an app from Home lifts its glyph off the glass first",
+                    p.launchLift(), new Ui.IosSwitch.Listener() {
+                        @Override
+                        public void onChanged(boolean on) {
+                            p.putBool("launch_lift", on);
+                        }
+                    }));
+            mg.add(new Rows.SwitchRow(c, pal, Glyphs.LIST, "Drawer wave", "Rows rise in a short wave as the app drawer opens",
+                    p.drawerWave(), new Ui.IosSwitch.Listener() {
+                        @Override
+                        public void onChanged(boolean on) {
+                            p.putBool("drawer_wave", on);
+                        }
+                    }));
+            addGroup(mg);
+            body.addView(Rows.footer(c, pal, "Android's own \"Remove animations\" setting turns all of these off."));
+        }
 
-        body.addView(Rows.sectionHeader(c, pal, "General"));
-        Rows.Group gg = new Rows.Group(c, pal);
-        gg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Background blur", "Blur the wallpaper behind the drawer and feed",
-                p.blur(), new Ui.IosSwitch.Listener() {
-                    @Override
-                    public void onChanged(boolean on) {
-                        p.setBlur(on);
-                        act.applyBlurPref();
-                    }
-                }));
-        gg.add(new Rows.SwitchRow(c, pal, Glyphs.MOREH, "Haptic feedback", null, p.haptics(), new Ui.IosSwitch.Listener() {
-            @Override
-            public void onChanged(boolean on) {
-                p.setHaptics(on);
-            }
-        }));
-        LinearLayout el = Rows.row(c, pal, Glyphs.INFO, "Error log", "Crashes are kept here on the phone, to share if something breaks", false);
-        Rows.addTrailing(el, Rows.chevron(c, pal));
-        el.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                ErrorLog.show(c);
-            }
-        });
-        gg.add(el);
-        LinearLayout wp = Rows.row(c, pal, Glyphs.WALLPAPER, "Wallpaper", null, false);
-        wp.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                act.openWallpaper();
-            }
-        });
-        gg.add(wp);
-        LinearLayout def = Rows.row(c, pal, Glyphs.GRID, "Default home app", "Make Prism your launcher", false);
-        def.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                act.startSafely(new Intent(Settings.ACTION_HOME_SETTINGS));
-            }
-        });
-        gg.add(def);
-        LinearLayout reset = Rows.row(c, pal, Glyphs.REFRESH, "Reset Home layout", null, true);
-        reset.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                Prompts.confirm(c, "Reset Home?", "Icons and widgets return to their defaults. Your apps are not affected.",
-                        "Reset", new Runnable() {
-                            @Override
-                            public void run() {
-                                surface().resetHome();
-                            }
-                        }).show();
-            }
-        });
-        gg.add(reset);
-        addGroup(gg);
+        if (shows("General")) {
+            body.addView(section(c, "General"));
+            Rows.Group gg = new Rows.Group(c, pal);
+            gg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Background blur", "Blur the wallpaper behind the drawer and feed",
+                    p.blur(), new Ui.IosSwitch.Listener() {
+                        @Override
+                        public void onChanged(boolean on) {
+                            p.setBlur(on);
+                            act.applyBlurPref();
+                        }
+                    }));
+            gg.add(new Rows.SwitchRow(c, pal, Glyphs.MOREH, "Haptic feedback", null, p.haptics(), new Ui.IosSwitch.Listener() {
+                @Override
+                public void onChanged(boolean on) {
+                    p.setHaptics(on);
+                }
+            }));
+            LinearLayout el = Rows.row(c, pal, Glyphs.INFO, "Error log", "Crashes are kept here on the phone, to share if something breaks", false);
+            Rows.addTrailing(el, Rows.chevron(c, pal));
+            el.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    ErrorLog.show(c);
+                }
+            });
+            gg.add(el);
+            LinearLayout wp = Rows.row(c, pal, Glyphs.WALLPAPER, "Wallpaper", null, false);
+            wp.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    act.openWallpaper();
+                }
+            });
+            gg.add(wp);
+            LinearLayout def = Rows.row(c, pal, Glyphs.GRID, "Default home app", "Make Prism your launcher", false);
+            def.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    act.startSafely(new Intent(Settings.ACTION_HOME_SETTINGS));
+                }
+            });
+            gg.add(def);
+            LinearLayout reset = Rows.row(c, pal, Glyphs.REFRESH, "Reset Home layout", null, true);
+            reset.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Prompts.confirm(c, "Reset Home?", "Icons and widgets return to their defaults. Your apps are not affected.",
+                            "Reset", new Runnable() {
+                                @Override
+                                public void run() {
+                                    surface().resetHome();
+                                }
+                            }).show();
+                }
+            });
+            gg.add(reset);
+            addGroup(gg);
 
-        body.addView(Rows.sectionHeader(c, pal, "Backup"));
-        Rows.Group bg = new Rows.Group(c, pal);
-        LinearLayout bk = Rows.row(c, pal, Glyphs.EXPORT, "Back up…", "Settings, Home layout, feeds, saved articles, custom icons", false);
-        bk.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-                i.addCategory(Intent.CATEGORY_OPENABLE);
-                i.setType("application/json");
-                i.putExtra(Intent.EXTRA_TITLE, "prism-backup.json");
-                HomeActivity.I.startForResult(i, REQ_BACKUP);
-            }
-        });
-        bg.add(bk);
-        LinearLayout rs = Rows.row(c, pal, Glyphs.IMPORT, "Restore…", "Replaces current settings and layout", false);
-        rs.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                i.addCategory(Intent.CATEGORY_OPENABLE);
-                i.setType("*/*");
-                HomeActivity.I.startForResult(i, REQ_RESTORE);
-            }
-        });
-        bg.add(rs);
-        addGroup(bg);
-        body.addView(Rows.footer(c, pal, "Widgets keep their place and size. After restoring onto a new install, tap each one on Home to set it up again."));
+            body.addView(Rows.sectionHeader(c, pal, "Backup"));
+            Rows.Group bg = new Rows.Group(c, pal);
+            LinearLayout bk = Rows.row(c, pal, Glyphs.EXPORT, "Back up…", "Settings, Home layout, feeds, saved articles, custom icons", false);
+            bk.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("application/json");
+                    i.putExtra(Intent.EXTRA_TITLE, "prism-backup.json");
+                    HomeActivity.I.startForResult(i, REQ_BACKUP);
+                }
+            });
+            bg.add(bk);
+            LinearLayout rs = Rows.row(c, pal, Glyphs.IMPORT, "Restore…", "Replaces current settings and layout", false);
+            rs.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("*/*");
+                    HomeActivity.I.startForResult(i, REQ_RESTORE);
+                }
+            });
+            bg.add(rs);
+            addGroup(bg);
+            body.addView(Rows.footer(c, pal, "Widgets keep their place and size. After restoring onto a new install, tap each one on Home to set it up again."));
+        }
 
-        TextView about = Ui.text(c, "Prism Launcher 3.13.1", 12.5f, pal.text3, null);
-        about.setGravity(Gravity.CENTER);
-        about.setPadding(0, Util.dp(c, 26), 0, 0);
-        body.addView(about, new LinearLayout.LayoutParams(-1, -2));
+        if (shows("General")) {
+            String ver = "";
+            try {
+                String vn = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName;
+                if (vn != null) ver = " " + vn;
+            } catch (Exception ignored) {
+            }
+            TextView about = Ui.text(c, "Prism Launcher" + ver, 12.5f, pal.text3, null);
+            about.setGravity(Gravity.CENTER);
+            about.setPadding(0, Util.dp(c, 26), 0, 0);
+            body.addView(about, new LinearLayout.LayoutParams(-1, -2));
+        }
     }
 
     private LinearLayout badgeRow;
@@ -1143,7 +1196,7 @@ public class SettingsView extends ListPane {
         return v;
     }
 
-    private static TextView findText(android.view.ViewGroup g, String title) {
+    static TextView findText(android.view.ViewGroup g, String title) {
         for (int i = 0; i < g.getChildCount(); i++) {
             View c = g.getChildAt(i);
             if (c instanceof TextView && title.equalsIgnoreCase(String.valueOf(((TextView) c).getText()))) return (TextView) c;

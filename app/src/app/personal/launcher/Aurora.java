@@ -82,20 +82,34 @@ final class Aurora {
         cv.drawCircle(x, cy, r, p);
     }
 
-    /** A screen title in the Open style: capitals, widely spaced, light. */
+    /** A screen title in the Open style: Michroma capitals, widely spaced; long titles wrap. */
     static TextView title(Context c, String s, float sizeSp) {
-        TextView t = Ui.text(c, s.toUpperCase(java.util.Locale.ROOT), sizeSp, TITLE, Fonts.ui(400));
-        t.setLetterSpacing(0.16f);
-        t.setSingleLine(true);
-        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        TextView t = Ui.text(c, s.toUpperCase(java.util.Locale.ROOT), sizeSp, TITLE, Fonts.michroma());
+        t.setLetterSpacing(0.14f);
+        t.setLineSpacing(Util.dpf(c, 4f), 1f);
         return t;
     }
 
-    /** A small section label: capitals, very widely spaced. */
+    /** A small label: Michroma capitals, very widely spaced (section names, app-bar titles). */
     static TextView label(Context c, String s) {
-        TextView t = Ui.text(c, s.toUpperCase(java.util.Locale.ROOT), 11f, LABEL, Fonts.ui(500));
-        t.setLetterSpacing(0.3f);
+        return label(c, s, 10f);
+    }
+
+    static TextView label(Context c, String s, float sizeSp) {
+        TextView t = Ui.text(c, s.toUpperCase(java.util.Locale.ROOT), sizeSp, LABEL, Fonts.michroma());
+        t.setLetterSpacing(0.32f);
         return t;
+    }
+
+    /** Puts the Aurora fonts on a screen: Sora for every text that isn't Michroma, now and after each layout. */
+    static void fonts(final android.view.View root) {
+        Fonts.applySora(root);
+        root.getViewTreeObserver().addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+            @Override
+            public void onGlobalLayout() {
+                Fonts.applySora(root);
+            }
+        });
     }
 
     /** A raised panel (sheets, menus, dialogs): the Discovery window's teal-slate glass, a pale edge. */
