@@ -385,6 +385,7 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
         if (f.error != null && f.error.length() > 0) sub.append("Couldn’t refresh – ").append(f.error);
         else {
             sub.append(f.unread > 0 ? f.unread + " unread" : "Up to date");
+            if (f.muted) sub.append("  ·  Muted in All");
             if (f.category != null && f.category.length() > 0) sub.append("  ·  ").append(f.category);
         }
         LinearLayout r = Rows.row(c, pal, Glyphs.RSS, f.displayTitle(), sub.toString(), false);
@@ -436,6 +437,14 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
                     }
                 });
         s.body.addView(sw, new LinearLayout.LayoutParams(-1, -2));
+        Rows.SwitchRow showAll = new Rows.SwitchRow(c, pal, Glyphs.EYE, "Show in All", "Off mutes it: its articles stay under its own chip", !f.muted,
+                new Ui.IosSwitch.Listener() {
+                    @Override
+                    public void onChanged(boolean on) {
+                        db.setMuted(f.id, !on);
+                    }
+                });
+        s.body.addView(showAll, new LinearLayout.LayoutParams(-1, -2));
         s.row(Glyphs.PENCIL, "Rename", null, false, new Runnable() {
             @Override
             public void run() {

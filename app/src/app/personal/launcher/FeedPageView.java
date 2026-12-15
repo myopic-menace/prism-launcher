@@ -430,16 +430,24 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
             scope = "";
             load();
         }
-        addChip("All", "", scope.length() == 0);
-        for (String cat : cats) addChip(cat, "c:" + cat, scope.equals("c:" + cat));
-        for (Feed f : feeds) addChip(f.displayTitle(), "f:" + f.id, scope.equals("f:" + f.id));
+        addChip("All", "", scope.length() == 0, false);
+        for (String cat : cats) addChip(cat, "c:" + cat, scope.equals("c:" + cat), false);
+        // muted feeds come last, dimmed with a small crossed-out eye, so they're easy to find and unmute
+        for (Feed f : feeds) if (!f.muted) addChip(f.displayTitle(), "f:" + f.id, scope.equals("f:" + f.id), false);
+        for (Feed f : feeds) if (f.muted) addChip(f.displayTitle(), "f:" + f.id, scope.equals("f:" + f.id), true);
         chipScroll.setVisibility(feeds.isEmpty() ? GONE : VISIBLE);
     }
 
-    private void addChip(String label, final String scope, boolean selected) {
+    private void addChip(String label, final String scope, boolean selected, final boolean muted) {
         Context c = getContext();
-        TextView t = Ui.ellipsized(c, label, 14f, pal.disc ? (selected ? pal.accent : pal.text2) : (selected ? pal.onAccent : pal.text), Ui.medium(), 1);
+        int fg = pal.disc ? (selected ? pal.accent : (muted ? pal.text3 : pal.text2)) : (selected ? pal.onAccent : (muted ? pal.text3 : pal.text));
+        TextView t = Ui.ellipsized(c, label, 14f, fg, Ui.medium(), 1);
         t.setMaxWidth(Util.dp(c, 180));
+        if (muted) {
+            t.setCompoundDrawables(glyphIcon(Glyphs.EYEOFF, fg, Util.dp(c, 15)), null, null, null);
+            t.setCompoundDrawablePadding(Util.dp(c, 6));
+            t.setContentDescription(label + ", muted in All");
+        }
         t.setPadding(Util.dp(c, 14), Util.dp(c, 7), Util.dp(c, 14), Util.dp(c, 7));
         if (pal.disc) {
             // Northlight: outlined chips; the chosen one gets a soft teal wash and edge, never a filled pill
@@ -473,7 +481,7 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
                 @Override
                 public boolean onLongClick(View v) {
                     Util.longPress(v);
-                    showFeedMenu(fid, name);
+                    showFeedMenu(fid, name, muted);
                     return true;
                 }
             });
@@ -514,8 +522,60 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
                 }).show();
     }
 
-    private void showFeedMenu(final long feedId, final String name) {
+    /** A Glyphs icon as a drawable, for a chip's leading icon. */
+    private static android.graphics.drawable.Drawable glyphIcon(final int glyph, final int color, final int size) {
+        android.graphics.drawable.Drawable d = new android.graphics.drawable.Drawable() {
+            @Override
+            public void draw(android.graphics.Canvas cv) {
+                android.graphics.Rect b = getBounds();
+                Glyphs.draw(cv, glyph, b.exactCenterX(), b.exactCenterY(), b.width(), color, false);
+            }
+
+            @Override
+            public void setAlpha(int a) {}
+
+            @Override
+            public void setColorFilter(android.graphics.ColorFilter f) {}
+
+            @Override
+            public int getOpacity() {
+                return android.graphics.PixelFormat.TRANSLUCENT;
+            }
+        };
+        d.setBounds(0, 0, size, size);
+        return d;
+    }
+
+    /** Mutes or unmutes a feed in All, with Undo. */
+    private void setMuted(final long feedId, final String name, final boolean mute) {
+        LauncherApp.I.io.execute(new Runnable() {
+            @Override
+            public void run() {
+                LauncherApp.I.feedDb.setMuted(feedId, mute);
+            }
+        });
+        act.toast(mute ? "Muted " + name + " in All" : name + " is back in All", "Undo", new Runnable() {
+            @Override
+            public void run() {
+                LauncherApp.I.io.execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        LauncherApp.I.feedDb.setMuted(feedId, !mute);
+                    }
+                });
+            }
+        }, null);
+    }
+
+    private void showFeedMenu(final long feedId, final String name, final boolean muted) {
         Sheet s = new Sheet(getContext(), name);
+        s.row(muted ? Glyphs.EYE : Glyphs.EYEOFF, muted ? "Unmute" : "Mute in All",
+                muted ? "Show its articles in All again" : "Keep its articles out of All; tap its chip to read it", false, new Runnable() {
+            @Override
+            public void run() {
+                setMuted(feedId, name, !muted);
+            }
+        });
         s.row(Glyphs.CHECKALL, "Mark All as Read", null, false, new Runnable() {
             @Override
             public void run() {
@@ -527,7 +587,7 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
                 });
             }
         });
-        s.row(Glyphs.SLIDERS, "Feed Settings", "Rename, category, notifications", false, new Runnable() {
+        s.row(Glyphs.SLIDERS, "Feed Settings", "Rename, category, notifications, mute", false, new Runnable() {
             @Override
             public void run() {
                 act.openFeedManager();

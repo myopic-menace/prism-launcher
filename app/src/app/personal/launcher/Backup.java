@@ -42,7 +42,7 @@ final class Backup {
         for (Feed f : db.feeds()) {
             JSONObject o = new JSONObject();
             o.put("url", f.url).put("title", f.title == null ? "" : f.title).put("site", f.siteUrl == null ? "" : f.siteUrl)
-                    .put("category", f.category == null ? "" : f.category).put("notify", f.notify)
+                    .put("category", f.category == null ? "" : f.category).put("notify", f.notify).put("muted", f.muted)
                     .put("icon", f.iconUrl == null ? "" : f.iconUrl);
             feeds.put(o);
         }
@@ -142,6 +142,7 @@ final class Backup {
                     long id = db.addFeed(url, blankNull(o.optString("title")), blankNull(o.optString("site")),
                             blankNull(o.optString("category")), blankNull(o.optString("icon")));
                     if (o.optBoolean("notify")) db.setNotify(id, true);
+                    if (o.optBoolean("muted")) db.setMuted(id, true);
                 }
             }
         } catch (Exception e) {

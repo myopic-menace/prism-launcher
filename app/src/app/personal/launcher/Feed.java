@@ -3,7 +3,7 @@ package app.personal.launcher;
 public final class Feed {
     public long id;
     public String url, title, siteUrl, category, etag, lastModified, error, iconUrl;
-    public boolean notify;
+    public boolean notify, muted;
     public long lastFetch;
     public int unread;
 
