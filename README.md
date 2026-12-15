@@ -1,6 +1,6 @@
 # Prism Launcher
 
-Ev's custom Android home-screen launcher (package `app.personal.launcher`): home grid and dock, app drawer with categories and private space, universal search with typed commands (timers, conversions, calculator, notes), RSS feeds and reader, Quick Note widgets (named notes, Quick Settings tiles, share/selected-text, notification jot box), Smart Stacks, glass icon looks with tilt shimmer, and the Noctilucent Glow theme.
+Ev's custom Android home-screen launcher (package `app.personal.launcher`): home grid and dock, app drawer with categories and private space, universal search with typed commands (timers, conversions, calculator, notes), RSS feeds and reader, Quick Note widgets (named notes, Quick Settings tiles, share/selected-text, notification jot box), Smart Stacks, glass icon looks with tilt shimmer, and the Aurora look (Afterglow backdrop, Open layout) on its own screens.
 
 **Latest release:** see the repository's Releases page (versions and notes are in `releases/`).
 

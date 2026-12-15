@@ -11,9 +11,9 @@ public final class Pal {
     public final int scrim, card, cardStroke, surface, divider, field, paneBg;
     /** Destructive actions, and text on them. */
     public final int danger, onDanger;
-    /** Noctilucent Glow: the ribbon-of-light backdrop behind Prism's own screens (see {@link GlowDrawable}). */
+    /** Aurora glow: the band of aurora light in the Afterglow backdrop behind Prism's own screens (see {@link AuroraSky}). */
     public final boolean glow;
-    /** The Frostline look: dark slate, solid cards with a 1px ice edge, aqua accent (Prism's own screens in dark mode). */
+    /** The Aurora look (Afterglow backdrop, Open layout, teal accent) on Prism's own screens in dark mode. */
     public final boolean disc;
 
     /** Home, the drawer and search: the user's theme. */
@@ -21,7 +21,7 @@ public final class Pal {
         return new Pal(c, false);
     }
 
-    /** Prism's own screens (Settings, Feeds, sheets): the Discovery look in dark mode, over the Glow backdrop when that is on. */
+    /** Prism's own screens (Settings, Feeds, sheets): the Aurora look in dark mode, with the band of light when Aurora glow is on. */
     public static Pal pane(Context c) {
         boolean night = Util.isNight(c);
         return new Pal(c, night && LauncherApp.I.prefs.glow(), night);
@@ -36,21 +36,22 @@ public final class Pal {
         this.disc = disc;
         night = Util.isNight(c);
         if (disc) {
-            // Frostline (Noctilucent Zen on dark slate): solid surfaces step up evenly, every edge is ice at 16%.
-            accent = 0xFFA8E4F2;      // aqua
-            onAccent = 0xFF0F1626;    // void
-            accentSoft = 0xFF3A4660;  // slate tile: icon squares behind aqua glyphs
+            // Aurora (Afterglow + Open): no boxes on the teal-slate backdrop, hairlines between rows, a teal accent.
+            // The thick teal-blue-violet aurora is kept for sliders, progress bars, rings and charts (see Aurora).
+            accent = Aurora.TEAL;
+            onAccent = Aurora.INK;
+            accentSoft = 0x1A5EE9D4;  // teal 10%: the wash behind a selected choice
             homeAccent = accent;
-            text = 0xFFF0F4FA;
-            text2 = 0xFFCAD4E5;
-            text3 = 0xFFA9B5C8;
-            scrim = 0xB8070B16;
-            card = glow ? 0xE61F2B42 : 0xFF1F2B42;  // solid card; a touch of the Glow shows through when it is on
-            cardStroke = 0x29D3EFF7;  // ice edge, 16%
-            surface = 0xFF212D44;     // raised: sheets, dialogs, menus
-            divider = 0x1AD3EFF7;     // ice, 10%
-            field = 0xFF172136;       // sunken
-            paneBg = 0xFF0F1626;
+            text = Aurora.TEXT;
+            text2 = Aurora.SUB;
+            text3 = Aurora.MUTE;
+            scrim = 0xB8050A12;
+            card = glow ? 0x8C0E1926 : 0xB30E1926;  // the few things that stay framed (choice cards, previews)
+            cardStroke = Aurora.EDGE;
+            surface = 0xFA132230;     // raised: sheets, dialogs, menus (the Discovery window's teal-slate)
+            divider = Aurora.LINE;
+            field = 0x14FFFFFF;       // white 8%: text fields and empty tracks
+            paneBg = AuroraSky.BOTTOM;
             danger = 0xFFEFA8C8;
             onDanger = 0xFF2A1016;
             return;

@@ -212,6 +212,14 @@ public final class Ui {
             return this;
         }
 
+        private boolean solid;
+
+        /** A plain track that never takes the accent gradient (the Aurora look keeps toggles plain). */
+        public IosSwitch solid() {
+            solid = true;
+            return this;
+        }
+
         public boolean isChecked() {
             return on;
         }
@@ -252,7 +260,7 @@ public final class Ui {
                 gradOn = Gfx.gradientOn();
                 gradShader = Gfx.accentShader(HomeActivity.I.pal, 0, w);
             }
-            android.graphics.Shader grad = gradShader;
+            android.graphics.Shader grad = solid ? null : gradShader;
             if (grad != null) {
                 // on: the accent gradient fades in over the off track
                 p.setColor(offColor);

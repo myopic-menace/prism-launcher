@@ -12,7 +12,7 @@ Rules that apply to every app in this project.
 ## Look and feel
 - Default palette: Noctilucent Zen (`noctilucent-zen-palette`), glassy: translucent surfaces, soft light borders, teal-to-plum gradient top to bottom.
 - Exceptions are named per app (Nona uses Aurora Alloy).
-- Use the standard system font; no bundled fonts. Keep the app footprint small.
+- Bundled fonts are fine (Ev, Dec 15 2026): the Aurora look uses Michroma for titles and Sora for text, shipped under the OFL. Otherwise use the standard system font. Keep the app footprint small.
 - No auto-generated matching wallpapers or time-of-day color shifts (Prism).
 
 ## Working style

@@ -51,11 +51,14 @@ public final class Rows {
 
         @Override
         protected void onDraw(Canvas c) {
-            p.setColor(bg);
-            float r = Util.dpf(getContext(), 8f);
-            rf.set(0, 0, getWidth(), getHeight());
-            c.drawRoundRect(rf, r, r, p);
-            Glyphs.draw(c, glyph, getWidth() / 2f, getHeight() / 2f, Util.dpf(getContext(), 18f), fg, false);
+            // Aurora draws the glyph alone, without its square (bg fully transparent)
+            if ((bg >>> 24) != 0) {
+                p.setColor(bg);
+                float r = Util.dpf(getContext(), 8f);
+                rf.set(0, 0, getWidth(), getHeight());
+                c.drawRoundRect(rf, r, r, p);
+            }
+            Glyphs.draw(c, glyph, getWidth() / 2f, getHeight() / 2f, Util.dpf(getContext(), (bg >>> 24) != 0 ? 18f : 20f), fg, false);
         }
     }
 
@@ -63,18 +66,20 @@ public final class Rows {
         LinearLayout r = new LinearLayout(c);
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setMinimumHeight(Util.dp(c, sub == null ? 52 : 60));
-        r.setPadding(Util.dp(c, 16), Util.dp(c, 8), Util.dp(c, 16), Util.dp(c, 8));
+        // Aurora (Open): taller rows, a bare glyph instead of a tile, regular-weight titles
+        r.setMinimumHeight(Util.dp(c, p.disc ? (sub == null ? 56 : 66) : (sub == null ? 52 : 60)));
+        r.setPadding(Util.dp(c, 16), Util.dp(c, p.disc ? 10 : 8), Util.dp(c, 16), Util.dp(c, p.disc ? 10 : 8));
         if (glyph != 0) {
-            int bg = destructive ? Util.withAlpha(p.danger, 0x2E) : p.accentSoft;
+            int bg = p.disc ? 0 : destructive ? Util.withAlpha(p.danger, 0x2E) : p.accentSoft;
             int fg = destructive ? p.danger : p.accent;
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Util.dp(c, 30), Util.dp(c, 30));
-            lp.rightMargin = Util.dp(c, 14);
+            int size = p.disc ? 24 : 30;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Util.dp(c, size), Util.dp(c, size));
+            lp.rightMargin = Util.dp(c, p.disc ? 18 : 14);
             r.addView(new Tile(c, glyph, bg, fg), lp);
         }
         LinearLayout col = new LinearLayout(c);
         col.setOrientation(LinearLayout.VERTICAL);
-        TextView t = Ui.ellipsized(c, title, 16f, destructive ? p.danger : p.text, Ui.medium(), 1);
+        TextView t = Ui.ellipsized(c, title, 16f, destructive ? p.danger : p.text, p.disc ? null : Ui.medium(), 1);
         t.setTag("title");
         col.addView(t);
         if (sub != null) {
@@ -122,15 +127,21 @@ public final class Rows {
     }
 
     public static View sectionHeader(Context c, Pal p, String t) {
-        TextView v = p.disc ? Ui.text(c, t, 14f, p.text2, Ui.semibold()) : Ui.text(c, t.toUpperCase(), 12.5f, p.text3, Ui.semibold());
-        if (!p.disc) v.setLetterSpacing(0.04f);
+        if (p.disc) {
+            // Aurora (Open): small capitals, very widely spaced; the group below starts with a hairline
+            TextView v = Aurora.label(c, t);
+            v.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 34), Util.dp(c, Aurora.PAD_DP), Util.dp(c, 10));
+            return v;
+        }
+        TextView v = Ui.text(c, t.toUpperCase(), 12.5f, p.text3, Ui.semibold());
+        v.setLetterSpacing(0.04f);
         v.setPadding(Util.dp(c, 32), Util.dp(c, 22), Util.dp(c, 16), Util.dp(c, 8));
         return v;
     }
 
     public static View footer(Context c, Pal p, String t) {
-        TextView v = Ui.text(c, t, 12.5f, p.text3, null);
-        v.setPadding(Util.dp(c, 32), Util.dp(c, 8), Util.dp(c, 24), Util.dp(c, 4));
+        TextView v = Ui.text(c, t, p.disc ? 13f : 12.5f, p.text3, null);
+        v.setPadding(Util.dp(c, p.disc ? Aurora.PAD_DP : 32), Util.dp(c, 8), Util.dp(c, 24), Util.dp(c, 4));
         v.setLineSpacing(0, 1.1f);
         return v;
     }
@@ -138,13 +149,17 @@ public final class Rows {
     public static View divider(Context c, Pal p, int leftDp) {
         View d = new View(c);
         d.setBackgroundColor(p.divider);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Math.max(1, Util.dp(c, 0.5f)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Math.max(1, Util.dp(c, p.disc ? 1f : 0.5f)));
         lp.leftMargin = Util.dp(c, leftDp);
+        if (p.disc) lp.rightMargin = Util.dp(c, 16);
         d.setLayoutParams(lp);
         return d;
     }
 
-    /** Rounded translucent container; dividers are added between children automatically. */
+    /**
+     * Rounded translucent container; dividers are added between children automatically. In the
+     * Aurora look (Open) there is no box: rows sit on the backdrop between full-width hairlines.
+     */
     public static final class Group extends LinearLayout {
         private final Pal pal;
         private final int dividerLeft;
@@ -154,6 +169,10 @@ public final class Rows {
             pal = p;
             dividerLeft = 60;
             setOrientation(VERTICAL);
+            if (p.disc) {
+                addView(divider(c, p, 16));
+                return;
+            }
             setBackground(Gfx.glassCard(c, p, 16f));
             setClipToOutline(true);
             setOutlineProvider(new android.view.ViewOutlineProvider() {
@@ -169,7 +188,10 @@ public final class Rows {
         }
 
         public Group add(View v, boolean withIcon) {
-            if (getChildCount() > 0) addView(divider(getContext(), pal, withIcon ? dividerLeft : 16));
+            if (pal.disc) {
+                // the opening hairline is already there; one under every row after it
+                if (getChildCount() > 1) addView(divider(getContext(), pal, 16));
+            } else if (getChildCount() > 0) addView(divider(getContext(), pal, withIcon ? dividerLeft : 16));
             addView(v, new LinearLayout.LayoutParams(-1, -2));
             return this;
         }
@@ -182,6 +204,16 @@ public final class Rows {
         return lp;
     }
 
+    /** Side margins for a group in this palette: Aurora's rows line up with its 24dp titles. */
+    public static LinearLayout.LayoutParams groupLp(Context c, Pal p) {
+        LinearLayout.LayoutParams lp = groupLp(c);
+        if (p.disc) {
+            lp.leftMargin = Util.dp(c, Aurora.PAD_DP - 16);
+            lp.rightMargin = Util.dp(c, Aurora.PAD_DP - 16);
+        }
+        return lp;
+    }
+
     public static final class SwitchRow extends LinearLayout {
         public final Ui.IosSwitch sw;
         public final View row;
@@ -191,9 +223,9 @@ public final class Rows {
             setOrientation(VERTICAL);
             LinearLayout r = Rows.row(c, p, glyph, title, sub, false);
             row = r;
-            // Discovery: aqua track with a dark thumb instead of green
-            sw = new Ui.IosSwitch(c, on, p.disc ? p.accent : 0xFF34C759, p.disc ? 0xFF0B1220 : Util.withAlpha(p.text, 0x30));
-            if (p.disc) sw.thumbOn(p.onAccent);
+            // Aurora: a plain teal track with a dark thumb (no gradient on toggles), white 12% when off
+            sw = new Ui.IosSwitch(c, on, p.disc ? p.accent : 0xFF34C759, p.disc ? Aurora.TRACK : Util.withAlpha(p.text, 0x30));
+            if (p.disc) sw.thumbOn(p.onAccent).solid();
             sw.setListener(l);
             addTrailing(r, sw);
             r.setOnClickListener(new OnClickListener() {
@@ -242,7 +274,7 @@ public final class Rows {
 
         @Override
         protected void onMeasure(int w, int h) {
-            setMeasuredDimension(MeasureSpec.getSize(w), Util.dp(getContext(), 34));
+            setMeasuredDimension(MeasureSpec.getSize(w), Util.dp(getContext(), pal.disc ? 40 : 34));
         }
 
         @Override
@@ -260,6 +292,10 @@ public final class Rows {
 
         @Override
         protected void onDraw(Canvas c) {
+            if (pal.disc) {
+                drawOpen(c);
+                return;
+            }
             float w = getWidth(), h = getHeight();
             float pad = Util.dpf(getContext(), 2.5f);
             paint.setColor(pal.field);
@@ -279,6 +315,31 @@ public final class Rows {
                 c.drawText(labels[i], pad + sw * (i + 0.5f), h / 2f + Util.dpf(getContext(), 4.7f), paint);
             }
         }
+
+        /** Aurora (Open): no pill. The chosen label is bright with a short teal line glowing under it. */
+        private void drawOpen(Canvas c) {
+            Context ctx = getContext();
+            float w = getWidth(), h = getHeight();
+            float sw = w / labels.length;
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(Util.dpf(ctx, 14f));
+            float base = h / 2f + Util.dpf(ctx, 1f);
+            for (int i = 0; i < labels.length; i++) {
+                float t = Util.clamp(1f - Math.abs(anim - i), 0f, 1f);
+                paint.setTypeface(Fonts.sora(t > 0.5f ? 600 : 400));
+                paint.setColor(Util.mix(pal.text3, Aurora.TITLE, t));
+                c.drawText(labels[i], sw * (i + 0.5f), base, paint);
+            }
+            float cx = sw * (anim + 0.5f), lw = Util.dpf(ctx, 20f), lh = Util.dpf(ctx, 2.5f);
+            float y = h - Util.dpf(ctx, 6f);
+            rf.set(cx - lw / 2f, y - lh / 2f, cx + lw / 2f, y + lh / 2f);
+            paint.setColor(pal.accent);
+            paint.setShadowLayer(Util.dpf(ctx, 5f), 0, 0, Util.withAlpha(pal.accent, 0xE6));
+            c.drawRoundRect(rf, lh / 2f, lh / 2f, paint);
+            paint.clearShadowLayer();
+        }
     }
 
     /** iOS-style slider over integer steps. */
@@ -289,7 +350,7 @@ public final class Rows {
             void onStop(int v);
         }
 
-        private android.graphics.Shader fillShader;
+        private android.graphics.Shader fillShader, auroraShader;
         private float shX0 = -1, shX1 = -1;
         private String shSig;
         private final int min, max;
@@ -349,6 +410,19 @@ public final class Rows {
             float x0 = pad, x1 = getWidth() - pad;
             float t = (value - min) / (float) Math.max(1, max - min);
             float x = x0 + (x1 - x0) * t;
+            if (pal.disc) {
+                // Aurora: the thick teal-blue-violet bar with a lit knob
+                float ah = Util.dpf(getContext(), 6f);
+                if (auroraShader == null || shX0 != x0 || shX1 != x1) {
+                    shX0 = x0;
+                    shX1 = x1;
+                    auroraShader = Aurora.thick(x0, x1);
+                }
+                rf.set(x0, cy - ah / 2, x1, cy + ah / 2);
+                Aurora.bar(getContext(), c, paint, rf, x, auroraShader);
+                Aurora.knob(getContext(), c, paint, x, cy);
+                return;
+            }
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(pal.field);
             rf.set(x0, cy - th / 2, x1, cy + th / 2);

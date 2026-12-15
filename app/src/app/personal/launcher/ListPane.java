@@ -19,8 +19,7 @@ public class ListPane extends Pane {
 
     public ListPane(Context c, String title) {
         super(c, PUSH);
-        if (pal.glow) setBackground(new GlowDrawable(c));
-        else if (pal.disc) setBackground(new NightSky());
+        if (pal.disc) setBackground(new AuroraSky(c, pal.glow));
         else setBackgroundColor(pal.paneBg);
         column = new LinearLayout(c);
         column.setOrientation(LinearLayout.VERTICAL);
@@ -39,7 +38,15 @@ public class ListPane extends Pane {
             }
         });
         bar.addView(back, new LinearLayout.LayoutParams(Util.dp(c, 44), Util.dp(c, 48)));
-        smallTitle = Ui.text(c, title, 17f, pal.text, Ui.semibold());
+        if (pal.disc) {
+            // Aurora: the collapsed title is the app-bar label, small widely spaced capitals
+            smallTitle = Aurora.label(c, title, 11f);
+            smallTitle.setTextColor(pal.text);
+            smallTitle.setSingleLine(true);
+            smallTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        } else {
+            smallTitle = Ui.text(c, title, 17f, pal.text, Ui.semibold());
+        }
         smallTitle.setAlpha(0f);
         smallTitle.setGravity(Gravity.CENTER_VERTICAL);
         bar.addView(smallTitle, new LinearLayout.LayoutParams(0, -1, 1f));
@@ -54,9 +61,14 @@ public class ListPane extends Pane {
         scroll.addView(body, new FrameLayout.LayoutParams(-1, -2));
         column.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        largeTitle = pal.disc ? Ui.text(c, title, 30f, pal.text, Fonts.display()) : Ui.text(c, title, 32f, pal.text, Ui.bold());
-        if (pal.disc) largeTitle.setLetterSpacing(Fonts.displaySpacing());
-        largeTitle.setPadding(Util.dp(c, 20), Util.dp(c, 2), Util.dp(c, 20), Util.dp(c, 8));
+        if (pal.disc) {
+            // Aurora (Open): a big title in wide capitals, with room around it
+            largeTitle = Aurora.title(c, title, 28f);
+            largeTitle.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 14), Util.dp(c, Aurora.PAD_DP), Util.dp(c, 14));
+        } else {
+            largeTitle = Ui.text(c, title, 32f, pal.text, Ui.bold());
+            largeTitle.setPadding(Util.dp(c, 20), Util.dp(c, 2), Util.dp(c, 20), Util.dp(c, 8));
+        }
         body.addView(largeTitle, new LinearLayout.LayoutParams(-1, -2));
 
         scroll.setOnScrollChangeListener(new View.OnScrollChangeListener() {
@@ -77,7 +89,7 @@ public class ListPane extends Pane {
 
     /** Adds a block with the standard side margins. */
     protected void addGroup(Rows.Group g) {
-        body.addView(g, Rows.groupLp(getContext()));
+        body.addView(g, Rows.groupLp(getContext(), pal));
     }
 
     @Override
