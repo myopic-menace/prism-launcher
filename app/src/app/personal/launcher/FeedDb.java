@@ -44,6 +44,8 @@ public final class FeedDb extends SQLiteOpenHelper {
         } else if (category != null) {
             sql += " AND f.category=?";
             args = new String[]{category};
+        } else {
+            sql += " AND f.muted=0"; // muted feeds aren't part of All, so All's Mark All as Read leaves them
         }
         Cursor c = getReadableDatabase().rawQuery(sql, args);
         try {
@@ -92,7 +94,7 @@ public final class FeedDb extends SQLiteOpenHelper {
     private final List<Listener> listeners = new CopyOnWriteArrayList<Listener>();
 
     public FeedDb(Context c) {
-        super(c.getApplicationContext(), "feeds.db", null, 2);
+        super(c.getApplicationContext(), "feeds.db", null, 3);
         // readers (the feed list, the reader) don't wait behind a sync's writes
         setWriteAheadLoggingEnabled(true);
     }
@@ -119,7 +121,7 @@ public final class FeedDb extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE feeds (id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT NOT NULL UNIQUE,"
                 + " title TEXT, site_url TEXT, category TEXT, notify INTEGER NOT NULL DEFAULT 0,"
                 + " etag TEXT, last_modified TEXT, last_fetch INTEGER NOT NULL DEFAULT 0, error TEXT,"
-                + " icon_url TEXT, position INTEGER NOT NULL DEFAULT 0)");
+                + " icon_url TEXT, position INTEGER NOT NULL DEFAULT 0, muted INTEGER NOT NULL DEFAULT 0)");
         db.execSQL("CREATE TABLE articles (id INTEGER PRIMARY KEY AUTOINCREMENT,"
                 + " feed_id INTEGER NOT NULL, guid TEXT NOT NULL, link TEXT, title TEXT, author TEXT,"
                 + " published INTEGER NOT NULL, summary TEXT, content TEXT, image TEXT,"
@@ -135,6 +137,8 @@ public final class FeedDb extends SQLiteOpenHelper {
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldV, int newV) {
         if (oldV < 2) indexes(db);
+        // muted: the feed stays subscribed and has its own chip, but is left out of All
+        if (oldV < 3) db.execSQL("ALTER TABLE feeds ADD COLUMN muted INTEGER NOT NULL DEFAULT 0");
     }
 
     public void addListener(Listener l) { listeners.add(l); }
@@ -168,6 +172,7 @@ public final class FeedDb extends SQLiteOpenHelper {
         f.lastFetch = c.getLong(c.getColumnIndexOrThrow("last_fetch"));
         f.error = c.getString(c.getColumnIndexOrThrow("error"));
         f.iconUrl = c.getString(c.getColumnIndexOrThrow("icon_url"));
+        f.muted = c.getInt(c.getColumnIndexOrThrow("muted")) != 0;
         return f;
     }
 
@@ -337,6 +342,14 @@ public final class FeedDb extends SQLiteOpenHelper {
         changed();
     }
 
+    /** Mutes a feed: its articles leave All (and the unread counts built on it) but stay in its own chip. */
+    public void setMuted(long id, boolean muted) {
+        ContentValues v = new ContentValues();
+        v.put("muted", muted ? 1 : 0);
+        getWritableDatabase().update("feeds", v, "id=?", new String[]{String.valueOf(id)});
+        changed();
+    }
+
     public void renameFeed(long id, String title, String category) {
         ContentValues v = new ContentValues();
         v.put("title", title);
@@ -380,7 +393,7 @@ public final class FeedDb extends SQLiteOpenHelper {
     /** The newest real feed article's id, to tell when something new arrived. */
     public long newestArticleId() {
         Cursor c = getReadableDatabase().rawQuery("SELECT MAX(a.id) FROM articles a JOIN feeds f ON f.id=a.feed_id"
-                + " WHERE f.url NOT LIKE 'prism:%' AND a.is_read=0", null);
+                + " WHERE f.url NOT LIKE 'prism:%' AND f.muted=0 AND a.is_read=0", null);
         try {
             return c.moveToFirst() ? c.getLong(0) : 0;
         } finally {
@@ -556,6 +569,9 @@ public final class FeedDb extends SQLiteOpenHelper {
             sql.append(" AND f.category=?");
             args.add(category);
         }
+        // All leaves muted feeds out; a search, Saved, a category or the feed's own chip still finds them
+        boolean searching = query != null && query.trim().length() > 0;
+        if (feedId <= 0 && category == null && !searching && !SAVED.equals(filter)) sql.append(" AND f.muted=0");
         if (query != null && query.trim().length() > 0) {
             for (String w : query.trim().split("\\s+")) {
                 sql.append(" AND (a.title LIKE ? ESCAPE '\\' OR a.summary LIKE ? ESCAPE '\\' OR a.author LIKE ? ESCAPE '\\' OR f.title LIKE ? ESCAPE '\\')");
@@ -645,7 +661,7 @@ public final class FeedDb extends SQLiteOpenHelper {
         } else if (category != null) {
             db.update("articles", v, "is_read=0 AND feed_id IN (SELECT id FROM feeds WHERE category=?)", new String[]{category});
         } else {
-            db.update("articles", v, "is_read=0", null);
+            db.update("articles", v, "is_read=0 AND feed_id IN (SELECT id FROM feeds WHERE muted=0)", null);
         }
         changed();
     }
