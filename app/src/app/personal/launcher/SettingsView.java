@@ -227,7 +227,7 @@ public class SettingsView extends ListPane {
             TextView n = Ui.text(c, name, 15f, pal.text, Ui.semibold());
             n.setPadding(0, Util.dp(c, 9), 0, 0);
             t.addView(n);
-            TextView d = Ui.ellipsized(c, PAGES[i][1], 12.5f, pal.text3, null, 2);
+            TextView d = Ui.ellipsized(c, PAGES[i][1], 13f, pal.text2, null, 2);
             d.setPadding(0, Util.dp(c, 2), 0, 0);
             t.addView(d);
             t.setClickable(true);
