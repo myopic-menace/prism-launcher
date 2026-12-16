@@ -548,8 +548,27 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
             lp.topMargin = Util.dp(c, 6);
             list.addView(grid(apps), lp);
         }
-        if (LauncherApp.I.apps.showPrivateSpace()) list.addView(privateCard(), cardLp());
+        if (LauncherApp.I.apps.showPrivateSpace()) {
+            final View pc = privateCard();
+            list.addView(pc, cardLp());
+            int now = LauncherApp.I.apps.privateLocked() ? 0 : 1;
+            if (privState == 0 && now == 1 && progress > 0.5f) {
+                // just unlocked with the drawer open: the space sits at the very end, mostly below
+                // the fold, so bring its apps up into view
+                scroll.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        int y = pc.getTop() - Util.dp(getContext(), 10);
+                        if (y > scroll.getScrollY()) scroll.smoothScrollTo(0, y);
+                    }
+                });
+            }
+            privState = now;
+        }
     }
+
+    /** The private space's state when the list was last built: -1 not shown, 0 locked, 1 open. */
+    private int privState = -1;
 
     /** The private space: its apps when unlocked, and a button to lock or unlock it. */
     private View privateCard() {
