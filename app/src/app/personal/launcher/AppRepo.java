@@ -40,6 +40,8 @@ public final class AppRepo {
     /** False when the last load couldn't read everything; Home then keeps icons it can't find. */
     private boolean complete = true;
     private int retries;
+    /** Re-reads while the private space is still opening (see reloadNow). */
+    private int privateChecks;
 
     private final Runnable reloadRunnable = new Runnable() {
         @Override
@@ -78,6 +80,9 @@ public final class AppRepo {
         IntentFilter f = new IntentFilter();
         f.addAction(Intent.ACTION_PROFILE_AVAILABLE);
         f.addAction(Intent.ACTION_PROFILE_UNAVAILABLE);
+        // sent once an opened profile's storage is unlocked: only then are all its apps listed
+        f.addAction(Intent.ACTION_PROFILE_ACCESSIBLE);
+        f.addAction(Intent.ACTION_PROFILE_INACCESSIBLE);
         f.addAction(Intent.ACTION_MANAGED_PROFILE_AVAILABLE);
         f.addAction(Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE);
         f.addAction(Intent.ACTION_MANAGED_PROFILE_ADDED);
@@ -156,6 +161,9 @@ public final class AppRepo {
                 final List<AppEntry> priv = new ArrayList<AppEntry>();
                 UserHandle pu = null;
                 boolean pLocked = false, pHidden = false;
+                // the private space is open but its storage isn't unlocked yet: Android then lists
+                // only its few direct-boot apps, so the full list has to be read again shortly
+                boolean pStarting = false;
                 // a profile whose apps couldn't be read: the list is then incomplete, and must
                 // not be taken to mean those apps are gone
                 boolean failed = false;
@@ -178,6 +186,7 @@ public final class AppRepo {
                             pLocked = um.isQuietModeEnabled(u);
                             pHidden = entryHidden(u);
                             if (pLocked) continue; // a locked space's apps are never listed
+                            pStarting = !um.isUserUnlocked(u);
                         }
                         long serial = um.getSerialNumberForUser(u);
                         boolean work = !isPriv && !u.equals(me);
@@ -221,7 +230,7 @@ public final class AppRepo {
                 final boolean fFailed = failed;
                 final boolean fPartial = partial;
                 final UserHandle fpu = pu;
-                final boolean fLocked = pLocked, fHidden = pHidden;
+                final boolean fLocked = pLocked, fHidden = pHidden, fStarting = pStarting;
                 final Collator col = Collator.getInstance();
                 Collections.sort(list, new Comparator<AppEntry>() {
                     @Override
@@ -256,6 +265,14 @@ public final class AppRepo {
                         privateLocked = fLocked;
                         privateHidden = fHidden;
                         loaded = true;
+                        if (fStarting && privateChecks < 20) {
+                            // keep looking until the space has finished opening (about 20 s at most)
+                            privateChecks++;
+                            LauncherApp.I.main.removeCallbacks(reloadRunnable);
+                            LauncherApp.I.main.postDelayed(reloadRunnable, 1000);
+                        } else if (!fStarting) {
+                            privateChecks = 0;
+                        }
                         for (Listener l : listeners) l.onAppsChanged();
                     }
                 });
