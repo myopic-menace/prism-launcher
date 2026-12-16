@@ -225,7 +225,10 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
                 LauncherApp.I.io.execute(new Runnable() {
                     @Override
                     public void run() {
-                        LauncherApp.I.feedDb.setReadQuiet(ids);
+                        // markRead tells the home header, the Feed card and the unread count too (they
+                        // kept the old number until something else changed, 4.5.1); the articles stay in
+                        // the list, because they were kept visible as they were read
+                        LauncherApp.I.feedDb.markRead(ids);
                     }
                 });
             }

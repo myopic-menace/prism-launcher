@@ -56,6 +56,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+      - name: Feed data tests
+        run: python3 -I tests/feed_data_test.py
+
       - name: Set up the toolchain (before the key is on the runner)
         run: TC="$RUNNER_TEMP/tc" tools/toolchain.sh
 

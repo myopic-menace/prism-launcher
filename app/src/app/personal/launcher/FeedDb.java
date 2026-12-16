@@ -94,7 +94,7 @@ public final class FeedDb extends SQLiteOpenHelper {
     private final List<Listener> listeners = new CopyOnWriteArrayList<Listener>();
 
     public FeedDb(Context c) {
-        super(c.getApplicationContext(), "feeds.db", null, 3);
+        super(c.getApplicationContext(), "feeds.db", null, 4);
         // readers (the feed list, the reader) don't wait behind a sync's writes
         setWriteAheadLoggingEnabled(true);
     }
@@ -105,6 +105,22 @@ public final class FeedDb extends SQLiteOpenHelper {
     static String cap(String s) {
         return s == null || s.length() <= MAX_CONTENT ? s : s.substring(0, MAX_CONTENT);
     }
+
+    /**
+     * Articles that were trimmed away (old, or past the 300 per feed) but may still be listed in
+     * their feed. Without this, an undated item or the tail of a long feed came back as a new
+     * unread article on the next sync (4.5.1). A row stays while its feed keeps listing it.
+     */
+    private static void seenTable(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS seen (feed_id INTEGER NOT NULL, guid TEXT NOT NULL,"
+                + " seen_at INTEGER NOT NULL, PRIMARY KEY(feed_id, guid),"
+                + " FOREIGN KEY(feed_id) REFERENCES feeds(id) ON DELETE CASCADE)");
+    }
+
+    /** A trimmed article is forgotten once its feed has stopped listing it for this long. */
+    static final long SEEN_KEEP = 120L * 24 * 3600 * 1000;
+    /** Dates further ahead than this are a wrong clock or time zone on the server: the item counts as arriving now. */
+    static final long FUTURE_SLACK = 10L * 60 * 1000;
 
     private static void indexes(SQLiteDatabase db) {
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_articles_unread ON articles(feed_id) WHERE is_read=0");
@@ -132,6 +148,7 @@ public final class FeedDb extends SQLiteOpenHelper {
         db.execSQL("CREATE INDEX idx_articles_pub ON articles(published DESC)");
         db.execSQL("CREATE INDEX idx_articles_feed ON articles(feed_id, published DESC)");
         indexes(db);
+        seenTable(db);
     }
 
     @Override
@@ -139,6 +156,7 @@ public final class FeedDb extends SQLiteOpenHelper {
         if (oldV < 2) indexes(db);
         // muted: the feed stays subscribed and has its own chip, but is left out of All
         if (oldV < 3) db.execSQL("ALTER TABLE feeds ADD COLUMN muted INTEGER NOT NULL DEFAULT 0");
+        if (oldV < 4) seenTable(db);
     }
 
     public void addListener(Listener l) { listeners.add(l); }
@@ -325,6 +343,9 @@ public final class FeedDb extends SQLiteOpenHelper {
             // saved articles outlive the subscription: they move to the saved-links list
             if (keep > 0 && keep != id) {
                 db.execSQL("UPDATE OR IGNORE articles SET feed_id=" + keep + " WHERE feed_id=" + id + " AND saved=1");
+                // one whose guid the list already holds (another feed's "1") gets a guid of its own instead of
+                // being deleted with the feed (4.5.1)
+                db.execSQL("UPDATE articles SET feed_id=" + keep + ", guid=guid || '#' || id WHERE feed_id=" + id + " AND saved=1");
             }
             // the rest go with the feed (ON DELETE CASCADE)
             db.delete("feeds", "id=?", new String[]{String.valueOf(id)});
@@ -380,8 +401,16 @@ public final class FeedDb extends SQLiteOpenHelper {
 
     public Map<Long, Integer> unreadCounts() {
         Map<Long, Integer> m = new HashMap<Long, Integer>();
-        Cursor c = getReadableDatabase().rawQuery(
-                "SELECT feed_id, COUNT(*) FROM articles WHERE is_read=0 GROUP BY feed_id", null);
+        // articles hidden by muted words aren't counted, as on the feed's own chip (4.5.1)
+        StringBuilder sql = new StringBuilder("SELECT feed_id, COUNT(*) FROM articles WHERE is_read=0");
+        List<String> args = new ArrayList<String>();
+        for (String w : mutedWords()) {
+            sql.append(" AND NOT (LOWER(COALESCE(title,'')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(summary,'')) LIKE ? ESCAPE '\\')");
+            String l = like(w);
+            args.add(l);
+            args.add(l);
+        }
+        Cursor c = getReadableDatabase().rawQuery(sql.append(" GROUP BY feed_id").toString(), args.toArray(new String[0]));
         try {
             while (c.moveToNext()) m.put(c.getLong(0), c.getInt(1));
         } finally {
@@ -442,9 +471,42 @@ public final class FeedDb extends SQLiteOpenHelper {
             long cutoff = retentionCutoff(now);
             List<String> muted = mutedWords();
             android.database.sqlite.SQLiteStatement refresh = null;
+            android.database.sqlite.SQLiteStatement touchSeen = db.compileStatement(
+                    "UPDATE seen SET seen_at=? WHERE feed_id=? AND guid=?");
+            android.database.sqlite.SQLiteStatement sameStory = db.compileStatement(
+                    "SELECT COUNT(*) FROM articles WHERE feed_id=? AND link=? AND COALESCE(title,'')=COALESCE(?,'')"
+                    + " AND published=? AND guid<>?");
+            android.database.sqlite.SQLiteStatement remember = db.compileStatement(
+                    "INSERT OR REPLACE INTO seen(feed_id, guid, seen_at) VALUES (?,?,?)");
             for (Article a : items) {
+                // a date in the future would keep the item above everything newer until that day
+                if (a.published > now + FUTURE_SLACK) a.published = now;
                 if (cutoff > 0 && a.published > 0 && a.published < cutoff) continue;
                 if (isMuted(a, muted)) continue;
+                if (a.guid == null) continue;
+                // trimmed earlier and still listed by the feed: not new
+                touchSeen.clearBindings();
+                touchSeen.bindLong(1, now);
+                touchSeen.bindLong(2, feedId);
+                touchSeen.bindString(3, a.guid);
+                if (touchSeen.executeUpdateDelete() > 0) continue;
+                // the same story under a new guid (the feed moved to https, or changed its guid scheme)
+                if (a.link != null && a.link.length() > 0 && a.published > 0) {
+                    sameStory.clearBindings();
+                    sameStory.bindLong(1, feedId);
+                    sameStory.bindString(2, a.link);
+                    bind(sameStory, 3, a.title);
+                    sameStory.bindLong(4, a.published);
+                    sameStory.bindString(5, a.guid);
+                    if (sameStory.simpleQueryForLong() > 0) {
+                        remember.clearBindings();
+                        remember.bindLong(1, feedId);
+                        remember.bindString(2, a.guid);
+                        remember.bindLong(3, now);
+                        remember.executeInsert();
+                        continue;
+                    }
+                }
                 ContentValues v = new ContentValues();
                 v.put("feed_id", feedId);
                 v.put("guid", a.guid);
@@ -481,6 +543,9 @@ public final class FeedDb extends SQLiteOpenHelper {
                 }
             }
             if (refresh != null) refresh.close();
+            touchSeen.close();
+            sameStory.close();
+            remember.close();
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
@@ -633,11 +698,6 @@ public final class FeedDb extends SQLiteOpenHelper {
         changed();
     }
 
-    /** Marks articles read without notifying listeners (used while scrolling). */
-    public void setReadQuiet(long[] ids) {
-        setReadFlag(ids, true);
-    }
-
     public void setSaved(long id, boolean saved) {
         ContentValues v = new ContentValues();
         v.put("saved", saved ? 1 : 0);
@@ -735,10 +795,25 @@ public final class FeedDb extends SQLiteOpenHelper {
     /** Drop old unsaved articles. */
     public void trim() {
         SQLiteDatabase db = getWritableDatabase();
-        long cutoff = retentionCutoff(System.currentTimeMillis());
-        if (cutoff > 0) db.execSQL("DELETE FROM articles WHERE saved=0 AND published > 0 AND published < " + cutoff);
+        long now = System.currentTimeMillis();
+        long cutoff = retentionCutoff(now);
         // keep the newest 300 unsaved articles per feed (one pass with a window function)
-        db.execSQL("DELETE FROM articles WHERE id IN (SELECT id FROM (SELECT id, ROW_NUMBER() OVER"
-                + " (PARTITION BY feed_id ORDER BY published DESC, id DESC) AS rn FROM articles WHERE saved=0) WHERE rn > 300)");
+        String over = "id IN (SELECT id FROM (SELECT id, ROW_NUMBER() OVER"
+                + " (PARTITION BY feed_id ORDER BY published DESC, id DESC) AS rn FROM articles WHERE saved=0) WHERE rn > 300)";
+        db.beginTransaction();
+        try {
+            // remember what goes, so a feed that still lists it doesn't bring it back as new
+            if (cutoff > 0) {
+                String old = "saved=0 AND published > 0 AND published < " + cutoff;
+                db.execSQL("INSERT OR REPLACE INTO seen(feed_id, guid, seen_at) SELECT feed_id, guid, " + now + " FROM articles WHERE " + old);
+                db.execSQL("DELETE FROM articles WHERE " + old);
+            }
+            db.execSQL("INSERT OR REPLACE INTO seen(feed_id, guid, seen_at) SELECT feed_id, guid, " + now + " FROM articles WHERE " + over);
+            db.execSQL("DELETE FROM articles WHERE " + over);
+            db.execSQL("DELETE FROM seen WHERE seen_at < " + (now - SEEN_KEEP));
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
     }
 }
