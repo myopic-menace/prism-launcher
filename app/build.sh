@@ -19,6 +19,8 @@ fi
 # stored-icon files (IconDisk has no Android classes, so its format and housekeeping are tested right here)
 javac -nowarn -d "$OUT/icondisk" "$APP/src/app/personal/launcher/IconDisk.java" "$ROOT/tests/IconDiskTest.java"
 java -cp "$OUT/icondisk" IconDiskTest | tail -1
+javac -nowarn -d "$OUT/dates" "$APP/src/app/personal/launcher/Dates.java" "$ROOT/tests/DatesTest.java"
+java -cp "$OUT/dates" DatesTest | tail -1
 jar cf "$OUT/classes.jar" -C "$OUT/classes" .
 java -cp "$TC/bt/common/framework/dx.jar" com.android.dx.command.Main --dex --min-sdk-version=36 --output="$OUT/classes.dex" "$OUT/classes.jar"
 python3 -I "$APP/tools/mkres.py" "$APP/res" "$OUT/resout"

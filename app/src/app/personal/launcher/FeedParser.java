@@ -272,34 +272,50 @@ public final class FeedParser {
     public static Result parseJson(String body, String baseUrl) throws Exception {
         JSONObject o = new JSONObject(body);
         Result r = new Result();
-        r.title = o.optString("title", null);
-        r.siteUrl = o.optString("home_page_url", null);
-        String icon = o.optString("icon", o.optString("favicon", null));
-        r.iconUrl = icon;
+        r.title = str(o, "title");
+        r.siteUrl = str(o, "home_page_url");
+        r.iconUrl = str(o, "icon", "favicon");
         JSONArray items = o.optJSONArray("items");
         if (items == null) throw new Exception("JSON feed has no items");
         for (int i = 0; i < items.length(); i++) {
-            JSONObject it = items.getJSONObject(i);
+            JSONObject it = items.optJSONObject(i);
+            if (it == null) continue;
             Article a = new Article();
-            a.link = it.optString("url", it.optString("external_url", null));
-            a.guid = it.optString("id", a.link);
+            a.link = str(it, "url", "external_url");
+            a.guid = str(it, "id");
+            if (a.guid == null) a.guid = a.link;
             if (a.guid == null) a.guid = "json-" + i;
-            String html = it.optString("content_html", null);
-            String text = it.optString("content_text", null);
+            String html = str(it, "content_html");
+            String text = str(it, "content_text");
             a.content = html != null ? html : (text != null ? "<p>" + escape(text) + "</p>" : null);
-            String summary = it.optString("summary", null);
-            a.title = decode(it.optString("title", ""));
+            String summary = str(it, "summary");
+            a.title = decode(str(it, "title"));
             a.summary = plain(summary != null ? summary : a.content, 320);
             if (a.title.length() == 0) a.title = a.summary.length() > 0 ? a.summary : "(untitled)";
-            a.published = Dates.parse(it.optString("date_published", it.optString("date_modified", null)));
+            a.published = Dates.parse(str(it, "date_published", "date_modified"));
+            // JSON Feed 1.1 has "authors"; 1.0 feeds still send a single "author".
             JSONArray authors = it.optJSONArray("authors");
-            if (authors != null && authors.length() > 0) a.author = authors.getJSONObject(0).optString("name", null);
-            String img = it.optString("image", it.optString("banner_image", null));
+            JSONObject author = authors != null ? authors.optJSONObject(0) : it.optJSONObject("author");
+            if (author != null) a.author = str(author, "name");
+            String img = str(it, "image", "banner_image");
             if (img == null) img = firstImage(a.content, a.link != null ? a.link : baseUrl);
             a.image = img != null ? FeedFetcher.resolve(baseUrl, img) : null;
             r.items.add(a);
         }
         return r;
+    }
+
+    /**
+     * The first of these keys that holds some text. A key that is missing, empty or an explicit JSON null gives null:
+     * optString() would hand back the word "null" for the last, which then shows up as a title, a link or a picture.
+     */
+    static String str(JSONObject o, String... keys) {
+        for (String k : keys) {
+            if (o.isNull(k)) continue;
+            String v = o.optString(k, null);
+            if (v != null && v.trim().length() > 0) return v;
+        }
+        return null;
     }
 
     // ----------------------------------------------------------------- utils
