@@ -9,6 +9,8 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.TimeZone;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Lenient feed date parsing (RFC 822 / ISO 8601 and common deviations). */
 public final class Dates {
@@ -44,6 +46,30 @@ public final class Dates {
         if (s == null) return 0;
         s = s.trim();
         if (s.length() == 0) return 0;
+        long t = parseAsWritten(s);
+        if (t != 0) return t;
+        String fixed = tidyZone(s);
+        return fixed.equals(s) ? 0 : parseAsWritten(fixed);
+    }
+
+    private static final Pattern ZULU = Pattern.compile("(\\d{1,2}:\\d{2}(?::\\d{2})?) ?(?:Z|UT)$");
+    private static final Pattern COLON_OFFSET = Pattern.compile("(\\d{1,2}:\\d{2}(?::\\d{2})?) ?([+-]\\d{2}):(\\d{2})$");
+    private static final Pattern NO_ZONE = Pattern.compile("[A-Za-z]{3,9},? .*\\d{1,2}:\\d{2}(?::\\d{2})?$");
+
+    /**
+     * Zone spellings that real feeds use on an RFC 822 date and the formats above do not read: "Z" and "UT" for
+     * GMT, an offset written "+01:00", and no zone at all (read as GMT, as most readers do).
+     */
+    static String tidyZone(String s) {
+        Matcher m = ZULU.matcher(s);
+        if (m.find()) return s.substring(0, m.start()) + m.group(1) + " GMT";
+        m = COLON_OFFSET.matcher(s);
+        if (m.find()) return s.substring(0, m.start()) + m.group(1) + " " + m.group(2) + m.group(3);
+        if (NO_ZONE.matcher(s).matches()) return s + " GMT";
+        return s;
+    }
+
+    private static long parseAsWritten(String s) {
         long t;
         try {
             t = ZonedDateTime.parse(s, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli();
