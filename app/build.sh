@@ -16,6 +16,9 @@ if find "$OUT/classes" -name '*.class' | xargs javap -c -p 2>/dev/null | grep -q
   find "$OUT/classes" -name '*.class' | while read f; do javap -c -p "$f" 2>/dev/null | grep -q invokedynamic && echo "  $f"; done
   exit 1
 fi
+# stored-icon files (IconDisk has no Android classes, so its format and housekeeping are tested right here)
+javac -nowarn -d "$OUT/icondisk" "$APP/src/app/personal/launcher/IconDisk.java" "$ROOT/tests/IconDiskTest.java"
+java -cp "$OUT/icondisk" IconDiskTest | tail -1
 jar cf "$OUT/classes.jar" -C "$OUT/classes" .
 java -cp "$TC/bt/common/framework/dx.jar" com.android.dx.command.Main --dex --min-sdk-version=36 --output="$OUT/classes.dex" "$OUT/classes.jar"
 python3 -I "$APP/tools/mkres.py" "$APP/res" "$OUT/resout"

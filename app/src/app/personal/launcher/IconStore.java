@@ -48,6 +48,13 @@ public final class IconStore {
     public IconStore(Context c) {
         ctx = c.getApplicationContext();
         sizePx = Util.dp(ctx, LauncherApp.I.prefs.iconSizeDp());
+        disk = new IconDisk(new java.io.File(ctx.getCacheDir(), "icons"));
+        diskWork.execute(new Runnable() {
+            @Override
+            public void run() {
+                disk.prune();
+            }
+        });
     }
 
     /** Re-reads the icon size setting. */
@@ -63,6 +70,9 @@ public final class IconStore {
         layerCache.evictAll();
         noLayers.clear();
         folderTile = null;
+        synchronized (diskLock) {
+            disk.clear();
+        }
     }
 
     /** Drops the rendered icons of one app (after its icon was customised). */
@@ -72,6 +82,9 @@ public final class IconStore {
         for (String k : cache.snapshot().keySet()) if (k.startsWith(prefix)) cache.remove(k);
         for (String k : layerCache.snapshot().keySet()) if (k.startsWith(prefix)) layerCache.remove(k);
         for (String k : new java.util.ArrayList<String>(noLayers)) if (k.startsWith(prefix)) noLayers.remove(k);
+        synchronized (diskLock) {
+            disk.evictComponent(e.pkg, e.componentKey());
+        }
     }
 
     /**
@@ -84,6 +97,9 @@ public final class IconStore {
         for (String k : cache.snapshot().keySet()) if (k.startsWith(prefix)) cache.remove(k);
         for (String k : layerCache.snapshot().keySet()) if (k.startsWith(prefix)) layerCache.remove(k);
         for (String k : new java.util.ArrayList<String>(noLayers)) if (k.startsWith(prefix)) noLayers.remove(k);
+        synchronized (diskLock) {
+            disk.evictPackage(pkg);
+        }
     }
 
     /** Renders already under way are not cached (the colours changed while they ran). */
@@ -107,7 +123,120 @@ public final class IconStore {
         String key = keyFor(e, mode, night, size);
         Bitmap b = cache.get(key);
         if (b != null) return b;
+        b = fromDisk(e, mode, night, size, key);
+        if (b != null) return b;
         return renderCached(e, mode, night, size, key);
+    }
+
+    // ---------------------------------------------------------------- kept between runs
+
+    /*
+     * 4.6: a finished icon is also kept on storage (IconDisk), so after Android has closed Prism
+     * the icons are read back instead of each being drawn again from its app's package. Only what
+     * the in-memory cache would hand out is kept: the same key, plus the few things that key
+     * leaves to "the process restarted" (diskKey). Left out, and always drawn fresh: private-space
+     * apps, and icons you set yourself or that come from an icon pack. Everything that empties
+     * the in-memory cache empties this the same way (clear, evict, evictPackage).
+     */
+    private final IconDisk disk;
+    /** Held for every change to the stored files, so a write can't land after its icons were dropped. */
+    private final Object diskLock = new Object();
+    private final java.util.concurrent.ExecutorService diskWork =
+            java.util.concurrent.Executors.newSingleThreadExecutor(LauncherApp.backgroundThreads("icons"));
+    /** Whether the render just finished drew the app's own icon (only touched while holding renderLock). */
+    private boolean lastPlain;
+    private String diskBase;
+
+    /** What the in-memory key takes for granted while Prism stays running. */
+    private String diskKey(AppEntry e, String key, int mode, boolean night) {
+        String base = diskBase;
+        if (base == null) {
+            long version = 0;
+            try {
+                version = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).getLongVersionCode();
+            } catch (Throwable ignored) {
+            }
+            // the system's icon shape, which icons drawn as they are take on
+            String shape = "";
+            try {
+                android.content.res.Resources sys = android.content.res.Resources.getSystem();
+                int id = sys.getIdentifier("config_icon_mask", "string", "android");
+                if (id != 0) shape = sys.getString(id);
+            } catch (Throwable ignored) {
+            }
+            // a new Prism may draw icons differently; a system update may bring new art for built-in apps
+            diskBase = base = "|p" + version + "|o" + Integer.toHexString(String.valueOf(android.os.Build.FINGERPRINT).hashCode())
+                    + "|m" + Integer.toHexString(String.valueOf(shape).hashCode());
+        }
+        // line widths inside an icon follow the screen's density, which the display size setting changes
+        String extra = "|d" + ctx.getResources().getDisplayMetrics().densityDpi;
+        if (mode == Prefs.ICON_THEMED) {
+            // the system's own colours, which follow the wallpaper
+            extra += "|a" + Integer.toHexString(ctx.getColor(night ? android.R.color.system_accent1_800 : android.R.color.system_accent1_100))
+                    + "," + Integer.toHexString(ctx.getColor(night ? android.R.color.system_accent1_100 : android.R.color.system_accent1_700));
+        } else if (mode == Prefs.ICON_GLASS && LauncherApp.I.prefs.glassTint()) {
+            extra += "|g" + Integer.toHexString(Tint.glassTint()) + "," + Tint.glowAlpha() + "," + Tint.direction()
+                    + "," + Integer.toHexString(Tint.start()) + "," + Integer.toHexString(Tint.end());
+        }
+        // an app with no art of its own gets a tile with its initial
+        return key + base + extra + "|n" + Integer.toHexString(String.valueOf(e.origLabel).hashCode());
+    }
+
+    private Bitmap fromDisk(AppEntry e, int mode, boolean night, int size, String key) {
+        if (e.isPrivate || size <= 0) return null;
+        try {
+            int gen = clearGen;
+            IconDisk.Entry en = disk.read(e.pkg, e.componentKey(), diskKey(e, key, mode, night), size, size);
+            if (en == null) return null;
+            Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            b.copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(en.pixels));
+            if (gen != clearGen) return null; // dropped while it was being read
+            cache.put(key, b);
+            if (mode == Prefs.ICON_GLASS) {
+                // what the render recorded (markGlass), so the tilt light plays on the same icons
+                if (en.glass) glassKeys.add(e.componentKey());
+                else glassKeys.remove(e.componentKey());
+            }
+            return b;
+        } catch (Throwable t) {
+            return null; // anything at all wrong: draw it as before
+        }
+    }
+
+    /**
+     * Keeps a freshly drawn icon for next time. Not at once: a few seconds on, and only if it is
+     * still the icon in use, so dragging a colour slider doesn't write every shade it passes.
+     */
+    private void keepOnDisk(final AppEntry e, final int mode, final boolean night, final int size, final String key, final Bitmap b, final boolean glass) {
+        if (e.isPrivate) return;
+        LauncherApp.I.main.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (cache.get(key) != b || size != sizePx || night != Util.isNight(ctx)
+                            || !key.equals(keyFor(e, mode, night, size))) return;
+                    final int gen = clearGen;
+                    final String dk = diskKey(e, key, mode, night);
+                    diskWork.execute(new Runnable() {
+                        @Override
+                        public void run() {
+                            try {
+                                if (gen != clearGen || b.isRecycled() || b.getWidth() != size || b.getHeight() != size
+                                        || b.getConfig() != Bitmap.Config.ARGB_8888) return;
+                                java.nio.ByteBuffer px = java.nio.ByteBuffer.allocate(size * size * 4);
+                                b.copyPixelsToBuffer(px);
+                                synchronized (diskLock) {
+                                    if (gen != clearGen) return;
+                                    disk.write(e.pkg, e.componentKey(), dk, size, size, glass, px.array());
+                                }
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    });
+                } catch (Throwable ignored) {
+                }
+            }
+        }, 3000);
     }
 
     /** Everything that changes how this app's icon looks. */
@@ -260,6 +389,7 @@ public final class IconStore {
             if (b != null) return b;
             int gen = clearGen;
             lastLayers = null;
+            lastPlain = false;
             boolean failed = false;
             try {
                 b = render(e, mode, night, size);
@@ -278,6 +408,7 @@ public final class IconStore {
                     if (lastLayers != null) layerCache.put(key, lastLayers);
                     else if (layered()) noLayers.add(key);
                 }
+                if (lastPlain) keepOnDisk(e, mode, night, size, key, b, mode == Prefs.ICON_GLASS && glassKeys.contains(e.componentKey()));
             }
             lastLayers = null;
         }
@@ -400,6 +531,7 @@ public final class IconStore {
             markGlass(e, mode, false);
             return out;
         }
+        lastPlain = true; // the app's own icon, not one set in Customize or taken from an icon pack
         Drawable d = BuiltinIcons.override(ctx, e);
         if (d == null) {
             // ask for the sharpest density the app ships, so large icon sizes stay crisp
