@@ -203,7 +203,7 @@ public class SettingsView extends ListPane {
         LinearLayout grid = new LinearLayout(c);
         grid.setOrientation(LinearLayout.VERTICAL);
         grid.setPadding(Util.dp(c, 16), Util.dp(c, 4), Util.dp(c, 16), Util.dp(c, 4));
-        if (pal.disc) grid.setPadding(Util.dp(c, Aurora.PAD_DP - 4), Util.dp(c, 4), Util.dp(c, Aurora.PAD_DP - 4), Util.dp(c, 4));
+        if (pal.disc) grid.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 4), Util.dp(c, Aurora.PAD_DP), Util.dp(c, 8));
         LinearLayout row = null;
         for (int i = 0; i < PAGES.length; i++) {
             if (i % 2 == 0) {
@@ -218,18 +218,24 @@ public class SettingsView extends ListPane {
             t.setOrientation(LinearLayout.VERTICAL);
             t.setPadding(Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 15));
             if (pal.disc) {
-                t.setPadding(Util.dp(c, 4), Util.dp(c, 10), Util.dp(c, 10), Util.dp(c, 10));
-                t.addView(new Rows.Tile(c, PAGE_GLYPHS[i], 0, pal.accent), new LinearLayout.LayoutParams(Util.dp(c, 24), Util.dp(c, 24)));
+                // Skyglass (Settings A): a glass tile with the icon and the name, nothing else
+                t.setPadding(Util.dp(c, 16), Util.dp(c, 16), Util.dp(c, 12), Util.dp(c, 16));
+                t.setBackground(Aurora.glass(c, Aurora.R_CARD));
+                t.addView(new Rows.Tile(c, PAGE_GLYPHS[i], 0, pal.accent), new LinearLayout.LayoutParams(Util.dp(c, 26), Util.dp(c, 26)));
             } else {
                 t.setBackground(new GlassDrawable(0xFF1F2B42, pal.cardStroke, Util.dpf(c, 1f), Util.dpf(c, 14f)));
                 t.addView(new Rows.Tile(c, PAGE_GLYPHS[i], pal.accentSoft, pal.accent), new LinearLayout.LayoutParams(Util.dp(c, 30), Util.dp(c, 30)));
             }
-            TextView n = Ui.text(c, name, 15f, pal.text, Ui.semibold());
-            n.setPadding(0, Util.dp(c, 9), 0, 0);
+            TextView n = Ui.text(c, name, 15f, pal.text, pal.disc ? Fonts.inter(600) : Ui.semibold());
+            n.setPadding(0, Util.dp(c, pal.disc ? 14 : 9), 0, 0);
             t.addView(n);
-            TextView d = Ui.ellipsized(c, PAGES[i][1], 13f, pal.text2, null, 2);
-            d.setPadding(0, Util.dp(c, 2), 0, 0);
-            t.addView(d);
+            if (!pal.disc) {
+                TextView d = Ui.ellipsized(c, PAGES[i][1], 13f, pal.text2, null, 2);
+                d.setPadding(0, Util.dp(c, 2), 0, 0);
+                t.addView(d);
+            } else {
+                t.setContentDescription(name + ". " + PAGES[i][1]);
+            }
             t.setClickable(true);
             Rows.dim(t);
             t.setOnClickListener(new View.OnClickListener() {
@@ -239,7 +245,7 @@ public class SettingsView extends ListPane {
                 }
             });
             LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, -1, 1f);
-            if (i % 2 == 1) tl.leftMargin = Util.dp(c, 10);
+            if (i % 2 == 1) tl.leftMargin = Util.dp(c, pal.disc ? 12 : 10);
             row.addView(t, tl);
         }
         return grid;
@@ -279,7 +285,7 @@ public class SettingsView extends ListPane {
                 });
             }
             body.addView(styles, new LinearLayout.LayoutParams(-1, -2));
-            body.addView(Rows.footer(c, pal, "Material You tints icons with your wallpaper colours. Glass gives every icon a frosted tile."));
+            body.addView(Rows.footer(c, pal, "Material You tints icons with your wallpaper colours. Glass draws every icon in glass; pick its look in Colours & Gradient."));
 
             Rows.Group ig = new Rows.Group(c, pal);
             ig.add(new Rows.SwitchRow(c, pal, Glyphs.GRID, "Uniform tiles", "Same tile for every app; icons with their own background lose it", p.uniformIcons(),
@@ -395,7 +401,7 @@ public class SettingsView extends ListPane {
                 }
             }));
             if (pal.night) {
-                hg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Aurora glow", "A soft band of light behind Settings, Feeds and the reader", p.glow(),
+                hg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Sky glow", "Soft blue and violet light behind Settings and Feeds", p.glow(),
                         new Ui.IosSwitch.Listener() {
                             @Override
                             public void onChanged(boolean on) {
@@ -404,14 +410,7 @@ public class SettingsView extends ListPane {
                             }
                         }));
             }
-            hg.add(new Rows.SwitchRow(c, pal, Glyphs.PAGE, "Clock & feed card", "Big clock and a feed preview on the first page", p.clockHeader(),
-                    new Ui.IosSwitch.Listener() {
-                        @Override
-                        public void onChanged(boolean on) {
-                            p.setClockHeader(on);
-                            surface().applyChrome();
-                        }
-                    }));
+            // 5.0: the clock is a widget now (Add widget › Clock), so it has no switch here
             hg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Tilt-reactive glass", "Light moves across glass as you tilt the phone",
                     p.getBool("tilt_glass", true), new Ui.IosSwitch.Listener() {
                         @Override
@@ -483,10 +482,13 @@ public class SettingsView extends ListPane {
             segRow.setPadding(Util.dp(c, 16), Util.dp(c, 12), Util.dp(c, 16), Util.dp(c, 12));
             TextView lbl = Ui.text(c, "Layout", 16f, pal.text, Ui.medium());
             segRow.addView(lbl);
-            Rows.Segmented seg = new Rows.Segmented(c, pal, new String[]{"Categories", "A–Z"}, p.drawerMode(), new Rows.Choice() {
+            // Chips first: it is the default (Prefs.DRAWER_*: 2, 0, 1)
+            final int[] modes = {Prefs.DRAWER_CHIPS, Prefs.DRAWER_CATEGORIES, Prefs.DRAWER_ALPHA};
+            int cur = p.drawerMode() == Prefs.DRAWER_CHIPS ? 0 : p.drawerMode() == Prefs.DRAWER_CATEGORIES ? 1 : 2;
+            Rows.Segmented seg = new Rows.Segmented(c, pal, new String[]{"Chips", "Groups", "A–Z"}, cur, new Rows.Choice() {
                 @Override
                 public void onChoice(int i) {
-                    p.setDrawerMode(i);
+                    p.setDrawerMode(modes[i]);
                     surface().drawer.reload();
                 }
             });
@@ -509,7 +511,7 @@ public class SettingsView extends ListPane {
             clp.topMargin = Util.dp(c, 10);
             colRow.addView(cols, clp);
             dg.add(colRow, false);
-            dg.add(new Rows.SwitchRow(c, pal, Glyphs.GRID, "Categories", "Category chips and groups; off shows all your apps in one grid",
+            dg.add(new Rows.SwitchRow(c, pal, Glyphs.GRID, "Categories", "A chip for each kind of app, and the Groups layout",
                     p.drawerCategories(), new Ui.IosSwitch.Listener() {
                         @Override
                         public void onChanged(boolean on) {

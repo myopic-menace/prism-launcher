@@ -1,0 +1,251 @@
+package app.personal.launcher;
+
+import android.content.Context;
+import android.content.ComponentName;
+import android.content.res.Resources;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.view.View;
+import android.view.ViewGroup;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.Shadows;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.shadows.ShadowLooper;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+
+/* Run by tools/screen-shots/shots.sh. Draws Prism's icon looks and screens to PNGs on a computer, with made-up apps
+   (fake LauncherApps entries) and feed articles. Network pictures fail to load (no network in the test); that is expected. */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 36, qualifiers = "w411dp-h891dp-night-xxhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+public class Shots {
+    static File out() { File f = new File(System.getProperty("shots.out")); f.mkdirs(); return f; }
+
+    static void save(Bitmap b, String name) throws Exception {
+        FileOutputStream o = new FileOutputStream(new File(out(), name + ".png"));
+        b.compress(Bitmap.CompressFormat.PNG, 100, o);
+        o.close();
+    }
+
+    static void set(Object o, String f, Object v) throws Exception {
+        Class<?> k = o.getClass();
+        while (k != null) {
+            try {
+                Field fd = k.getDeclaredField(f);
+                fd.setAccessible(true);
+                fd.set(o, v);
+                return;
+            } catch (NoSuchFieldException e) { k = k.getSuperclass(); }
+        }
+        throw new NoSuchFieldException(f);
+    }
+
+    static AppEntry entry(String label, int cat) throws Exception {
+        Field uf = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+        uf.setAccessible(true);
+        sun.misc.Unsafe u = (sun.misc.Unsafe) uf.get(null);
+        AppEntry e = (AppEntry) u.allocateInstance(AppEntry.class);
+        ComponentName cn = new ComponentName("shot." + label.toLowerCase(), "shot.Main");
+        set(e, "cn", cn); set(e, "pkg", cn.getPackageName()); set(e, "cls", "shot.Main");
+        set(e, "label", label); set(e, "origLabel", label); set(e, "category", cat);
+        set(e, "key", cn.getPackageName() + "|0"); set(e, "componentKey", cn.flattenToShortString() + "|0");
+        set(e, "matchKey", label.toLowerCase()); set(e, "initials", label.substring(0, 1).toLowerCase());
+        set(e, "stamp", "1"); set(e, "badgeKey", cn.getPackageName());
+        return e;
+    }
+
+    static boolean FILLED;
+    static Drawable glyphIcon(int glyph, int bg) {
+        int n = 432; // 108dp at 4px
+        Bitmap fg = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(fg);
+        Glyphs.draw(c, glyph, n / 2f, n / 2f, n * 0.42f, 0xFFFFFFFF, FILLED);
+        Bitmap mono = fg.copy(Bitmap.Config.ARGB_8888, true);
+        Resources r = RuntimeEnvironment.getApplication().getResources();
+        return new AdaptiveIconDrawable(new ColorDrawable(bg), new BitmapDrawable(r, fg), new BitmapDrawable(r, mono));
+    }
+
+    @Test
+    public void icons() throws Exception {
+        IconStore ic = LauncherApp.I.icons;
+        int[] glyphs = {Glyphs.PHONE, Glyphs.MESSAGE, Glyphs.CLOCK, Glyphs.BELL, Glyphs.NOTE, Glyphs.RSS, Glyphs.SEARCH, Glyphs.BOOKMARK};
+        String[] names = {"Phone", "Messages", "Clock", "Alerts", "Notes", "Reader", "Search", "Saved"};
+        int s = 168, gap = 36, pad = 40, labelW = 300;
+        int[] looks = FILLED ? new int[]{IconStore.LOOK_SKYGLASS, IconStore.LOOK_FLOAT_GLASS} : IconStore.LOOK_ORDER;
+        int W = labelW + pad + glyphs.length * (s + gap), H = pad * 2 + looks.length * (s + gap);
+        Bitmap sheet = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+        Canvas sc = new Canvas(sheet);
+        // a wallpaper-ish backdrop: deep blue with a teal and a purple glow
+        Paint bgp = new Paint();
+        bgp.setShader(new LinearGradient(0, 0, W, H, 0xFF0B1638, 0xFF1A0F2E, Shader.TileMode.CLAMP));
+        sc.drawRect(0, 0, W, H, bgp);
+        Paint gl = new Paint(Paint.ANTI_ALIAS_FLAG);
+        gl.setShader(new RadialGradient(W * 0.8f, H * 0.2f, W * 0.4f, 0x5530A0A0, 0x0030A0A0, Shader.TileMode.CLAMP));
+        sc.drawRect(0, 0, W, H, gl);
+        Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG); tp.setColor(0xFFFFFFFF); tp.setTextSize(30f);
+        Method probe = IconStore.class.getDeclaredMethod("probe", Drawable.class, int.class);
+        probe.setAccessible(true);
+        Class<?> srcK = Class.forName("app.personal.launcher.IconStore$Src");
+        Method draw = IconStore.class.getDeclaredMethod("drawSmoked", Canvas.class, Drawable.class, srcK, AppEntry.class, int.class);
+        draw.setAccessible(true);
+        Field lo = IconStore.class.getDeclaredField("lookOverride"); lo.setAccessible(true);
+        for (int li = 0; li < looks.length; li++) {
+            lo.setInt(ic, looks[li]);
+            int y = pad + li * (s + gap);
+            sc.drawText(IconStore.LOOK_NAMES[looks[li]], pad, y + s / 2f + 10, tp);
+            for (int gi = 0; gi < glyphs.length; gi++) {
+                Drawable d = glyphIcon(glyphs[gi], 0xFF3060C0);
+                Object src = probe.invoke(ic, d, s);
+                Bitmap b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+                draw.invoke(ic, new Canvas(b), d, src, entry(names[gi], gi % 9), s);
+                sc.drawBitmap(b, labelW + gi * (s + gap), y, null);
+            }
+        }
+        save(sheet, FILLED ? "icon-looks-filled" : "icon-looks");
+        if (!FILLED) { FILLED = true; icons(); }
+    }
+
+    static Bitmap shot(View v, int w, int h) {
+        v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+        v.layout(0, 0, w, h);
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        c.drawColor(0xFF000000);
+        v.draw(c);
+        return b;
+    }
+
+    static boolean seeded;
+
+    static void seedFeed() {
+        if (seeded) return;
+        seeded = true;
+        FeedDb db = LauncherApp.I.feedDb;
+        long f = db.addFeed("https://example.com/feed", "The Verge", "https://example.com", "Tech", null);
+        long g = db.addFeed("https://example.org/feed", "Ars Technica", "https://example.org", "Tech", null);
+        String[] t = {"Google's new Pixel update brings a calmer lock screen and smarter widgets",
+            "The quiet return of the RSS reader, and why it matters now",
+            "A first look at Android 17's redesigned quick settings",
+            "Why your phone battery drains faster in the cold",
+            "Ten small apps that make a big difference"};
+        String body = "<p>" + "The update arrives this week for most phones, and it is mostly about calm: fewer colours, softer glass and text that is easier to read in the dark. ".repeat(3) + "</p><p>" + "Settings are shorter too, and most of the old switches have moved into one place. ".repeat(4) + "</p>";
+        for (int i = 0; i < t.length; i++) {
+            java.util.List<Article> l = new java.util.ArrayList<Article>();
+            Article a = new Article();
+            a.guid = "g" + i; a.link = "https://example.com/a" + i; a.title = t[i];
+            a.summary = "A short summary of the story for the card."; a.content = body; a.author = "Sam Lee";
+            a.published = System.currentTimeMillis() - (i + 1) * 3600_000L * 3;
+            a.image = i % 2 == 0 ? "https://example.com/i" + i + ".jpg" : null;
+            l.add(a);
+            db.insertArticles(i % 2 == 0 ? f : g, l);
+        }
+        java.util.List<Article> all = db.articles(FeedDb.UNREAD, 0, null, null, 50);
+        if (all.size() > 3) { db.setRead(all.get(3).id, true); db.setRead(all.get(4).id, true); }
+    }
+
+    static boolean appsSeeded;
+
+    static void seedApps() throws Exception {
+        if (appsSeeded) return;
+        appsSeeded = true;
+        Context ctx = RuntimeEnvironment.getApplication();
+        android.content.pm.LauncherApps la = ctx.getSystemService(android.content.pm.LauncherApps.class);
+        android.content.pm.PackageManager pm = ctx.getPackageManager();
+        android.os.UserHandle me = android.os.Process.myUserHandle();
+        String[] names = {"Phone", "Messages", "Camera", "Photos", "Clock", "Calendar", "Maps", "Music", "Files", "Notes",
+            "Weather", "Reader", "Mail", "Browser", "Wallet", "Settings", "Lumen", "Folio", "Signal", "Podcasts"};
+        int[] gl = {Glyphs.PHONE, Glyphs.MESSAGE, Glyphs.WALLPAPER, Glyphs.GRID, Glyphs.CLOCK, Glyphs.PAGE, Glyphs.PIN, Glyphs.BELL,
+            Glyphs.LIST, Glyphs.NOTE, Glyphs.BOLT, Glyphs.RSS, Glyphs.MESSAGE, Glyphs.SEARCH, Glyphs.BOOKMARK, Glyphs.SLIDERS,
+            Glyphs.TIMER, Glyphs.TEXT, Glyphs.MESSAGE, Glyphs.STACK};
+        java.lang.reflect.Constructor<android.content.pm.LauncherActivityInfo> k = android.content.pm.LauncherActivityInfo.class
+            .getDeclaredConstructor(Context.class, android.content.pm.LauncherActivityInfoInternal.class);
+        k.setAccessible(true);
+        for (int i = 0; i < names.length; i++) {
+            String pkg = "com.example." + names[i].toLowerCase();
+            android.content.pm.ApplicationInfo ap = new android.content.pm.ApplicationInfo();
+            ap.packageName = pkg; ap.sourceDir = "/data/app/" + pkg; ap.publicSourceDir = ap.sourceDir;
+            ap.flags = android.content.pm.ApplicationInfo.FLAG_INSTALLED; ap.enabled = true;
+            android.content.pm.ActivityInfo ai = new android.content.pm.ActivityInfo();
+            ai.packageName = pkg; ai.name = pkg + ".Main"; ai.applicationInfo = ap; ai.nonLocalizedLabel = names[i]; ai.enabled = true; ai.exported = true;
+            android.content.pm.PackageInfo pi = new android.content.pm.PackageInfo();
+            pi.packageName = pkg; pi.applicationInfo = ap; pi.activities = new android.content.pm.ActivityInfo[]{ai};
+            Shadows.shadowOf(pm).installPackage(pi);
+            Drawable d = glyphIcon(gl[i], 0xFF2A5BD7);
+            Shadows.shadowOf(pm).setUnbadgedApplicationIcon(pkg, d);
+            Shadows.shadowOf(pm).setApplicationIcon(pkg, d);
+            Shadows.shadowOf(pm).addActivityIcon(new ComponentName(pkg, ai.name), d);
+            android.content.pm.LauncherActivityInfoInternal in = new android.content.pm.LauncherActivityInfoInternal(ai, null, me, false);
+            Shadows.shadowOf(la).addActivity(me, k.newInstance(ctx, in));
+        }
+        LauncherApp.I.apps.reload();
+        for (int i = 0; i < 80; i++) { Thread.sleep(25); ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS); }
+        System.out.println("SHOT apps " + LauncherApp.I.apps.all().size() + " profiles " + la.getProfiles() + " list " + la.getActivityList(null, me).size());
+    }
+
+    static void idle() {
+        for (int i = 0; i < 30; i++) {
+            try { Thread.sleep(30); } catch (InterruptedException e) { }
+            ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS);
+        }
+    }
+
+    @Test
+    public void screens() throws Exception {
+        seedFeed();
+        seedApps();
+        int w = 1233, h = 2673;
+        String which = System.getProperty("shots.screens", "settings");
+        for (String s : which.split(",")) {
+            try {
+                HomeActivity a = Robolectric.buildActivity(HomeActivity.class).setup().get();
+                idle();
+                if (!s.equals("home")) Shots.class.getDeclaredMethod("open_" + s, HomeActivity.class).invoke(null, a);
+                idle();
+                save(shot(a.getWindow().getDecorView(), w, h), s);
+            } catch (Throwable t) {
+                System.out.println("SHOT FAIL " + s + ": " + t);
+                t.printStackTrace(System.out);
+            }
+        }
+    }
+
+    static void open_settings(HomeActivity a) { a.openSettings(); }
+    static void open_icons(HomeActivity a) { a.openSettingsAt("Icons"); }
+    static void open_drawerset(HomeActivity a) { a.openSettingsAt("App drawer"); }
+    static void open_homeset(HomeActivity a) { a.openSettingsAt("Home screen"); }
+    static void open_clock(HomeActivity a) { a.surface.addPrismWidget("clock"); a.surface.addPrismWidget("note"); }
+    static void open_drawer(HomeActivity a) { a.surface.openDrawer(); }
+    static void open_colours(HomeActivity a) { a.pushPane(new ColoursPane(a)); }
+    static void open_drawerchips(HomeActivity a) {
+        LauncherApp.I.prefs.putBool("drawer_categories", true);
+        java.util.Set<String> h = new java.util.HashSet<String>();
+        h.add(LauncherApp.I.apps.all().get(3).key());
+        LauncherApp.I.prefs.setHidden(h);
+        a.surface.drawer.reload();
+        a.surface.openDrawer();
+    }
+    static void open_feed(HomeActivity a) { a.surface.showFeed(); }
+    static void open_reader(HomeActivity a) {
+        java.util.List<Article> l = LauncherApp.I.feedDb.articles(FeedDb.ALL, 0, null, null, 50);
+        long[] ids = new long[l.size()];
+        for (int i = 0; i < ids.length; i++) ids[i] = l.get(i).id;
+        a.openReader(ids, 0);
+    }
+    static void open_sheet(HomeActivity a) {
+        Sheet sh = new Sheet(a, "Text & Theme");
+        sh.row(Glyphs.TEXT, "Text Size", "Medium", false, null);
+        sh.row(Glyphs.PAGE, "Serif", null, false, null);
+        sh.row(Glyphs.BOOKMARK, "Save for Later", null, false, null);
+        sh.show();
+    }
+}

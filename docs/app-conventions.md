@@ -12,7 +12,8 @@ Rules that apply to every app in this project.
 ## Look and feel
 - Default palette: Noctilucent Zen (`noctilucent-zen-palette`), glassy: translucent surfaces, soft light borders, teal-to-plum gradient top to bottom.
 - Exceptions are named per app (Nona uses Aurora Alloy).
-- Bundled fonts are fine (Ev, Dec 15 2026): the Aurora look uses Michroma for titles and Sora for text, shipped under the OFL. Otherwise use the standard system font. Keep the app footprint small.
+- Since Dec 20 2026 (Prism 5.0) the look is Skyglass, Ev's standard for all his apps: dark only, a deep blue sky with soft blue and violet glows, frosted glass cards (1px white edge), the aurora (mint #35E0A6, blue #6FA8FF, violet #A98BFF) for headlines and the main button, Sora for headlines and numbers, Inter for everything else. It replaces Noctilucent Zen, Frostline, Northlight and Aurora below where they differ.
+- Bundled fonts are fine (Ev, Dec 15 2026): Sora and Inter ship under the OFL in assets/fonts. Keep the app footprint small.
 - No auto-generated matching wallpapers or time-of-day color shifts (Prism).
 
 ## Working style

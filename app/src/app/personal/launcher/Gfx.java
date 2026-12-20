@@ -85,8 +85,14 @@ public final class Gfx {
 
     /** A filled accent shape: the gradient left to right, or the flat accent. */
     public static android.graphics.drawable.Drawable accentFill(Context c, Pal p, float radiusPx) {
-        // Aurora keeps buttons, chips and tabs plain teal: the gradient is only for bars, rings and charts
-        if (!gradientOn() || p.disc) return round(p.accent, radiusPx);
+        // Skyglass: the main button and the current choice are filled with the aurora (ink text on it)
+        if (p.disc) {
+            GradientDrawable a = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                    new int[]{Aurora.MINT, Aurora.BLUE, Aurora.VIOLET});
+            a.setCornerRadius(radiusPx);
+            return a;
+        }
+        if (!gradientOn()) return round(p.accent, radiusPx);
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{gradA(p), gradB(p)});
         g.setCornerRadius(radiusPx);
         return g;

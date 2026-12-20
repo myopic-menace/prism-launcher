@@ -86,7 +86,7 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(Util.dp(c, 16), Util.dp(c, 8), Util.dp(c, 8), Util.dp(c, 8));
         FrameLayout box = new FrameLayout(c);
-        box.setBackground(pal.night ? new GlassDrawable(0x8F222848, 0x29D3EFF7, Util.dpf(c, 1f), Util.dpf(c, 100f)).frosted()
+        box.setBackground(pal.night ? new GlassDrawable(0x8F0A1030, 0x42FFFFFF, Util.dpf(c, 1f), Util.dpf(c, 100f)).frosted()
                 : Gfx.pill(c, pal.field));
         field = new EditText(c);
         if (Fonts.regular() != null) field.setTypeface(Fonts.regular());

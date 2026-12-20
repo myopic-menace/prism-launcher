@@ -1021,9 +1021,22 @@ public final class IconStore {
     /** Looks for the tinted glass icons (a setting; see Colours & Gradient). */
     public static final int LOOK_SMOKED = 0, LOOK_CLEAR = 1, LOOK_FROSTED = 2, LOOK_NEON = 3, LOOK_HOLO = 4,
             LOOK_CHROME = 5, LOOK_ORBS = 6, LOOK_HUD = 7, LOOK_ENGRAVED = 8, LOOK_FLOATING = 9, LOOK_PRISM = 10,
-            LOOK_FLOAT_GLASS = 11;
+            LOOK_FLOAT_GLASS = 11, LOOK_SKYGLASS = 12;
     public static final String[] LOOK_NAMES = {"Smoked", "Clear", "Frosted", "Neon", "Holographic", "Chrome", "Orbs",
-            "HUD", "Engraved", "Floating", "Prism", "Floating glass"};
+            "HUD", "Engraved", "Floating", "Prism", "Floating Glass", "Skyglass"};
+    /**
+     * The looks offered in Colours, in order. Orbs, HUD and Engraved are no longer offered (5.0);
+     * anyone still on one is moved to Skyglass (see Prefs).
+     */
+    public static final int[] LOOK_ORDER = {LOOK_SKYGLASS, LOOK_FLOAT_GLASS, LOOK_SMOKED, LOOK_CLEAR, LOOK_FROSTED,
+            LOOK_NEON, LOOK_HOLO, LOOK_CHROME, LOOK_FLOATING, LOOK_PRISM};
+    /** Skyglass's aurora: mint, blue, violet. */
+    static final int AUR_MINT = 0xFF35E0A6, AUR_BLUE = 0xFF6FA8FF, AUR_VIOLET = 0xFFA98BFF;
+
+    /** Looks drawn as a floating piece of glass with no tile (Floating glass and Skyglass). */
+    public static boolean glassGlyphLook(int look) {
+        return look == LOOK_FLOAT_GLASS || look == LOOK_SKYGLASS;
+    }
 
     /** A look forced for a preview render (only touched while holding renderLock). */
     private int lookOverride = -1;
@@ -1064,7 +1077,7 @@ public final class IconStore {
 
     /** Looks with no tile at all: the glyph alone. */
     public static boolean bareLook(int look) {
-        return look == LOOK_NEON || look == LOOK_FLOATING || look == LOOK_FLOAT_GLASS;
+        return look == LOOK_NEON || look == LOOK_FLOATING || look == LOOK_FLOAT_GLASS || look == LOOK_SKYGLASS;
     }
 
     /** Glyph styles for the tinted glass look (chosen per app in Customize; AUTO decides itself). */
@@ -1181,7 +1194,7 @@ public final class IconStore {
         tintGlyph(glyph, top, bottom, false, dir, style, look);
         if (look == LOOK_NEON) neonCore(glyph);
         if (look == LOOK_ENGRAVED) engrave(glyph);
-        if (look == LOOK_FLOAT_GLASS) glassify(glyph);
+        if (glassGlyphLook(look)) glassify(glyph, look == LOOK_SKYGLASS);
         Bitmap tile = smokedTile(s, null, glyph, top, bottom, grad, end, look);
         c.drawBitmap(tile, 0, 0, null);
         c.drawBitmap(glyph, 0, 0, new Paint(Paint.FILTER_BITMAP_FLAG));
@@ -1214,23 +1227,21 @@ public final class IconStore {
                 g2.setColor(Util.withAlpha(Util.mix(mid, 0xFFFFFFFF, 0.2f), 0xC8));
                 g2.setMaskFilter(new BlurMaskFilter(s * 0.025f, BlurMaskFilter.Blur.NORMAL));
                 c.drawBitmap(alpha, 0, 0, g2);
-            } else if (look == LOOK_FLOAT_GLASS) {
-                // glass throws coloured light: a tinted shadow below, a small dark one where it's
-                // nearest, and its glow
-                Paint caustic = new Paint(Paint.ANTI_ALIAS_FLAG);
-                caustic.setColor(Util.withAlpha(mid, 0x5A));
-                caustic.setMaskFilter(new BlurMaskFilter(s * 0.045f, BlurMaskFilter.Blur.NORMAL));
-                c.drawBitmap(alpha, s * 0.01f, s * 0.06f, caustic);
-                Paint contact = new Paint(Paint.ANTI_ALIAS_FLAG);
-                contact.setColor(0x4C000000);
-                contact.setMaskFilter(new BlurMaskFilter(s * 0.02f, BlurMaskFilter.Blur.NORMAL));
-                c.drawBitmap(alpha, 0, s * 0.03f, contact);
-                if (Tint.glowAlpha() > 0) {
-                    Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
-                    glow.setColor(Util.withAlpha(mid, Math.min(255, Tint.glowAlpha())));
-                    glow.setMaskFilter(new BlurMaskFilter(s * 0.08f, BlurMaskFilter.Blur.NORMAL));
-                    c.drawBitmap(alpha, 0, 0, glow);
-                }
+            } else if (glassGlyphLook(look)) {
+                // Skyglass light: a soft dark drop shadow so the glass reads on any wallpaper, and
+                // a gentle glow under it (mint into blue for Skyglass, the tint for Floating glass)
+                boolean sky = look == LOOK_SKYGLASS;
+                int glowA = sky ? AUR_BLUE : mid, glowB = sky ? AUR_MINT : Util.mix(mid, 0xFFFFFFFF, 0.2f);
+                Paint drop = new Paint(Paint.ANTI_ALIAS_FLAG);
+                drop.setColor(0x66000000);
+                drop.setMaskFilter(new BlurMaskFilter(s * 0.04f, BlurMaskFilter.Blur.NORMAL));
+                c.drawBitmap(alpha, 0, s * 0.045f, drop);
+                int ga = Math.max(0x30, Math.min(0x70, Tint.glowAlpha()));
+                Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
+                glow.setShader(new LinearGradient(0, s, s, 0, Util.withAlpha(glowA, ga), Util.withAlpha(glowB, ga),
+                        Shader.TileMode.CLAMP));
+                glow.setMaskFilter(new BlurMaskFilter(s * 0.09f, BlurMaskFilter.Blur.NORMAL));
+                c.drawBitmap(alpha, 0, s * 0.02f, glow);
             } else {
                 // floating: a soft shadow well below the glyph, and a gentle glow in its colours
                 Paint sh = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1427,7 +1438,9 @@ public final class IconStore {
      * see-through, brighter toward the top; light catches the edges that face the top left and
      * the far edges sink into a deeper tint; a soft diagonal reflection runs across it.
      */
-    private static void glassify(Bitmap b) {
+    private static void glassify(Bitmap b, boolean sky) {
+        // Skyglass keeps more of the aurora: less white light, a firmer body
+        float bodyK = sky ? 0.16f : 0.55f, bandK = sky ? 0.16f : 0.3f, litK = sky ? 0.5f : 0.85f, floor = sky ? 0.92f : 0.5f;
         int w = b.getWidth(), h = b.getHeight();
         int[] px = new int[w * h];
         b.getPixels(px, 0, w, 0, 0, w, h);
@@ -1457,16 +1470,16 @@ public final class IconStore {
                 float lit = Math.max(0, a - tl) / 255f, dark = Math.max(0, a - br) / 255f;
                 int col = p | 0xFF000000;
                 // body light: brighter toward the top
-                col = Util.mix(col, 0xFFFFFFFF, Math.max(0f, 0.45f - t) * 0.55f);
+                col = Util.mix(col, 0xFFFFFFFF, Math.max(0f, 0.45f - t) * bodyK);
                 // a soft diagonal reflection
                 float diag = (u + t) / 2f;
                 float band = smooth(0.46f, 0.54f, diag) * (1f - smooth(0.58f, 0.68f, diag));
-                col = Util.mix(col, 0xFFFFFFFF, band * 0.3f);
+                col = Util.mix(col, 0xFFFFFFFF, band * bandK);
                 // lit edges facing the light, deeper edges away from it
-                col = Util.mix(col, 0xFFFFFFFF, lit * 0.85f);
+                col = Util.mix(col, 0xFFFFFFFF, lit * litK);
                 col = Util.mix(col, Util.mix(col, 0xFF061020, 0.55f), dark * 0.45f);
                 float edge = Math.max(lit, dark);
-                float k = Util.clamp(0.5f + 0.5f * edge + band * 0.14f + Math.max(0f, 0.3f - t) * 0.2f, 0f, 1f);
+                float k = Util.clamp(floor + (1f - floor) * edge + band * 0.14f + Math.max(0f, 0.3f - t) * 0.2f, 0f, 1f);
                 out[i] = (Math.round(a * k) << 24) | (col & 0xFFFFFF);
             }
         }
@@ -1801,6 +1814,10 @@ public final class IconStore {
                     int g = Util.clampi(Math.round((v * 0.9f + 0.08f) * 255f), 0, 255);
                     int metal = 0xFF000000 | (Math.round(g * 0.92f) << 16) | (Math.round(g * 0.96f) << 8) | g;
                     base = Util.mix(metal, Util.mix(top, bottom, 0.5f), 0.12f);
+                } else if (look == LOOK_SKYGLASS) {
+                    // the aurora across the glyph, mint at the top left into violet at the bottom right
+                    float g = Util.clamp(((x - bx0) + (y - by0)) / span, 0f, 1f);
+                    base = g < 0.5f ? Util.mix(AUR_MINT, AUR_BLUE, g * 2f) : Util.mix(AUR_BLUE, AUR_VIOLET, (g - 0.5f) * 2f);
                 } else {
                     base = Util.mix(top, bottom, Util.clamp(gt, 0f, 1f));
                 }
@@ -1808,7 +1825,7 @@ public final class IconStore {
                 if (flat) shade = 1f;
                 else {
                     float n = range > 0f ? Math.max(0f, Math.min(1f, (lum[i] - lo) / range)) : 1f;
-                    shade = duotone ? 0.16f + 0.84f * n : 0.68f + 0.32f * n;
+                    shade = duotone ? 0.16f + 0.84f * n : look == LOOK_SKYGLASS ? 0.84f + 0.16f * n : 0.68f + 0.32f * n;
                 }
                 int r = Math.round(Color.red(base) * shade), g = Math.round(Color.green(base) * shade), bl = Math.round(Color.blue(base) * shade);
                 px[i] = Color.argb(a, r, g, bl);

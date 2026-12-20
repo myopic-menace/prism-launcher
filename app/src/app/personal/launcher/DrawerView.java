@@ -61,7 +61,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         FrameLayout fieldBox = new FrameLayout(c);
-        fieldBox.setBackground(pal.night ? new GlassDrawable(0x8F222848, 0x29D3EFF7, Util.dpf(c, 1f), Util.dpf(c, 26f)).frosted()
+        fieldBox.setBackground(pal.night ? new GlassDrawable(0x8F0A1030, 0x42FFFFFF, Util.dpf(c, 1f), Util.dpf(c, 26f)).frosted()
                 : Gfx.pill(c, pal.field));
         field = new EditText(c);
         if (Fonts.regular() != null) field.setTypeface(Fonts.regular());
@@ -173,7 +173,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
             @Override
             public void onClick(View v) {
                 Prefs p = LauncherApp.I.prefs;
-                p.setDrawerMode(p.drawerMode() == Prefs.DRAWER_CATEGORIES ? Prefs.DRAWER_ALPHA : Prefs.DRAWER_CATEGORIES);
+                p.setDrawerMode(nextMode(p.drawerMode()));
                 Util.tick(v);
                 rebuild();
                 scroll.scrollTo(0, 0);
@@ -192,11 +192,11 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
     private void showMore() {
         final Prefs p = LauncherApp.I.prefs;
         Sheet s = new Sheet(getContext(), "App Drawer");
-        boolean cat = p.drawerMode() == Prefs.DRAWER_CATEGORIES;
-        s.row(cat ? Glyphs.LIST : Glyphs.GRID, cat ? "Sort A–Z" : "Group by category", null, false, new Runnable() {
+        final int next = nextMode(p.drawerMode());
+        s.row(next == Prefs.DRAWER_ALPHA ? Glyphs.LIST : Glyphs.GRID, "Show as " + MODE_NAMES[next], null, false, new Runnable() {
             @Override
             public void run() {
-                p.setDrawerMode(p.drawerMode() == Prefs.DRAWER_CATEGORIES ? Prefs.DRAWER_ALPHA : Prefs.DRAWER_CATEGORIES);
+                p.setDrawerMode(next);
                 rebuild();
             }
         });
@@ -493,10 +493,30 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         return v;
     }
 
+    /** The drawer's icons are drawn a little smaller than Home's (5.0). */
+    static final float ICON_SCALE = 0.88f;
+    /** The chip that shows your hidden apps. */
+    private static final int HIDDEN_CHIP = -2;
+    /** Names of the layouts, by Prefs.DRAWER_*. */
+    static final String[] MODE_NAMES = {"Groups", "A–Z", "Chips"};
+
+    /** The next layout for the drawer's switch: Chips, Groups (when categories are on), A–Z. */
+    private static int nextMode(int m) {
+        boolean cats = LauncherApp.I.prefs.drawerCategories();
+        if (m == Prefs.DRAWER_CHIPS) return cats ? Prefs.DRAWER_CATEGORIES : Prefs.DRAWER_ALPHA;
+        if (m == Prefs.DRAWER_CATEGORIES) return Prefs.DRAWER_ALPHA;
+        return Prefs.DRAWER_CHIPS;
+    }
+
     private Ui.FlowGrid grid(List<AppEntry> apps) {
         Context c = getContext();
-        Ui.FlowGrid g = new Ui.FlowGrid(c, LauncherApp.I.prefs.drawerColumns(), Util.dp(c, LauncherApp.I.prefs.iconSizeDp() + 34));
-        for (AppEntry e : apps) g.addView(iconFor(e));
+        int size = Math.round(LauncherApp.I.prefs.iconSizeDp() * ICON_SCALE);
+        Ui.FlowGrid g = new Ui.FlowGrid(c, LauncherApp.I.prefs.drawerColumns(), Util.dp(c, size + 34));
+        for (AppEntry e : apps) {
+            AppIconView v = iconFor(e);
+            v.setArtScale(ICON_SCALE);
+            g.addView(v);
+        }
         return g;
     }
 
@@ -505,16 +525,17 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         Context c = getContext();
         list.removeAllViews();
         List<AppEntry> apps = filtered();
-        // without categories the drawer is one grid of every app, in columns
+        // Groups needs categories; without them it shows as Chips (All and Hidden Apps)
         boolean cats = LauncherApp.I.prefs.drawerCategories();
-        int mode = cats ? LauncherApp.I.prefs.drawerMode() : Prefs.DRAWER_ALPHA;
-        modeBtn.setVisibility(cats ? VISIBLE : GONE);
-        if (modeSep != null) modeSep.setVisibility(cats ? VISIBLE : GONE);
-        if (!cats) chipCat = -1;
-        modeBtn.set(mode == Prefs.DRAWER_CATEGORIES ? Glyphs.GRID : Glyphs.LIST, false);
+        int mode = LauncherApp.I.prefs.drawerMode();
+        if (!cats && mode == Prefs.DRAWER_CATEGORIES) mode = Prefs.DRAWER_CHIPS;
+        // the layout is chosen in Settings (and the drawer's menu); the bar stays quiet
+        modeBtn.setVisibility(GONE);
+        if (modeSep != null) modeSep.setVisibility(GONE);
+        if ((!cats && chipCat >= 0) || mode == Prefs.DRAWER_ALPHA) chipCat = -1;
         boolean searching = query.length() > 0;
         if (apps.isEmpty()) {
-            chipScroll.setVisibility(searching || !cats ? GONE : VISIBLE);
+            chipScroll.setVisibility(GONE);
             TextView t = Ui.text(c, searching ? "No apps match “" + field.getText().toString().trim() + "”" : "No apps", 15f, pal.text2, null);
             t.setGravity(Gravity.CENTER);
             t.setPadding(0, Util.dp(c, 48), 0, 0);
@@ -526,6 +547,10 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         if (searching) {
             list.addView(card(null, apps), cardLp());
             list.addView(everywhereButton(), everywhereLp());
+            return;
+        }
+        if (chipCat == HIDDEN_CHIP) {
+            list.addView(card(null, LauncherApp.I.apps.hiddenApps()), cardLp());
             return;
         }
         if (chipCat >= 0) {
@@ -579,7 +604,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         final boolean min = !locked && LauncherApp.I.prefs.privateMin();
         LinearLayout card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Gfx.glassCard(c, pal, 26f));
+        card.setBackground(Gfx.glassCard(c, pal, pal.night ? 20f : 26f));
         card.setPadding(Util.dp(c, 4), Util.dp(c, 4), Util.dp(c, 4), Util.dp(c, 6));
         LinearLayout head = new LinearLayout(c);
         head.setOrientation(LinearLayout.HORIZONTAL);
@@ -647,19 +672,28 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         Context c = getContext();
         chips.removeAllViews();
         boolean cats = LauncherApp.I.prefs.drawerCategories();
-        chipScroll.setVisibility(searching || !cats ? GONE : VISIBLE);
-        if (searching || !cats) return;
+        int hidden = LauncherApp.I.apps.hiddenApps().size();
+        if (hidden == 0 && chipCat == HIDDEN_CHIP) chipCat = -1;
+        // A–Z has no chips; Chips and Groups show All, each category (when on) and Hidden Apps
+        boolean show = !searching && LauncherApp.I.prefs.drawerMode() != Prefs.DRAWER_ALPHA && (cats || hidden > 0);
+        chipScroll.setVisibility(show ? VISIBLE : GONE);
+        if (!show) {
+            if (chipCat == HIDDEN_CHIP) chipCat = -1;
+            return;
+        }
         boolean[] has = new boolean[Categories.NAMES.length];
         for (AppEntry e : apps) if (e.category >= 0 && e.category < has.length) has[e.category] = true;
         if (chipCat >= 0 && !has[chipCat]) chipCat = -1;
         addChip("All", -1);
-        for (int i = 0; i < has.length; i++) if (has[i]) addChip(Categories.NAMES[i], i);
+        if (cats) for (int i = 0; i < has.length; i++) if (has[i]) addChip(Categories.NAMES[i], i);
+        if (hidden > 0) addChip("Hidden Apps", HIDDEN_CHIP);
     }
 
     private void addChip(String label, final int cat) {
         Context c = getContext();
         boolean sel = chipCat == cat;
-        TextView t = Ui.text(c, label, bottomBar ? 14.5f : 13.5f, sel ? pal.onAccent : pal.text, Ui.medium());
+        TextView t = Ui.text(c, label, bottomBar ? 14.5f : 13.5f, sel ? (pal.night ? Aurora.INK : pal.onAccent) : pal.text,
+                sel ? Fonts.inter(600) : Fonts.inter(500));
         t.setPadding(Util.dp(c, bottomBar ? 18 : 14), Util.dp(c, bottomBar ? 9 : 7), Util.dp(c, bottomBar ? 18 : 14), Util.dp(c, bottomBar ? 9 : 7));
         if (sel) t.setBackground(selectedChip(c));
         else if (bottomBar) t.setBackground(null); // the dock is already glass: plain labels read cleaner
@@ -684,7 +718,12 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
 
     /** The selected chip: the glyph gradient (accent into its second hue) when that's on. */
     private android.graphics.drawable.Drawable selectedChip(Context c) {
-        return Gfx.accentPill(c, pal);
+        if (!pal.night) return Gfx.accentPill(c, pal);
+        // Skyglass: the current chip is filled with the aurora
+        android.graphics.drawable.GradientDrawable a = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, new int[]{Aurora.MINT, Aurora.BLUE, Aurora.VIOLET});
+        a.setCornerRadius(Util.dpf(c, 100));
+        return a;
     }
 
     private LinearLayout.LayoutParams cardLp() {
@@ -701,10 +740,10 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         Context c = getContext();
         LinearLayout card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Gfx.glassCard(c, pal, 26f));
+        card.setBackground(Gfx.glassCard(c, pal, pal.night ? 20f : 26f));
         card.setPadding(Util.dp(c, 4), Util.dp(c, 4), Util.dp(c, 4), Util.dp(c, 6));
         if (title != null) {
-            TextView t = Ui.text(c, title, 15f, pal.text, Ui.semibold());
+            TextView t = Ui.text(c, title, 15f, pal.text, pal.night ? Fonts.sora(600) : Ui.semibold());
             t.setPadding(Util.dp(c, 14), Util.dp(c, 12), Util.dp(c, 14), Util.dp(c, 2));
             card.addView(t, new LinearLayout.LayoutParams(-1, -2));
         }

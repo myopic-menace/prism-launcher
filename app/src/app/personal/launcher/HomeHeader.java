@@ -10,7 +10,11 @@ import android.widget.TextView;
 
 import java.util.List;
 
-/** The big clock and the date at the top of the first Home page (the feed glance card is hidden since 4.0). */
+/**
+ * The big clock and the date. Since 5.0 it is a Prism widget (PrismCards.CLOCK) that can be moved,
+ * resized, stacked or removed like any other; before that it sat in rows kept at the top of the
+ * first Home page (the feed glance card is hidden since 4.0).
+ */
 final class HomeHeader extends LinearLayout implements FeedDb.Listener {
     private final TextView title, sub;
     private final TextClock clock;
@@ -29,23 +33,23 @@ final class HomeHeader extends LinearLayout implements FeedDb.Listener {
         clock.setFormat12Hour("h:mm");
         clock.setFormat24Hour("HH:mm");
         clock.setTextSize(78f);
-        // a thin weight of the system font (variable fonts render the exact weight)
+        // Skyglass: the clock is Home's headline, Sora 700 in the aurora
         clock.setTypeface(Fonts.clock());
-        clock.setTextColor(0xFFF4F7FF);
         clock.setLetterSpacing(Fonts.clockSpacing());
         clock.setIncludeFontPadding(false);
-        clock.setShadowLayer(Util.dpf(c, 8f), 0, Util.dpf(c, 1f), 0x66000000);
+        clock.setShadowLayer(Util.dpf(c, 10f), 0, Util.dpf(c, 1f), 0x80000000);
+        Aurora.auroraText(clock);
         addView(clock, new LinearLayout.LayoutParams(-2, -2));
 
         TextClock date = new TextClock(c);
-        // Frostline: the date reads as quiet secondary text under the clock (aqua is kept for actions)
+        // Skyglass: the date in Inter, white, quiet under the clock
         date.setFormat12Hour("EEEE, MMMM d");
         date.setFormat24Hour("EEEE, MMMM d");
         date.setTextSize(16f);
-        date.setTextColor(0xFFCAD4E5);
-        date.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
+        date.setTextColor(0xFFFFFFFF);
+        date.setTypeface(Fonts.inter(500));
         date.setIncludeFontPadding(false);
-        date.setShadowLayer(Util.dpf(c, 6f), 0, Util.dpf(c, 1f), 0x66000000);
+        date.setShadowLayer(Util.dpf(c, 8f), 0, Util.dpf(c, 1f), 0x80000000);
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-2, -2);
         dlp.topMargin = Util.dp(c, 4);
         addView(date, dlp);
@@ -98,7 +102,7 @@ final class HomeHeader extends LinearLayout implements FeedDb.Listener {
             @Override
             public void onClick(View v) {
                 Util.tick(v);
-                surface.showFeed();
+                if (surface != null) surface.showFeed();
             }
         });
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
@@ -142,7 +146,9 @@ final class HomeHeader extends LinearLayout implements FeedDb.Listener {
     protected void onMeasure(int w, int h) {
         float dpPx = getResources().getDisplayMetrics().density;
         float availDp = MeasureSpec.getSize(h) / dpPx - 40f;
-        float size = Math.max(40f, Math.min(72f, availDp / 1.22f));
+        // fit the height of the widget and the width of "00:00" in its box
+        float wDp = MeasureSpec.getMode(w) == MeasureSpec.UNSPECIFIED ? 9999f : (MeasureSpec.getSize(w) / dpPx - 20f) / 2.9f;
+        float size = Math.max(28f, Math.min(Math.min(72f, wDp), availDp / 1.22f));
         if (Math.abs(clock.getTextSize() / getResources().getDisplayMetrics().scaledDensity - size) > 0.5f) clock.setTextSize(size);
         super.onMeasure(w, h);
     }

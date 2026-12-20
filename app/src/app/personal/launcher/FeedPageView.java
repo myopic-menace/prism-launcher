@@ -905,7 +905,7 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
             if (convert == null) {
                 Context c = parent.getContext();
                 FrameLayout wrap = new FrameLayout(c);
-                if (pal.disc) wrap.setPadding(Util.dp(c, Aurora.PAD_DP - 4), 0, Util.dp(c, Aurora.PAD_DP - 4), 0);
+                if (pal.disc) wrap.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 5), Util.dp(c, Aurora.PAD_DP), Util.dp(c, 5));
                 else wrap.setPadding(Util.dp(c, 12), Util.dp(c, 5), Util.dp(c, 12), Util.dp(c, 5));
                 card = new Card(c, getItemViewType(i) == 1);
                 wrap.addView(card, new FrameLayout.LayoutParams(-1, -2));
@@ -930,9 +930,9 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
             this.hero = hero;
             setOrientation(hero ? VERTICAL : HORIZONTAL);
             if (pal.disc) {
-                // Northlight's Open layout: no boxes, a hairline under each article
-                setBackground(new Hairline(Util.dp(c, 4)));
-                setPadding(Util.dp(c, 4), Util.dp(c, 14), Util.dp(c, 4), Util.dp(c, 14));
+                // Skyglass (Feed C): each article on its own glass card, the picture on the right
+                setBackground(Aurora.glass(c, Aurora.R_CARD));
+                setPadding(Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 14));
             } else setBackground(new GlassDrawable(pal.night ? 0x14FFFFFF : pal.card, pal.night ? 0x29FFFFFF : pal.cardStroke,
                     Util.dpf(c, 0.8f), Util.dpf(c, hero ? 22f : 18f)));
             if (!pal.disc) {
@@ -976,7 +976,8 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
                 addView(textCol, tcl);
             } else {
                 addView(textCol, new LinearLayout.LayoutParams(0, -2, 1f));
-                LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(Util.dp(c, 60), Util.dp(c, 60));
+                int ts = Util.dp(c, pal.disc ? 64 : 60);
+                LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(ts, ts);
                 il.leftMargin = Util.dp(c, 12);
                 il.gravity = Gravity.CENTER_VERTICAL;
                 addView(thumb, il);
@@ -991,9 +992,11 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
             metaV.setText(m.toString());
             titleV.setText(a.title == null ? "(untitled)" : a.title);
             if (pal.disc) {
-                // read articles step down to the secondary greys, which stay easy to read; no fading
+                // new articles have a bold white title (no dot); read ones step down to regular
+                // weight in the secondary grey, which stays easy to read; no fading
                 titleV.setTextColor(a.read ? pal.text2 : pal.text);
-                metaV.setTextColor(a.read ? pal.text3 : pal.accent);
+                titleV.setTypeface(Fonts.inter(a.read ? 400 : 600));
+                metaV.setTextColor(a.read ? pal.text3 : pal.text2);
                 thumb.setAlpha(a.read ? 0.7f : 1f);
             } else {
                 setAlpha(a.read ? 0.58f : 1f);

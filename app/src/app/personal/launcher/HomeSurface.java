@@ -146,6 +146,15 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
             LauncherApp.I.prefs.putBool("hdr_migrated", true);
             model.reflow();
         }
+        // 5.0: the clock becomes a widget of its own, in the rows it used to keep for itself, so it
+        // can be moved, resized, stacked or removed (Add widget › Clock brings it back)
+        if (!LauncherApp.I.prefs.getBool("clock_card_50", false)) {
+            LauncherApp.I.prefs.putBool("clock_card_50", true);
+            if (LauncherApp.I.prefs.clockHeader()) {
+                LauncherApp.I.prefs.setClockHeader(false);
+                if (LauncherApp.I.prefs.getBool("home_seeded", false)) model.addClockCard();
+            }
+        }
         // onAppsChanged builds Home itself when the app list is already there
         if (LauncherApp.I.apps.isLoaded()) onAppsChanged();
         else syncHome(false);
@@ -160,11 +169,12 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(Util.dp(a, 18), 0, Util.dp(a, 18), 0);
-        row.setBackground(new GlassDrawable(0x8F222848, 0x29D3EFF7, Util.dpf(a, 1f), Util.dpf(a, 26f)).frosted());
+        // Skyglass: nav glass, 1px white edge
+        row.setBackground(new GlassDrawable(0x8F0A1030, 0x42FFFFFF, Util.dpf(a, 1f), Util.dpf(a, 26f)).frosted());
         Ui.IconButton g = new Ui.IconButton(a, Glyphs.SEARCH, pal.homeAccent, 18f);
         g.setClickable(false);
         row.addView(g, new LinearLayout.LayoutParams(Util.dp(a, 20), Util.dp(a, 20)));
-        TextView t = Ui.text(a, "Search apps, messages, web", 14f, 0xCCC9D1E0, null);
+        TextView t = Ui.text(a, "Search", 15f, Aurora.SUB, Fonts.inter(400));
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-2, -2);
         tl.leftMargin = Util.dp(a, 10);
         row.addView(t, tl);
@@ -512,7 +522,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         drawer.reload();
     }
 
-    /** Adds a Smart Stack or a Prism card (note / feed headlines) to Home. */
+    /** Adds a Smart Stack or a Prism card (clock / note / feed headlines) to Home. */
     public void addPrismWidget(String what) {
         HomeItem it;
         if ("stack".equals(what)) {
@@ -526,6 +536,10 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
             it = HomeItem.card("note:" + freshNoteId());
             it.sx = 2;
             it.sy = 2;
+        } else if ("clock".equals(what)) {
+            it = HomeItem.card(PrismCards.CLOCK);
+            it.sx = HomeModel.cols();
+            it.sy = HomeModel.HEADER_ROWS;
         } else {
             it = HomeItem.card(PrismCards.FEED);
             it.sx = Math.min(4, HomeModel.cols());

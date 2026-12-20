@@ -21,10 +21,9 @@ public final class Pal {
         return new Pal(c, false);
     }
 
-    /** Prism's own screens (Settings, Feeds, sheets): the Aurora look in dark mode, with the band of light when Aurora glow is on. */
+    /** Prism's own screens (Settings, Feeds, sheets): Skyglass, which is dark only, with its glow when "Sky glow" is on. */
     public static Pal pane(Context c) {
-        boolean night = Util.isNight(c);
-        return new Pal(c, night && LauncherApp.I.prefs.glow(), night);
+        return new Pal(c, LauncherApp.I.prefs.glow(), true);
     }
 
     private Pal(Context c, boolean glow) {
@@ -34,25 +33,25 @@ public final class Pal {
     private Pal(Context c, boolean glow, boolean disc) {
         this.glow = glow;
         this.disc = disc;
-        night = Util.isNight(c);
+        night = disc || Util.isNight(c);
         if (disc) {
-            // Northlight (Aurora): no boxes on the blue backdrop, hairlines between rows, a soft teal accent, blue glass panels.
-            // The thick teal-blue-violet aurora is kept for sliders, progress bars, rings and charts (see Aurora).
+            // Skyglass: frosted glass cards on the dark sky, the aurora for the one main action and
+            // the current choice, soft mint for secondary links and glyphs.
             accent = Aurora.ACCENT;
             onAccent = Aurora.INK;
-            accentSoft = 0x1A8DE3D4;  // soft teal 10%: the wash behind a selected choice
+            accentSoft = 0x1AFFFFFF;  // white 10%: the wash behind a pressed or chosen row
             homeAccent = accent;
             text = Aurora.TEXT;
             text2 = Aurora.SUB;
             text3 = Aurora.MUTE;
-            scrim = 0xB8050A12;
-            card = 0xA6131A2E;        // blue glass, 65%: the few things that stay framed (previews)
+            scrim = 0x8002040E;       // the dimmed screen under a sheet (rgba(2,4,14,.5))
+            card = Aurora.GLASS_SOLID;
             cardStroke = Aurora.EDGE;
-            surface = 0xF21B243B;     // raised: dialogs and menus drawn without the glass panel
+            surface = 0xF5131A33;     // dialogs and menus drawn without the glass panel
             divider = Aurora.LINE;
-            field = 0x14FFFFFF;       // white 8%: text fields and empty tracks
+            field = 0x0FFFFFFF;       // white 6%: text fields
             paneBg = AuroraSky.BOTTOM;
-            danger = 0xFFEFA8C8;
+            danger = Aurora.LOW;
             onDanger = 0xFF2A1016;
             return;
         }
@@ -60,8 +59,9 @@ public final class Pal {
         onDanger = Color.WHITE;
         int theme = LauncherApp.I.prefs.theme();
         if (theme == Prefs.THEME_CYAN) {
-            accent = night ? 0xFFA8E4F2 : 0xFF0B7A85;
-            onAccent = night ? 0xFF06222A : Color.WHITE;
+            // Skyglass's soft mint at night
+            accent = night ? Aurora.ACCENT : 0xFF0B7A85;
+            onAccent = night ? Aurora.INK : Color.WHITE;
         } else if (theme == Prefs.THEME_MONO) {
             accent = night ? 0xFFE6EBF5 : 0xFF2A2F3A;
             onAccent = night ? 0xFF10131A : Color.WHITE;
@@ -70,22 +70,22 @@ public final class Pal {
             onAccent = night ? c.getColor(android.R.color.system_accent1_900) : Color.WHITE;
         }
         accentSoft = Util.withAlpha(accent, 0x38);
-        if (theme == Prefs.THEME_CYAN) homeAccent = 0xFFA8E4F2;
+        if (theme == Prefs.THEME_CYAN) homeAccent = Aurora.ACCENT;
         else if (theme == Prefs.THEME_MONO) homeAccent = 0xFFE6EBF5;
         else homeAccent = c.getColor(android.R.color.system_accent1_200);
         if (night) {
-            // Frostline over the wallpaper: solid slate result groups with the ice edge; only the dock and
-            // the search field are glass, so the wallpaper never shows through text
-            text = 0xFFF0F4FA;
-            text2 = 0xFFCAD4E5;
-            text3 = 0xFFA9B5C8;
-            scrim = 0xB8070B16;
-            card = 0xF21F2B42;
-            cardStroke = 0x29D3EFF7;
-            surface = 0xF5212D44;
-            divider = 0x1AD3EFF7;
-            field = 0xFF172136;
-            paneBg = 0xFF0F1626;
+            // Skyglass over the wallpaper: dense deep-blue glass for groups (the wallpaper never shows
+            // through text), a 1px white edge, white text with soft blue-grey for the rest
+            text = Aurora.TEXT;
+            text2 = Aurora.SUB;
+            text3 = Aurora.MUTE;
+            scrim = 0xB8050814;
+            card = 0xF0131A33;
+            cardStroke = Aurora.EDGE;
+            surface = 0xF5131A33;
+            divider = Aurora.LINE;
+            field = 0xFF131A33;
+            paneBg = AuroraSky.BOTTOM;
         } else {
             text = 0xFF101216;
             text2 = 0xBF101216;
