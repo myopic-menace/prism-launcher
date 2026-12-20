@@ -22,9 +22,10 @@ import android.view.animation.PathInterpolator;
  * Moonglass motion and effects. Motion floats: slow and weightless, never bouncy; new content
  * rises 34dp over 1.1s, one block after another; highlights slide in 0.7s with no overshoot; a
  * pressed control dips to 96% and eases back in 0.3s, with no ripple. The three effects, always
- * together: shimmer (a light sweep across palette fills every 3.2s), spark (a ring of light when
- * a choice is made) and glare (a reflection gliding across glass cards every 8s). When the phone
- * asks for less motion (animations off), everything appears in place and the effects stop.
+ * together: shimmer (a light sweep across the main button every 3.2s), spark (a ring of light when
+ * a choice is made) and glare (a reflection gliding once across a screen's glass cards as it
+ * arrives). When the phone asks for less motion (animations off), everything appears in place
+ * and the effects stop. Since 5.1.1 nothing here redraws while it has nothing new to show.
  */
 final class Moon {
     private Moon() {}
@@ -37,6 +38,45 @@ final class Moon {
     /** False when the phone asks for less motion (Remove animations, or animator scale 0). */
     static boolean motion() {
         return ValueAnimator.areAnimatorsEnabled();
+    }
+
+    /**
+     * The time of the frame being drawn (the display's vsync), not the moment draw() happens to run.
+     * Moving effects place themselves by this clock, so they advance by exactly one frame's worth
+     * each frame instead of by however late the main thread was.
+     */
+    static long frameMs() {
+        return android.view.animation.AnimationUtils.currentAnimationTimeMillis();
+    }
+
+    /**
+     * Asks for the next frame of a moving drawable, about {@code fps} times a second, lined up with
+     * the display. Waking a little before the wanted frame (and not a fixed 16 or 33 ms after
+     * draw() ran) means the redraw always lands on the same vsync, so motion doesn't stutter when
+     * the main thread is a few milliseconds late, and a 90 or 120 Hz screen isn't asked for more
+     * frames than the effect needs.
+     */
+    static void nextFrame(Drawable d, Runnable r, long frame, int fps) {
+        long gap = fps >= 60 ? 10 : 27; // 60/s: the next vsync at 60 Hz, the 2nd at 120 Hz; 30/s: two at 60, four at 120
+        d.unscheduleSelf(r);
+        d.scheduleSelf(r, Math.max(SystemClock.uptimeMillis(), frame + gap));
+    }
+
+    // ------------------------------------------------------------------ glare clock
+
+    /** When the screen on view last arrived (a pane opened, or the feed came into view); 0 = never. */
+    private static long arrivedAt;
+    private static final java.util.Set<Glare> glares =
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<Glare, Boolean>());
+
+    /**
+     * A screen has just arrived: the glare passes once across its glass cards (1.2s to 4.8s from now),
+     * then they hold still. Cards that appear later (rebuilt or scrolled into view) don't glare.
+     */
+    static void arrived() {
+        arrivedAt = SystemClock.uptimeMillis();
+        if (!motion()) return;
+        for (Glare g : new java.util.ArrayList<Glare>(glares)) if (g.getCallback() != null) g.invalidateSelf();
     }
 
     /** A value animator on the Float curve. */
@@ -60,8 +100,10 @@ final class Moon {
             v.animate().cancel();
             v.setAlpha(0f);
             v.setTranslationY(dy);
+            // withLayer: each block is drawn once into a layer and then only moved and faded, so a
+            // glass card full of text doesn't have to be redrawn off screen on every frame of its rise
             v.animate().alpha(1f).translationY(0f).setStartDelay(Math.min(n, 6) * STAGGER_MS).setDuration(RISE_MS)
-                    .setInterpolator(FLOAT).start();
+                    .setInterpolator(FLOAT).withLayer().start();
             n++;
         }
     }
@@ -162,8 +204,10 @@ final class Moon {
     // ------------------------------------------------------------------ shimmer
 
     /**
-     * A palette fill (main button, chosen chip, progress) with the shimmer: a 55% white band at
-     * 110 degrees sweeps across it every 3.2s. Only animates while it is drawn.
+     * The main button's palette fill with the shimmer: a 55% white band at 110 degrees sweeps across
+     * it every 3.2s. It redraws only while the band is actually over the button (a little over half
+     * of each sweep); for the rest of the cycle it sleeps until the band comes round again. Chosen
+     * chips and progress bars use the same fill held still ({@link Aurora#stillFill}).
      */
     static final class Shimmer extends Drawable implements Runnable {
         private static final long PERIOD = 3200;
@@ -173,6 +217,8 @@ final class Moon {
         private final Matrix m = new Matrix();
         private int lw = -1, lh = -1, lp = -1;
         private Shader bandShader;
+        /** The part of each cycle (0 to 1) when the band touches the fill. */
+        private float on0, on1;
 
         Shimmer(float radiusPx) {
             radius = radiusPx;
@@ -195,19 +241,32 @@ final class Moon {
                 bandShader = new LinearGradient(-dx, -dy, dx, dy, new int[]{0x00FFFFFF, 0x8CFFFFFF, 0x00FFFFFF},
                         new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
                 band.setShader(bandShader);
+                // the band (2 x hw across, measured along its 0.94/0.342 direction) touches the fill
+                // while its centre is within (hw + 0.171h) / 0.94 of either side; a pixel of margin each way
+                float reach = (hw + 0.171f * h) / 0.94f + 2f;
+                on0 = Math.max(0f, (1f - reach / w) / 3.15f);
+                on1 = Math.min(1f, (2f + reach / w) / 3.15f);
             }
             r.set(b);
             float rad = Math.min(radius, h / 2f);
             c.drawRoundRect(r, rad, rad, fill);
             if (!motion()) return;
-            float f = (SystemClock.uptimeMillis() % PERIOD) / (float) PERIOD;
+            long frame = frameMs();
+            long in = frame % PERIOD;
+            float f = in / (float) PERIOD;
+            if (f < on0 || f > on1) {
+                // the band is away from the fill: sleep until it comes back
+                long back = f < on0 ? Math.round(on0 * PERIOD) - in : PERIOD - in + Math.round(on0 * PERIOD);
+                unscheduleSelf(this);
+                scheduleSelf(this, SystemClock.uptimeMillis() + Math.max(1, back));
+                return;
+            }
             // the band's centre travels from a width left of the fill to 2.15 widths across
             float cx = b.left + w * (-1f + 3.15f * f);
             m.setTranslate(cx, b.top + h / 2f);
             bandShader.setLocalMatrix(m);
             c.drawRoundRect(r, rad, rad, band);
-            unscheduleSelf(this);
-            scheduleSelf(this, SystemClock.uptimeMillis() + 16);
+            nextFrame(this, this, frame, 60);
         }
 
         @Override
@@ -229,12 +288,14 @@ final class Moon {
     // ------------------------------------------------------------------ glare
 
     /**
-     * Glare: every 8 seconds a reflection (a 15% white band at 115 degrees) glides across a glass
-     * card, left to right, from 1.2s to 4.8s into the cycle. Every card shares one clock, so they
-     * pass together; between passes nothing redraws.
+     * Glare: a reflection (a 15% white band at 115 degrees) glides once across the glass cards of a
+     * screen as it arrives, left to right, from 1.2s to 4.8s after it opened ({@link #arrived}).
+     * Every card shares that one clock, so they pass together; afterwards they hold still and
+     * nothing redraws. (Until 5.1.1 it came back every 8 seconds, redrawing every card on the
+     * screen at full frame rate for 3.6s of every 8.)
      */
     static final class Glare extends Drawable implements Runnable {
-        private static final long PERIOD = 8000, FROM = 1200, TO = 4800;
+        private static final long FROM = 1200, TO = 4800;
         private final float radius;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF r = new RectF();
@@ -244,21 +305,22 @@ final class Moon {
 
         Glare(float radiusPx) {
             radius = radiusPx;
+            glares.add(this);
         }
 
         @Override
         public void draw(Canvas c) {
-            if (!motion()) return;
+            if (!motion() || arrivedAt == 0) return;
             Rect b = getBounds();
             int w = b.width(), h = b.height();
             if (w <= 0 || h <= 0) return;
-            long now = SystemClock.uptimeMillis();
-            long in = now % PERIOD;
-            if (in < FROM || in > TO) {
-                // resting: wake for the next pass
-                long wait = in < FROM ? FROM - in : PERIOD - in + FROM;
+            long frame = frameMs();
+            long in = frame - arrivedAt;
+            if (in > TO) return; // the pass is over: hold still
+            if (in < FROM) {
+                // the screen is still arriving: wake for the pass
                 unscheduleSelf(this);
-                scheduleSelf(this, now + wait);
+                scheduleSelf(this, arrivedAt + FROM);
                 return;
             }
             if (w != lw) {
@@ -276,8 +338,8 @@ final class Moon {
             r.set(b);
             float rad = Math.min(radius, Math.min(w, h) / 2f);
             c.drawRoundRect(r, rad, rad, p);
-            unscheduleSelf(this);
-            scheduleSelf(this, now + 16);
+            if (in < TO) nextFrame(this, this, frame, 60);
+            else unscheduleSelf(this);
         }
 
         @Override

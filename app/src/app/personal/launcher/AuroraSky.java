@@ -23,7 +23,9 @@ import android.os.SystemClock;
  *
  * Cost: a handful of rects and dots, drawn directly (no bitmap). It moves only while it is on
  * screen, the phone allows animations and "Background motion" is on: about 30 frames a second
- * for the moons, 60 while a comet passes. Otherwise it is drawn once and stays still.
+ * for the moons, 60 while a comet passes, timed to the display's frames. Otherwise it is drawn
+ * once and stays still. A screen covered by another full-screen pane is hidden, so its sky
+ * stops too (see {@link Pane}).
  */
 final class AuroraSky extends Drawable implements Runnable {
     /** The plain sky's bottom colour (for code that needs a flat colour behind a screen). */
@@ -130,7 +132,8 @@ final class AuroraSky extends Drawable implements Runnable {
         paint.setShader(null);
 
         boolean move = moving();
-        long now = SystemClock.uptimeMillis();
+        // placed by the frame's own time, so the moons and comets advance evenly frame to frame
+        long now = Moon.frameMs();
         float t = move ? (now - born) / 1000f : 0f;
         int star = Aurora.STAR_RGB;
         int save = c.save();
@@ -168,10 +171,8 @@ final class AuroraSky extends Drawable implements Runnable {
         }
         c.restoreToCount(save);
 
-        if (move) {
-            unscheduleSelf(this);
-            scheduleSelf(this, now + (comet ? 16 : 33));
-        }
+        // about 30 frames a second for the moons and stars, 60 while a comet passes, lined up with the display
+        if (move) Moon.nextFrame(this, this, now, comet ? 60 : 30);
     }
 
     private void stars(Canvas c, float[] s, float tileW, float tileH, int rgb, float alpha, int w, int h) {

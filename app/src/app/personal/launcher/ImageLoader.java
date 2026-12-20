@@ -133,13 +133,17 @@ public final class ImageLoader {
         return b;
     }
 
-    /** Loads into an ImageView; the view's tag guards against recycling races. Hides the view if it fails. */
+    /**
+     * Loads into an ImageView; the view's tag guards against recycling races. Hides the view if it
+     * fails. A picture already in memory shows at once; one that had to be fetched fades in. The
+     * fade is on the picture itself, never the view's alpha, which belongs to the caller (read
+     * articles dim their thumbnails; until 5.1.1 a cached picture reset that and flickered bright).
+     */
     public void into(final ImageView iv, final String url, int reqW) {
         iv.setTag(url);
         Bitmap b = peek(url, reqW);
         if (b != null) {
             iv.setImageBitmap(b);
-            iv.setAlpha(1f);
             return;
         }
         iv.setImageDrawable(null);
@@ -151,9 +155,23 @@ public final class ImageLoader {
                     iv.setVisibility(android.view.View.GONE);
                     return;
                 }
-                iv.setImageBitmap(bmp);
-                iv.setAlpha(0f);
-                iv.animate().alpha(1f).setDuration(180).start();
+                if (!iv.isShown() || !android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                    iv.setImageBitmap(bmp);
+                    return;
+                }
+                final android.graphics.drawable.BitmapDrawable d =
+                        new android.graphics.drawable.BitmapDrawable(iv.getResources(), bmp);
+                d.setAlpha(0);
+                iv.setImageDrawable(d);
+                android.animation.ValueAnimator va = android.animation.ValueAnimator.ofInt(0, 255);
+                va.setDuration(180);
+                va.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
+                    @Override
+                    public void onAnimationUpdate(android.animation.ValueAnimator a) {
+                        d.setAlpha((Integer) a.getAnimatedValue());
+                    }
+                });
+                va.start();
             }
         });
     }

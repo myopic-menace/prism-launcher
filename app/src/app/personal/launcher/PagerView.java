@@ -91,7 +91,9 @@ public class PagerView extends FrameLayout {
     /**
      * Pages slide as a strip, except between the feed and the first home page: those cross-fade
      * (like the search and drawer overlays) so the wallpaper darkens and the icons dissolve
-     * instead of a panel sweeping across the screen.
+     * instead of a panel sweeping across the screen. While they fade, each is drawn once into a
+     * layer and the layer is faded (a half-transparent page would otherwise be redrawn off screen
+     * on every frame of the swipe).
      */
     private void apply() {
         int w = getWidth();
@@ -108,6 +110,7 @@ public class PagerView extends FrameLayout {
                     v.setScaleX(1f);
                     v.setScaleY(1f);
                     v.setVisibility(a > 0.005f ? VISIBLE : INVISIBLE);
+                    Util.layerWhile(v, a > 0.005f && a < 1f);
                 } else {
                     float rc = Util.clamp(r, 0f, 1f);
                     float a = 1f - smooth(rc, 0f, 0.6f);
@@ -117,12 +120,14 @@ public class PagerView extends FrameLayout {
                     v.setScaleX(sc);
                     v.setScaleY(sc);
                     v.setVisibility(a > 0.005f ? VISIBLE : INVISIBLE);
+                    Util.layerWhile(v, a > 0.005f && (a < 1f || sc < 1f));
                 }
                 continue;
             }
             v.setAlpha(1f);
             v.setScaleX(1f);
             v.setScaleY(1f);
+            Util.layerWhile(v, false);
             v.setTranslationX(off * w);
             boolean vis = off > -0.999f && off < 1.001f;
             v.setVisibility(vis ? VISIBLE : INVISIBLE);
