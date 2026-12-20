@@ -1,6 +1,6 @@
 # Prism Launcher
 
-Ev's custom Android home-screen launcher (package `app.personal.launcher`): home grid and dock, app drawer with categories and private space, universal search with typed commands (timers, conversions, calculator, notes), RSS feeds and reader, Quick Note widgets (named notes, Quick Settings tiles, share/selected-text, notification jot box), Smart Stacks, glass icon looks with tilt shimmer, and the Aurora look (Afterglow backdrop, Open layout) on its own screens.
+Ev's custom Android home-screen launcher (package `app.personal.launcher`): home grid and dock, app drawer with categories and private space, universal search with typed commands (timers, conversions, calculator, notes), RSS feeds and reader, Quick Note widgets (named notes, Quick Settings tiles, share/selected-text, notification jot box), Smart Stacks, glass icon looks with tilt shimmer, and the Skyglass look (Ev's standard for all his apps since 5.0: dark sky, frosted glass, aurora headlines, Sora and Inter) everywhere. `tools/screen-shots/` draws Prism's real screens and icon looks to PNGs without a phone.
 
 **Latest release:** see the repository's Releases page (versions and notes are in `releases/`).
 

@@ -102,6 +102,22 @@ public class ReaderView extends Pane {
         moreBtn.setColor(a);
         saveBtn.setColor(a);
         fullBtn.setColor(fullLoaded ? tx3 : a);
+        Context c = getContext();
+        if (aurora()) {
+            // dense glass: the article's text scrolls underneath, so it must not show through the icons
+            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[]{0xFF1A2242, 0xFF111833});
+            g.setStroke(Math.max(1, Util.dp(c, 1f)), Aurora.EDGE);
+            g.setCornerRadius(Util.dpf(c, Aurora.R_NAV));
+            bar.setBackground(g);
+        } else {
+            // the bar in the page's own colour, a shade apart from it, on Paper, Sepia and Black
+            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+            g.setColor(Util.mix(bgc, tx, 0.07f));
+            g.setStroke(Math.max(1, Util.dp(c, 1f)), Util.withAlpha(tx, 0x24));
+            g.setCornerRadius(Util.dpf(c, Aurora.R_NAV));
+            bar.setBackground(g);
+        }
         if (aurora()) {
             // Aurora: the reading progress is a thick aurora bar
             progressDot.setBackground(Aurora.thickDrawable(Util.dpf(getContext(), 1.5f)));
@@ -145,7 +161,7 @@ public class ReaderView extends Pane {
         bar = new LinearLayout(c);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(Util.dp(c, 6), 0, Util.dp(c, 6), 0);
+        bar.setPadding(Util.dp(c, 8), 0, Util.dp(c, 8), 0);
         Ui.IconButton back = new Ui.IconButton(c, Glyphs.BACK, pal.accent, 24f);
         backBtn = back;
         back.setContentDescription("Back");
@@ -171,8 +187,13 @@ public class ReaderView extends Pane {
         bar.addView(textBtn, new LinearLayout.LayoutParams(Util.dp(c, 44), Util.dp(c, 48)));
         bar.addView(saveBtn, new LinearLayout.LayoutParams(Util.dp(c, 44), Util.dp(c, 48)));
         bar.addView(moreBtn, new LinearLayout.LayoutParams(Util.dp(c, 44), Util.dp(c, 48)));
-        column.addView(bar, new LinearLayout.LayoutParams(-1, Util.dp(c, 48)));
-        // reading progress: a hairline under the toolbar that fills as you scroll
+        // Skyglass (Reader B): the controls float in a glass bar at the bottom, in thumb reach,
+        // and the page runs to the top with only the reading progress above it
+        FrameLayout.LayoutParams barLp = new FrameLayout.LayoutParams(-1, Util.dp(c, 60), Gravity.BOTTOM);
+        barLp.leftMargin = barLp.rightMargin = Util.dp(c, 16);
+        addView(bar, barLp);
+        bar.setElevation(Util.dpf(c, 8f));
+        // reading progress: a hairline at the top that fills as you scroll
         tintBar();
         progressDot.setPivotX(0f);
         progressDot.setScaleX(0f);
@@ -222,8 +243,15 @@ public class ReaderView extends Pane {
 
     @Override
     protected void applyInsets() {
+        Context c = getContext();
         column.setPadding(insetLeft, insetTop, insetRight, 0);
-        scroll.setPadding(0, 0, 0, insetBottom + Util.dp(getContext(), 32));
+        FrameLayout.LayoutParams blp = (FrameLayout.LayoutParams) bar.getLayoutParams();
+        blp.bottomMargin = insetBottom + Util.dp(c, 12);
+        blp.leftMargin = insetLeft + Util.dp(c, 16);
+        blp.rightMargin = insetRight + Util.dp(c, 16);
+        bar.setLayoutParams(blp);
+        // room to read the last lines above the floating bar
+        scroll.setPadding(0, Util.dp(c, 8), 0, insetBottom + Util.dp(c, 12 + 60 + 28));
     }
 
     @Override
@@ -387,7 +415,7 @@ public class ReaderView extends Pane {
 
         TextView meta;
         if (aurora()) {
-            // Northlight label: Michroma capitals in the soft teal accent
+            // Skyglass kicker: Inter capitals in the soft mint
             meta = Aurora.label(c, a.feedTitle == null ? "" : a.feedTitle, 10.5f);
             meta.setTextColor(accent());
             meta.setSingleLine(true);
@@ -400,7 +428,8 @@ public class ReaderView extends Pane {
         mlp.setMargins(pad, Util.dp(c, 6), pad, 0);
         body.addView(meta, mlp);
 
-        TextView title = Ui.text(c, a.title == null ? "" : a.title, sp * 1.55f, tx, boldFace());
+        TextView title = Ui.text(c, a.title == null ? "" : a.title, sp * 1.55f, tx,
+                aurora() && !serif ? Fonts.sora(700) : boldFace());
         title.setLineSpacing(0, 1.08f);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, -2);
         tlp.setMargins(pad, Util.dp(c, 8), pad, 0);
@@ -657,8 +686,9 @@ public class ReaderView extends Pane {
             if (t2 == Character.NON_SPACING_MARK || t2 == Character.COMBINING_SPACING_MARK || t2 == Character.ENCLOSING_MARK) return;
         }
         android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(text, i + n, text.length());
-        DropCap cap = new DropCap(new String(Character.toChars(cp)), t, 3, boldFace() != null ? boldFace() : Typeface.DEFAULT_BOLD,
-                aurora() ? pal.accent : accentA(), aurora() ? pal.accent : accentB());
+        DropCap cap = new DropCap(new String(Character.toChars(cp)), t, 3, aurora() && !serif ? Fonts.sora(700)
+                : boldFace() != null ? boldFace() : Typeface.DEFAULT_BOLD,
+                aurora() ? Aurora.MINT : accentA(), aurora() ? Aurora.VIOLET : accentB());
         int spanEnd = nl < 0 ? sb.length() : nl + 1 - (i + n);
         sb.setSpan(cap, 0, spanEnd, android.text.Spanned.SPAN_INCLUSIVE_EXCLUSIVE);
         t.setText(sb);

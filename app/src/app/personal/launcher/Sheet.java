@@ -46,7 +46,7 @@ public class Sheet extends Pane {
         super(c, SHEET);
         slop = ViewConfiguration.get(c).getScaledTouchSlop();
         scrim = new View(c);
-        scrim.setBackgroundColor(0x66000000);
+        scrim.setBackgroundColor(pal.disc ? 0x8002040E : 0x66000000);
         scrim.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -75,15 +75,16 @@ public class Sheet extends Pane {
         addView(card, clp);
 
         View grab = new View(c);
-        grab.setBackground(Gfx.pill(c, Util.withAlpha(pal.text, 0x33)));
-        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(Util.dp(c, 36), Util.dp(c, 5));
+        grab.setBackground(Gfx.pill(c, Util.withAlpha(pal.text, pal.disc ? 0x66 : 0x33)));
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(Util.dp(c, pal.disc ? 40 : 36), Util.dp(c, 5));
         glp.gravity = Gravity.CENTER_HORIZONTAL;
         glp.topMargin = Util.dp(c, 8);
         card.addView(grab, glp);
 
         if (pal.disc) {
-            // Aurora: the sheet's title as a widely spaced capital label
-            titleView = Aurora.label(c, title == null ? "" : title, 11f);
+            // Skyglass: the sheet's title in Sora, white
+            titleView = Aurora.heading(c, title == null ? "" : title);
+            titleView.setTextSize(17f);
         } else {
             titleView = Ui.text(c, title == null ? "" : title, 17f, pal.text, Ui.semibold());
         }

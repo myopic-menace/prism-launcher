@@ -42,6 +42,7 @@ public class WidgetPicker extends ListPane {
         if (stack == null) {
             g.add(prismRow(Glyphs.STACK, "Smart Stack", "Several widgets in one place; swipe to flip", "stack"), false);
         }
+        g.add(prismRow(Glyphs.CLOCK, "Clock", "The time and date, big", "clock"), false);
         g.add(prismRow(Glyphs.NOTE, "Quick Note", "Jot something down, right on Home", "note"), false);
         g.add(prismRow(Glyphs.RSS, "Feed Headlines", "The newest unread articles", "feed"), false);
         addGroup(g);
@@ -50,8 +51,8 @@ public class WidgetPicker extends ListPane {
     private View prismRow(int glyph, String title, String sub, final String what) {
         final Context c = getContext();
         int[] cell = cellPx();
-        boolean note = "note".equals(what);
-        int sx = note ? 2 : Math.min(4, HomeModel.cols()), sy = 2;
+        boolean note = "note".equals(what), clock = "clock".equals(what);
+        int sx = note ? 2 : clock ? HomeModel.cols() : Math.min(4, HomeModel.cols()), sy = 2;
         LinearLayout r = new LinearLayout(c);
         r.setOrientation(LinearLayout.VERTICAL);
         r.setPadding(Util.dp(c, 14), Util.dp(c, 12), Util.dp(c, 14), Util.dp(c, 12));
@@ -61,7 +62,7 @@ public class WidgetPicker extends ListPane {
         box.setClipToOutline(true);
         box.setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
         try {
-            box.showWidget(PrismCards.make(c, HomeItem.card(note ? "note:" + PREVIEW_NOTE : PrismCards.FEED)), false);
+            box.showWidget(PrismCards.make(c, HomeItem.card(note ? "note:" + PREVIEW_NOTE : clock ? PrismCards.CLOCK : PrismCards.FEED)), false);
         } catch (Throwable ignored) {
             // no preview is better than no picker
         }
@@ -91,7 +92,8 @@ public class WidgetPicker extends ListPane {
                 dismiss();
                 HomeSurface hs = HomeActivity.I.surface;
                 if (stack != null) {
-                    hs.addCardToStack(stack, "note".equals(what) ? "note:" + hs.freshNoteId() : PrismCards.FEED);
+                    hs.addCardToStack(stack, "note".equals(what) ? "note:" + hs.freshNoteId()
+                            : "clock".equals(what) ? PrismCards.CLOCK : PrismCards.FEED);
                     StackEditor.refreshOpen();
                 } else {
                     hs.addPrismWidget(what);

@@ -30,8 +30,8 @@ final class DockGlass {
         float f = Util.clamp(p.dockStrength() / 60f, 0f, 1.67f);
         float stroke = Util.dpf(c, 0.8f), rad = Util.dpf(c, 32f);
         if (style == Prefs.DOCK_PANEL) {
-            // Frostline: a floating glass dock (plum-tinted navy, 1px ice edge, 28dp corners); the wallpaper shows through
-            return new GlassDrawable(a(0x8F222848, f), a(0x29D3EFF7, f), Util.dpf(c, 1f), Util.dpf(c, 28f)).frosted();
+            // Skyglass: the standard's nav glass (deep blue at 42%, 1px white edge at 26%, 34dp corners); the wallpaper shows through
+            return new GlassDrawable(a(0x6B080E28, f), a(0x42FFFFFF, f), Util.dpf(c, 1f), Util.dpf(c, 34f)).frosted();
         }
         int look = style == Prefs.DOCK_CLASSIC || !IconStore.layered() ? IconStore.LOOK_SMOKED : p.glassLook();
         switch (look) {
@@ -49,6 +49,7 @@ final class DockGlass {
             case IconStore.LOOK_PRISM:
             case IconStore.LOOK_FLOATING:
             case IconStore.LOOK_FLOAT_GLASS:
+            case IconStore.LOOK_SKYGLASS:
                 return new Look(c, look, f);
             default:
                 return new GlassDrawable(a(0x40101622, f), a(0x38FFFFFF, f), stroke, rad);
@@ -165,7 +166,7 @@ final class DockGlass {
             c.translate(b.left, b.top);
             int w = b.width(), h = b.height();
             shaders(w, h);
-            if (look == IconStore.LOOK_FLOATING || look == IconStore.LOOK_FLOAT_GLASS) {
+            if (look == IconStore.LOOK_FLOATING || IconStore.glassGlyphLook(look)) {
                 c.drawRect(0, 0, w, h, fill);
                 float y = h * 0.86f;
                 c.drawLine(w * 0.06f, y, w * 0.94f, y, rim);

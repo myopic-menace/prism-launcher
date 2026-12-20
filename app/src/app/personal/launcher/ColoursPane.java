@@ -87,19 +87,20 @@ final class ColoursPane extends ListPane {
         LinearLayout lrow = new LinearLayout(c);
         lrow.setOrientation(LinearLayout.HORIZONTAL);
         lrow.setPadding(Util.dp(c, 12), Util.dp(c, 4), Util.dp(c, 12), Util.dp(c, 4));
-        final ImageView[] lookViews = new ImageView[IconStore.LOOK_NAMES.length];
-        for (int i = 0; i < IconStore.LOOK_NAMES.length; i++) {
-            final int look = i;
-            boolean sel = p.glassLook() == i;
+        final int[] order = IconStore.LOOK_ORDER;
+        final ImageView[] lookViews = new ImageView[order.length];
+        for (int i = 0; i < order.length; i++) {
+            final int look = order[i];
+            boolean sel = p.glassLook() == look;
             LinearLayout col = new LinearLayout(c);
             col.setOrientation(LinearLayout.VERTICAL);
             col.setGravity(Gravity.CENTER_HORIZONTAL);
             col.setPadding(Util.dp(c, 8), Util.dp(c, 8), Util.dp(c, 8), Util.dp(c, 8));
-            if (sel) col.setBackground(Gfx.round(pal.accentSoft, Util.dpf(c, 16f)));
+            if (sel) col.setBackground(pal.disc ? Aurora.glass(c, 16f) : Gfx.round(pal.accentSoft, Util.dpf(c, 16f)));
             ImageView iv = new ImageView(c);
             lookViews[i] = iv;
             col.addView(iv, new LinearLayout.LayoutParams(Util.dp(c, 56), Util.dp(c, 56)));
-            TextView t = Ui.text(c, IconStore.LOOK_NAMES[i], 12.5f, sel ? pal.text : pal.text2, sel ? Ui.semibold() : null);
+            TextView t = Ui.text(c, IconStore.LOOK_NAMES[look], 12.5f, sel ? pal.text : pal.text2, sel ? Ui.semibold() : null);
             LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-2, -2);
             tl.topMargin = Util.dp(c, 6);
             col.addView(t, tl);
@@ -125,7 +126,7 @@ final class ColoursPane extends ListPane {
                 @Override
                 public void run() {
                     final Bitmap[] out = new Bitmap[lookViews.length];
-                    for (int i = 0; i < out.length; i++) out[i] = LauncherApp.I.icons.preview(first, lsz, -1, i);
+                    for (int i = 0; i < out.length; i++) out[i] = LauncherApp.I.icons.preview(first, lsz, -1, order[i]);
                     LauncherApp.I.main.post(new Runnable() {
                         @Override
                         public void run() {

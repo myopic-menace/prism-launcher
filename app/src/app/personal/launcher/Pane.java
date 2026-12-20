@@ -25,7 +25,7 @@ public abstract class Pane extends FrameLayout implements Ui.InsetsAware {
         this.style = style;
         this.pal = HomeActivity.I.panePal;
         setClickable(true);
-        if (pal.disc) Aurora.fonts(this); // Aurora: Sora text, Michroma titles
+        if (pal.disc) Aurora.fonts(this); // Skyglass: Inter text, Sora headings
     }
 
     public int style() {

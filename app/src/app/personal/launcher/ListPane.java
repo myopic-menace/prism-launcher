@@ -28,8 +28,9 @@ public class ListPane extends Pane {
         bar = new LinearLayout(c);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(Util.dp(c, 6), 0, Util.dp(c, 6), 0);
-        Ui.IconButton back = new Ui.IconButton(c, Glyphs.BACK, pal.disc ? pal.text : pal.accent, 24f);
+        bar.setPadding(Util.dp(c, pal.disc ? 12 : 6), 0, Util.dp(c, pal.disc ? 12 : 6), 0);
+        Ui.IconButton back = new Ui.IconButton(c, Glyphs.BACK, pal.disc ? pal.text : pal.accent, pal.disc ? 20f : 24f);
+        if (pal.disc) back.setBackground(Aurora.circle(c)); // Skyglass: header buttons are 44dp glass circles
         back.setContentDescription("Back");
         back.setOnClickListener(new OnClickListener() {
             @Override
@@ -37,11 +38,12 @@ public class ListPane extends Pane {
                 dismiss();
             }
         });
-        bar.addView(back, new LinearLayout.LayoutParams(Util.dp(c, 44), Util.dp(c, 48)));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(Util.dp(c, 44), Util.dp(c, 44));
+        blp.rightMargin = Util.dp(c, pal.disc ? 10 : 0);
+        bar.addView(back, blp);
         if (pal.disc) {
-            // Aurora: the collapsed title is the app-bar label, small widely spaced capitals
-            smallTitle = Aurora.label(c, title, 11f);
-            smallTitle.setTextColor(pal.text);
+            // Skyglass: the collapsed title is plain white Inter 600
+            smallTitle = Ui.text(c, Rows.titleCase(title), 16f, pal.text, Fonts.inter(600));
             smallTitle.setSingleLine(true);
             smallTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         } else {
@@ -50,7 +52,7 @@ public class ListPane extends Pane {
         smallTitle.setAlpha(0f);
         smallTitle.setGravity(Gravity.CENTER_VERTICAL);
         bar.addView(smallTitle, new LinearLayout.LayoutParams(0, -1, 1f));
-        column.addView(bar, new LinearLayout.LayoutParams(-1, Util.dp(c, 48)));
+        column.addView(bar, new LinearLayout.LayoutParams(-1, Util.dp(c, pal.disc ? 60 : 48)));
 
         scroll = new ScrollView(c);
         scroll.setVerticalScrollBarEnabled(false);
@@ -62,9 +64,9 @@ public class ListPane extends Pane {
         column.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         if (pal.disc) {
-            // Aurora (Open): a big title in wide capitals, with room around it
-            largeTitle = Aurora.title(c, title, 28f);
-            largeTitle.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 14), Util.dp(c, Aurora.PAD_DP), Util.dp(c, 14));
+            // Skyglass: the screen headline, Sora 700 30sp in aurora text, title case
+            largeTitle = Aurora.title(c, Rows.titleCase(title), 30f);
+            largeTitle.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 6), Util.dp(c, Aurora.PAD_DP), Util.dp(c, 18));
         } else {
             largeTitle = Ui.text(c, title, 32f, pal.text, Ui.bold());
             largeTitle.setPadding(Util.dp(c, 20), Util.dp(c, 2), Util.dp(c, 20), Util.dp(c, 8));
@@ -84,6 +86,14 @@ public class ListPane extends Pane {
     }
 
     public void addAction(View v, int wDp) {
+        if (pal.disc && v instanceof Ui.IconButton) {
+            // Skyglass: header actions are 44dp glass circles, 8dp apart
+            v.setBackground(Aurora.circle(getContext()));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Util.dp(getContext(), 44), Util.dp(getContext(), 44));
+            lp.leftMargin = Util.dp(getContext(), 8);
+            bar.addView(v, lp);
+            return;
+        }
         bar.addView(v, new LinearLayout.LayoutParams(Util.dp(getContext(), wDp), Util.dp(getContext(), 48)));
     }
 

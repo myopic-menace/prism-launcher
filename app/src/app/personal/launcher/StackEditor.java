@@ -43,6 +43,7 @@ final class StackEditor extends ListPane {
     private int glyphOf(HomeItem k) {
         if (Notes.idOf(k.provider) != null) return Glyphs.NOTE;
         if (PrismCards.FEED.equals(k.provider)) return Glyphs.RSS;
+        if (PrismCards.CLOCK.equals(k.provider)) return Glyphs.CLOCK;
         return Glyphs.WIDGETS;
     }
 
@@ -98,6 +99,15 @@ final class StackEditor extends ListPane {
             }
         });
         add.add(feed);
+        LinearLayout clk = Rows.row(c, pal, Glyphs.CLOCK, "Clock", null, false);
+        clk.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                s.addCardToStack(stack, PrismCards.CLOCK);
+                rebuild();
+            }
+        });
+        add.add(clk);
         holder.addView(add, Rows.groupLp(c, pal));
 
         holder.addView(Rows.pad(c, 18));

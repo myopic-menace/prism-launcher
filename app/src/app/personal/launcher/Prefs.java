@@ -10,7 +10,7 @@ import java.util.Set;
 public final class Prefs {
     public static final int ICON_ORIGINAL = 0, ICON_THEMED = 1, ICON_GLASS = 2;
     public static final int THEME_CYAN = 0, THEME_MY = 1, THEME_MONO = 2;
-    public static final int DRAWER_CATEGORIES = 0, DRAWER_ALPHA = 1;
+    public static final int DRAWER_CATEGORIES = 0, DRAWER_ALPHA = 1, DRAWER_CHIPS = 2;
 
     private final SharedPreferences sp;
 
@@ -38,6 +38,16 @@ public final class Prefs {
             if (sp.getInt("dock_style", DOCK_MATCH) == DOCK_MATCH) e.putInt("dock_style", DOCK_PANEL);
             e.apply();
         }
+        // 5.0, Skyglass: Ev's picks from the Skyglass board, once. Icons become Skyglass (no tile,
+        // aurora glass glyphs), names on Home are hidden, and the drawer is Chips with categories off; the looks no longer offered (Orbs,
+        // HUD, Engraved) move to Skyglass. All of it can be changed back in Settings.
+        if (!sp.getBoolean("skyglass_50", false)) {
+            sp.edit().putBoolean("skyglass_50", true)
+                    .putInt("icon_mode", ICON_GLASS).putBoolean("glass_tint", true)
+                    .putInt("glass_look", IconStore.LOOK_SKYGLASS)
+                    .putBoolean("labels", false)
+                    .putInt("drawer_mode", DRAWER_CHIPS).putBoolean("drawer_categories", false).apply();
+        }
         reloadCache();
         sp.registerOnSharedPreferenceChangeListener(watcher);
     }
@@ -48,7 +58,7 @@ public final class Prefs {
         badges = sp.getInt("badges", 2);
         blur = sp.getBoolean("blur", true);
         tilt = sp.getBoolean("tilt_glass", true);
-        glassLook = Math.max(0, Math.min(11, sp.getInt("glass_look", 0)));
+        glassLook = offered(sp.getInt("glass_look", IconStore.LOOK_SKYGLASS));
         glassTint = sp.getBoolean("glass_tint", true);
         depth = sp.getBoolean("icon_depth", true);
         shimmer = Math.max(0, Math.min(100, sp.getInt("shimmer", 50)));
@@ -70,7 +80,8 @@ public final class Prefs {
     public boolean searchPill() { return sp.getBoolean("search_pill", true); }
     public void setSearchPill(boolean b) { sp.edit().putBoolean("search_pill", b).apply(); }
 
-    public int drawerMode() { return sp.getInt("drawer_mode", DRAWER_CATEGORIES); }
+    /** The drawer's layout: Chips (one grid with chips above; the default since 5.0), Groups (DRAWER_CATEGORIES) or A–Z. */
+    public int drawerMode() { return Math.max(0, Math.min(2, sp.getInt("drawer_mode", DRAWER_CHIPS))); }
     public void setDrawerMode(int m) { sp.edit().putInt("drawer_mode", m).apply(); }
 
     /** Glass and Material You icons use one neutral tile for every app, extracting the glyph from tile-style icons. */
@@ -151,7 +162,13 @@ public final class Prefs {
     public boolean parallax() { return sp.getBoolean("wall_parallax", true); }
     /** The look of tinted glass icons (IconStore.LOOK_*). */
     public int glassLook() { return glassLook; }
-    public void setGlassLook(int l) { glassLook = Math.max(0, Math.min(11, l)); sp.edit().putInt("glass_look", l).apply(); }
+    public void setGlassLook(int l) { glassLook = offered(l); sp.edit().putInt("glass_look", glassLook).apply(); }
+
+    /** A look that is still offered: anything else (Orbs, HUD, Engraved, unknown) becomes Skyglass. */
+    private static int offered(int l) {
+        for (int k : IconStore.LOOK_ORDER) if (k == l) return l;
+        return IconStore.LOOK_SKYGLASS;
+    }
     /** The drawer groups apps into categories with chips (off: one grid of all apps). */
     public boolean drawerCategories() { return sp.getBoolean("drawer_categories", true); }
     /** The aurora glows behind the feed, drawer and search drift slowly (off: they stay still). */

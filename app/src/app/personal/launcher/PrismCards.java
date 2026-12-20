@@ -20,25 +20,29 @@ final class PrismCards {
     private PrismCards() {}
 
     static final String FEED = "feed";
+    /** The big clock and date (5.0; it used to be a fixed header on the first page). */
+    static final String CLOCK = "clock";
 
     static View make(Context c, HomeItem card) {
         String id = Notes.idOf(card.provider);
         if (id != null) return new NoteCard(c, id);
+        if (CLOCK.equals(card.provider)) return new HomeHeader(c, null);
         return new FeedCard(c);
     }
 
     static String label(HomeItem card) {
         if (card.type == HomeItem.WIDGET) return null;
+        if (CLOCK.equals(card.provider)) return "Clock";
         return Notes.idOf(card.provider) != null ? "Quick Note" : "Feed Headlines";
     }
 
     static GlassDrawable glass(Context c) {
-        return new GlassDrawable(0x5C121826, 0x29D3EFF7, Util.dpf(c, 1f), Util.dpf(c, 20f));
+        return new GlassDrawable(0x6B080E28, 0x42FFFFFF, Util.dpf(c, 1f), Util.dpf(c, 20f));
     }
 
-    /** The note's panel: Frostline's one frosted card on Home (plum-tinted glass, 1px ice edge). */
+    /** The note's panel: Skyglass's frosted card on Home (deep blue glass, 1px white edge). */
     static GlassDrawable frostedGlass(Context c) {
-        return new GlassDrawable(0xA8262846, 0x29D3EFF7, Util.dpf(c, 1f), Util.dpf(c, 20f)).frosted();
+        return new GlassDrawable(0xA80A1030, 0x42FFFFFF, Util.dpf(c, 1f), Util.dpf(c, 20f)).frosted();
     }
 
     private static LinearLayout header(Context c, int glyph, String title, TextView trailing) {
@@ -49,8 +53,9 @@ final class PrismCards {
         Ui.IconButton g = new Ui.IconButton(c, glyph, pal.homeAccent, 15f);
         g.setClickable(false);
         h.addView(g, new LinearLayout.LayoutParams(Util.dp(c, 18), Util.dp(c, 18)));
-        TextView t = Ui.text(c, title.toUpperCase(), 11.5f, pal.homeAccent, Ui.semibold());
-        t.setLetterSpacing(0.08f);
+        // Skyglass kicker: Inter 600 capitals, widely spaced
+        TextView t = Ui.text(c, title.toUpperCase(), 11.5f, pal.homeAccent, Fonts.inter(600));
+        t.setLetterSpacing(0.14f);
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, -2, 1f);
         tl.leftMargin = Util.dp(c, 6);
         h.addView(t, tl);
@@ -80,7 +85,7 @@ final class PrismCards {
             title.setSingleLine(true);
             title.setEllipsize(TextUtils.TruncateAt.END);
             col.addView(head, new LinearLayout.LayoutParams(-1, -2));
-            body = Ui.text(c, "", 15f, 0xFFF2F6FF, null);
+            body = Ui.text(c, "", 15f, 0xFFFFFFFF, null);
             body.setLineSpacing(0, 1.15f);
             body.setEllipsize(TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, 0, 1f);
@@ -162,10 +167,10 @@ final class PrismCards {
             if (shown.trim().length() == 0) {
                 shown = "";
                 body.setText("Tap to write a note");
-                body.setTextColor(0x99C9D1E0);
+                body.setTextColor(0xFFC6CFE6);
             } else {
-                body.setTextColor(0xFFF2F6FF);
-                body.setText(NoteText.render(shown, body.getPaint(), body.getTextSize(), 0xFFF2F6FF, HomeActivity.I.pal.homeAccent));
+                body.setTextColor(0xFFFFFFFF);
+                body.setText(NoteText.render(shown, body.getPaint(), body.getTextSize(), 0xFFFFFFFF, HomeActivity.I.pal.homeAccent));
             }
             body.post(new Runnable() {
                 @Override
@@ -449,7 +454,7 @@ final class PrismCards {
             setPadding(Util.dp(c, 14), Util.dp(c, 12), Util.dp(c, 14), Util.dp(c, 10));
             LinearLayout col = new LinearLayout(c);
             col.setOrientation(LinearLayout.VERTICAL);
-            count = Ui.text(c, "", 11.5f, 0xB3C9D1E0, Ui.medium());
+            count = Ui.text(c, "", 11.5f, 0xFFC6CFE6, Ui.medium());
             col.addView(header(c, Glyphs.RSS, "Feed", count), new LinearLayout.LayoutParams(-1, -2));
             rows = new LinearLayout(c);
             rows.setOrientation(LinearLayout.VERTICAL);
@@ -523,7 +528,7 @@ final class PrismCards {
             count.setText(total == 0 ? "" : (total >= 99 ? "99+ new" : total + " new"));
             List<Article> shown = new ArrayList<Article>(un.subList(0, Math.min(n, un.size())));
             if (shown.isEmpty()) {
-                TextView t = Ui.text(c, any ? "All caught up" : "Add feeds to see headlines here", 14f, 0x99C9D1E0, null);
+                TextView t = Ui.text(c, any ? "All caught up" : "Add feeds to see headlines here", 14f, 0xFFC6CFE6, null);
                 rows.addView(t, new LinearLayout.LayoutParams(-1, -2));
                 return;
             }
@@ -535,10 +540,10 @@ final class PrismCards {
                 LinearLayout r = new LinearLayout(c);
                 r.setOrientation(LinearLayout.VERTICAL);
                 r.setPadding(0, Util.dp(c, 4), 0, Util.dp(c, 4));
-                TextView title = Ui.ellipsized(c, a.title == null ? "(untitled)" : a.title, 13.5f, 0xFFF2F6FF, Ui.semibold(), 1);
+                TextView title = Ui.ellipsized(c, a.title == null ? "(untitled)" : a.title, 13.5f, 0xFFFFFFFF, Ui.semibold(), 1);
                 r.addView(title);
                 String src = (a.feedTitle == null ? "" : a.feedTitle) + "  ·  " + Util.relativeTime(a.published);
-                TextView meta = Ui.ellipsized(c, src, 11f, 0x99C9D1E0, null, 1);
+                TextView meta = Ui.ellipsized(c, src, 11f, 0xFFC6CFE6, null, 1);
                 LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(-2, -2);
                 ml.topMargin = Util.dp(c, 2);
                 r.addView(meta, ml);

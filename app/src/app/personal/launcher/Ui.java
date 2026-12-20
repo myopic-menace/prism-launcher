@@ -220,6 +220,16 @@ public final class Ui {
             return this;
         }
 
+        private boolean aurora;
+        private android.graphics.Shader auroraShader;
+        private float auroraW = -1;
+
+        /** Skyglass: the aurora fills the track when on, white 10% with a white 30% edge when off, white thumb. */
+        public IosSwitch aurora() {
+            aurora = true;
+            return this;
+        }
+
         public boolean isChecked() {
             return on;
         }
@@ -245,7 +255,7 @@ public final class Ui {
 
         @Override
         protected void onMeasure(int w, int h) {
-            setMeasuredDimension(Util.dp(getContext(), 51), Util.dp(getContext(), 31));
+            setMeasuredDimension(Util.dp(getContext(), aurora ? 56 : 51), Util.dp(getContext(), aurora ? 32 : 31));
         }
 
         @Override
@@ -254,6 +264,10 @@ public final class Ui {
             Paint p = paint;
             p.clearShadowLayer();
             track.set(0, 0, w, h);
+            if (aurora) {
+                drawAurora(c, w, h);
+                return;
+            }
             if (HomeActivity.I != null && (gradW != w || gradOn != Gfx.gradientOn() || !Tint.signature().equals(gradSig))) {
                 gradW = w;
                 gradSig = Tint.signature();
@@ -281,6 +295,41 @@ public final class Ui {
             p.setColor(grad == null && thumbOn != Color.WHITE ? Util.mix(Color.WHITE, thumbOn, t) : Color.WHITE);
             p.setShadowLayer(Util.dpf(getContext(), 2f), 0, Util.dpf(getContext(), 1f), 0x40000000);
             c.drawCircle(cx, h / 2f, r, p);
+        }
+
+        private void drawAurora(Canvas c, float w, float h) {
+            Paint p = paint;
+            float half = Util.dpf(getContext(), 0.5f);
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(null);
+            p.setColor(offColor);
+            c.drawRoundRect(track, h / 2f, h / 2f, p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(Util.dpf(getContext(), 1f));
+            p.setColor(Util.withAlpha(0xFFFFFFFF, Math.round(0x4D * (1f - t))));
+            track.inset(half, half);
+            c.drawRoundRect(track, h / 2f - half, h / 2f - half, p);
+            track.set(0, 0, w, h);
+            p.setStyle(Paint.Style.FILL);
+            if (t > 0f) {
+                if (auroraShader == null || auroraW != w) {
+                    auroraW = w;
+                    auroraShader = Aurora.thick(0, w);
+                }
+                p.setColor(0xFFFFFFFF);
+                p.setShader(auroraShader);
+                p.setAlpha(Math.round(255 * t));
+                c.drawRoundRect(track, h / 2f, h / 2f, p);
+                p.setShader(null);
+                p.setAlpha(255);
+            }
+            float pad = Util.dpf(getContext(), 3f);
+            float r = h / 2f - pad;
+            float cx = pad + r + t * (w - 2 * pad - 2 * r);
+            p.setColor(Color.WHITE);
+            p.setShadowLayer(Util.dpf(getContext(), 2f), 0, Util.dpf(getContext(), 1f), 0x40000000);
+            c.drawCircle(cx, h / 2f, r, p);
+            p.clearShadowLayer();
         }
     }
 

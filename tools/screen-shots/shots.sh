@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Draws Prism's real screens and icon looks to PNG files on a computer, with no phone or emulator: the app's own
+# classes run on Robolectric (Android's own drawing code) with made-up apps and feed articles.
+#
+#   tools/screen-shots/shots.sh [out dir] [test] [screens]
+#     test:    Shots#icons (every icon look in a grid) or Shots#screens
+#     screens: comma list of home, settings, icons, drawerset, homeset, clock, drawer, drawerchips, feed, reader,
+#              sheet, colours (see the open_* methods in Shots.java)
+#
+# Needs Java 17+, Maven, git and the toolchain from tools/toolchain.sh (TC). The first run downloads about 600 MB
+# into ~/.m2. Only github.com and Maven Central are used: androidx.test:monitor, which Robolectric needs and only
+# Google's Maven publishes, is compiled here from its source. Not part of build.sh or CI; nothing here goes into the APK.
+set -euo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$(cd "$HERE/../.." && pwd)
+OUT=${1:-/tmp/prism-screen-shots/out}; T=${2:-Shots}; SCR=${3:-home,settings,drawer,feed,reader,sheet}
+WORK=${WORK:-/tmp/prism-screen-shots}; M2=${M2:-$HOME/.m2/repository}; TC=${TC:-$HOME/tc}
+SDK=16-robolectric-13921718
+ANDROID_TEST=d32bb14109c3a7dcff24166dbdbe5c13acd0825e   # android/android-test, source of androidx.test:monitor
+mkdir -p "$WORK" "$OUT"
+q() { grep -vE 'JAVA_TOOL|_JAVA_OPTIONS|^Note' || true; }
+AA=$M2/org/robolectric/android-all/$SDK/android-all-$SDK.jar
+[ -f "$AA" ] || mvn -q -B dependency:get -Dartifact=org.robolectric:android-all:$SDK 2>&1 | q
+[ -f "$M2/org/robolectric/android-all-instrumented/$SDK-i7/android-all-instrumented-$SDK-i7.jar" ] || mvn -q -B dependency:get -Dartifact=org.robolectric:android-all-instrumented:$SDK-i7 2>&1 | q
+if [ ! -f "$M2/local/androidx/test/monitor/1/monitor-1.jar" ]; then
+  EP=$M2/com/google/errorprone/error_prone_annotations/2.36.0/error_prone_annotations-2.36.0.jar
+  [ -f "$EP" ] || mvn -q -B dependency:get -Dartifact=com.google.errorprone:error_prone_annotations:2.36.0 2>&1 | q
+  AT=$WORK/android-test
+  if [ "$(git -C "$AT" rev-parse HEAD 2>/dev/null || true)" != "$ANDROID_TEST" ]; then
+    rm -rf "$AT"; git init -q "$AT"
+    git -C "$AT" fetch -q --depth 1 https://github.com/android/android-test "$ANDROID_TEST"
+    git -C "$AT" checkout -q FETCH_HEAD
+  fi
+  rm -rf "$WORK/monitor"; mkdir -p "$WORK/monitor"
+  javac -nowarn -proc:none -cp "$AA:$EP" -d "$WORK/monitor" $(find "$HERE/stubs" -name '*.java') \
+    $(find "$AT/runner/monitor/java" -name '*.java' | grep -v 'runtime/ExposedInstrumentationApi') 2>&1 | q
+  (cd "$WORK/monitor" && jar cf "$WORK/monitor.jar" .)
+  mvn -q -B install:install-file -Dfile="$WORK/monitor.jar" -DgroupId=local.androidx.test -DartifactId=monitor -Dversion=1 -Dpackaging=jar 2>&1 | q
+fi
+# the resources as Android reads them: the build's unsigned APK (build.sh stops at signing without the key, after making it)
+TC=$TC KEY_PASS=${KEY_PASS:-none} bash "$ROOT/app/build.sh" >/dev/null 2>&1 || true
+[ -f "$ROOT/app/build/out/unsigned.apk" ] || { echo "app/build.sh did not make unsigned.apk" >&2; exit 1; }
+S=$WORK/stage; rm -rf "$S"; mkdir -p "$S/src" "$S/testres/com/android/tools"
+cp -r "$ROOT/app/src/app" "$S/src/"
+printf 'android_merged_manifest=%s\nandroid_resource_apk=%s\nandroid_custom_package=app.personal.launcher\n' "$ROOT/app/AndroidManifest.xml" "$ROOT/app/build/out/unsigned.apk" > "$S/testres/com/android/tools/test_config.properties"
+LOG=$WORK/maven.log
+if ! (cd "$HERE" && mvn -B -Dstage="$S" -Dshots.out="$OUT" -Dtest="$T" -Dshots.screens="$SCR" test) > "$LOG" 2>&1; then
+  grep -vE 'JAVA_TOOL|_JAVA_OPTIONS' "$LOG" | grep -E 'ERROR|Exception|Caused by|SHOT' | head -30 >&2
+  echo "✗ failed, full log: $LOG" >&2; exit 1
+fi
+grep 'SHOT FAIL' "$LOG" >&2 || true
+echo "✓ pictures in $OUT"

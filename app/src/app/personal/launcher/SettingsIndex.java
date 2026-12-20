@@ -73,7 +73,7 @@ public final class SettingsIndex {
         own("RSS feeds", "rss feeds subscriptions opml import export", Glyphs.RSS);
         // every Prism setting, so typing its name goes straight to it
         String[][] mine = {
-            {"Colours & Gradient", "colors colours gradient presets hue look glass smoked clear frosted neon holographic chrome orbs hud engraved floating prism shimmer tilt shimmer floor reflection category hues dock style dock strength"},
+            {"Colours & Gradient", "colors colours gradient presets hue look glass skyglass aurora smoked clear frosted neon holographic chrome floating prism shimmer tilt shimmer floor reflection category hues dock style dock strength"},
             {"Uniform tiles", "uniform tiles same tile"}, {"Tinted glyphs", "tinted glyphs accent colour"},
             {"Gradient glyphs", "gradient glyphs"}, {"Icon pack", "icon pack theme"},
             {"Notification badges", "notification badges dots counts"}, {"Icon labels", "icon labels names text"},
@@ -81,7 +81,7 @@ public final class SettingsIndex {
             {"Note in notifications", "quick note notification shade jot bar"},
             {"Add Quick Settings tiles", "quick note tile quick settings shade"},
             {"Theme", "theme cyan material you mono"},
-            {"Noctilucent Glow", "glow background navy glass ribbon theme"}, {"Clock & feed card", "clock feed card header"},
+            {"Sky glow", "glow background sky aurora theme"},
             {"Tilt-reactive glass", "tilt reactive glass motion sensor light"}, {"Icon depth", "icon depth parallax 3d float"},
             {"Search pill", "search pill bar dock"}, {"Columns", "columns grid size"}, {"Rows", "rows grid size"},
             {"Folders", "folders"}, {"Double-tap Home", "double tap home gesture assistant"},

@@ -288,6 +288,14 @@ public class AppIconView extends View {
         return showLabel;
     }
 
+    /** Draws the icon art this much smaller (the drawer's icons are a little smaller than Home's). */
+    private float artScale = 1f;
+
+    public void setArtScale(float k) {
+        artScale = k;
+        invalidate();
+    }
+
     public void setLift(float v) {
         lift = v;
         invalidate();
@@ -301,10 +309,13 @@ public class AppIconView extends View {
         int w = getWidth(), h = getHeight();
         int sz = LauncherApp.I.icons.sizePx;
         float lh = showLabel ? labelH : 0, g = showLabel ? gap : 0;
-        float top = (h - (sz + g + lh)) / 2f;
+        float a = artScale;
+        // a smaller icon keeps its place just above the name: it shrinks toward its bottom edge
+        float top = (h - (sz * a + g + lh)) / 2f - sz * (1f - a);
         float cx = w / 2f, left = cx - sz / 2f;
         float scale = 1f - 0.10f * press + 0.06f * lift + (picked ? 0.04f : 0f);
         c.save();
+        if (a != 1f) c.scale(a, a, cx, top + sz);
         c.scale(scale, scale, cx, top + sz / 2f);
         IconStore.Layers l = depthOn() ? (entry != null ? layers : folderLayers) : null;
         if (l != null && l.tile.getWidth() != sz) l = null;
@@ -326,7 +337,7 @@ public class AppIconView extends View {
             }
             c.drawBitmap(l.glyph, gx, gy, iconPaint);
             // floating glass: a glint slides across the glyph itself as the phone tilts
-            if (LauncherApp.I.prefs.glassLook() == IconStore.LOOK_FLOAT_GLASS) drawGlint(c, l, gx, gy, sz);
+            if (IconStore.glassGlyphLook(LauncherApp.I.prefs.glassLook())) drawGlint(c, l, gx, gy, sz);
             c.restoreToCount(gs);
         } else {
             int gs = c.save();
@@ -613,7 +624,7 @@ public class AppIconView extends View {
             w = sz * 0.6f;
             int warm = Util.mix(0xFFFFFFFF, Tint.start(), 0.18f);
             cols = new int[]{0x00FFFFFF, Util.withAlpha(warm, 0x55), 0xE6FFFFFF, Util.withAlpha(warm, 0x55), 0x00FFFFFF};
-            bodyK = look == IconStore.LOOK_FLOAT_GLASS || look == IconStore.LOOK_FLOATING ? 0.5f : 0.32f;
+            bodyK = IconStore.glassGlyphLook(look) || look == IconStore.LOOK_FLOATING ? 0.5f : 0.32f;
         }
         band = new LinearGradient(-w, 0, w, 0, cols, pos, Shader.TileMode.CLAMP);
         shPaint.setShader(band);

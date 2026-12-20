@@ -421,6 +421,22 @@ public final class HomeModel {
         return null;
     }
 
+    /** Puts the clock widget across the top of the first page (or wherever there is room). */
+    public void addClockCard() {
+        HomeItem clock = HomeItem.card(PrismCards.CLOCK);
+        clock.sx = cols();
+        clock.sy = Math.min(HEADER_ROWS, rows());
+        if (isFree(0, 0, 0, clock.sx, clock.sy, null)) {
+            clock.page = 0;
+            clock.cx = 0;
+            clock.cy = 0;
+            items.add(clock);
+            save();
+        } else {
+            addBlock(clock);
+        }
+    }
+
     /** Places a block (stack or card) of the item's size in the first free spot. */
     public HomeItem addBlock(HomeItem i) {
         int pages = pageCount();
@@ -615,6 +631,8 @@ public final class HomeModel {
             save();
             return;
         }
+        // the clock widget first, across the top of the first page
+        addClockCard();
         AppEntry[] dock = new AppEntry[]{
             first(repo, new Intent(Intent.ACTION_DIAL)),
             first(repo, new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:")),
