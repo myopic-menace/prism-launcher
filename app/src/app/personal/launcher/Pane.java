@@ -113,6 +113,42 @@ public abstract class Pane extends FrameLayout implements Ui.InsetsAware {
         shown = p;
         if (p > 0f) everShown = true;
         setShowProgress(p);
+        if (style == PUSH) coverBelow(p >= 1f && !closing);
+    }
+
+    /** True while this pane has hidden the layer beneath it. */
+    private boolean coveringBelow;
+
+    /**
+     * A full-screen pane is opaque, so once it is fully open the layer beneath it (Home, or the
+     * screen it was opened from) is hidden: it stops being drawn under it on every frame, and its
+     * sky, shimmer and glare stop moving. It comes back the moment this pane starts to move away
+     * (closing, or a back gesture peeking at it).
+     */
+    private void coverBelow(boolean on) {
+        if (on == coveringBelow || below == null) return;
+        coveringBelow = on;
+        // counted, because for a moment two readers can both sit over the same layer
+        Integer n = covers.get(below);
+        int k = Math.max(0, (n == null ? 0 : n) + (on ? 1 : -1));
+        if (k == 0) covers.remove(below);
+        else covers.put(below, k);
+        below.setVisibility(k > 0 ? INVISIBLE : VISIBLE);
+        if (HomeActivity.I != null) HomeActivity.I.coverChanged();
+    }
+
+    private static final java.util.WeakHashMap<View, Integer> covers = new java.util.WeakHashMap<View, Integer>();
+
+    /** True while a full-screen pane opened over this one hides it. */
+    protected boolean isCovered() {
+        return covers.containsKey(this);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        // removed without closing (a reader replaced by the next one): give the layer beneath back
+        coverBelow(false);
+        super.onDetachedFromWindow();
     }
 
     /** How far a back gesture pulls this pane toward closing, at full gesture progress. */
@@ -171,6 +207,7 @@ public abstract class Pane extends FrameLayout implements Ui.InsetsAware {
     public void animateIn() {
         // a pane closed the instant it opened must not come back and get stuck on screen
         if (closing) return;
+        if (style == PUSH) Moon.arrived(); // the glare passes once across the new screen's cards
         if (instant) {
             instant = false;
             setVisibility(VISIBLE);
@@ -203,6 +240,7 @@ public abstract class Pane extends FrameLayout implements Ui.InsetsAware {
     public void animateOut(final Runnable done) {
         if (closing) return;
         closing = true;
+        coverBelow(false);
         if (anim != null) anim.cancel();
         final float from = everShown ? Math.max(0.001f, shown) : 1f;
         anim = new Spring(0.34f, 1f, new Spring.Adapter() {

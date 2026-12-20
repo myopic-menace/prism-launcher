@@ -189,19 +189,24 @@ final class HomeHeader extends LinearLayout implements FeedDb.Listener {
                     public void run() {
                         if (g != gen) return;
                         if (!any) {
-                            title.setText("Set up your feed");
-                            sub.setText("Swipe right to add sources");
+                            set(title, "Set up your feed");
+                            set(sub, "Swipe right to add sources");
                         } else if (un.isEmpty()) {
-                            title.setText("All caught up");
-                            sub.setText("Swipe right for your feed");
+                            set(title, "All caught up");
+                            set(sub, "Swipe right for your feed");
                         } else {
-                            title.setText(count >= 99 ? "99+ new in your feed" : count + " new in your feed");
+                            set(title, count >= 99 ? "99+ new in your feed" : count + " new in your feed");
                             String t = un.get(0).title;
-                            sub.setText(t == null || t.length() == 0 ? "Swipe right to read" : t);
+                            set(sub, t == null || t.length() == 0 ? "Swipe right to read" : t);
                         }
                     }
                 });
             }
         });
+    }
+
+    /** Sets text only when it differs: setting the same text still lays Home out again. */
+    private static void set(android.widget.TextView v, String s) {
+        if (!android.text.TextUtils.equals(v.getText(), s)) v.setText(s);
     }
 }

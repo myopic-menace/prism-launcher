@@ -127,9 +127,17 @@ final class Aurora {
         return g;
     }
 
-    /** A palette fill (main button, chosen chip) with Moonglass's shimmer crossing it. */
+    /** The main button's palette fill, with Moonglass's shimmer crossing it. */
     static Drawable fill(float radiusPx) {
         return new Moon.Shimmer(radiusPx);
+    }
+
+    /**
+     * The same palette fill held still: a chosen chip, a progress line, anything that isn't the one
+     * main action. (A shimmer on every chosen chip kept the whole screen redrawing all the time.)
+     */
+    static Drawable stillFill(float radiusPx) {
+        return thickDrawable(radiusPx);
     }
 
     /**

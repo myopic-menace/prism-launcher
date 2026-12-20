@@ -482,7 +482,10 @@ public class HomeActivity extends Activity {
 
     public void setBlur(float amount) {
         blurAmount = Util.clamp(amount, 0f, 1f);
-        int radius = LauncherApp.I.prefs.blur() && blurSupported ? Math.round(blurAmount * blurMaxPx) : 0;
+        // nothing of the wallpaper shows behind the feed or a full-screen pane: blurring it anyway made
+        // the system redo the blur on every frame the feed's sky moved
+        boolean hidden = wallpaperHidden();
+        int radius = !hidden && LauncherApp.I.prefs.blur() && blurSupported ? Math.round(blurAmount * blurMaxPx) : 0;
         if (radius != lastRadius) {
             lastRadius = radius;
             try {
@@ -490,13 +493,23 @@ public class HomeActivity extends Activity {
             } catch (Exception ignored) {
             }
         }
-        float a = blurAmount < 0.01f ? 0f : blurAmount * (radius > 0 ? 0.24f : 0.39f);
+        float a = blurAmount < 0.01f || hidden ? 0f : blurAmount * (radius > 0 ? 0.24f : 0.39f);
         if (a <= 0f) {
             if (scrimView.getVisibility() != View.GONE) scrimView.setVisibility(View.GONE);
         } else {
             scrimView.setAlpha(a);
             if (scrimView.getVisibility() != View.VISIBLE) scrimView.setVisibility(View.VISIBLE);
         }
+    }
+
+    /** True while an opaque screen (the feed, or a full-screen pane) covers the whole wallpaper. */
+    private boolean wallpaperHidden() {
+        return surface != null && (surface.getVisibility() != View.VISIBLE || surface.feedCoversAll());
+    }
+
+    /** A full-screen pane finished opening over the layer beneath it, or began to leave it. */
+    void coverChanged() {
+        if (surface != null) surface.syncBlur();
     }
 
     public void applyBlurPref() {

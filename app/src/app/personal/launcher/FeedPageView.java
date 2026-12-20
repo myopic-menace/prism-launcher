@@ -319,8 +319,14 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
     /** Known from the last load, so the arrival check needn't query on the UI thread. */
     private boolean hasFeeds;
 
+    /** Whether the feed was the page on screen at the last settle. */
+    private boolean settledOn;
+
     public void onSettled(boolean visible) {
         if (sky != null) sky.setActive(visible);
+        // arriving on the feed: the glare passes once across its cards (not on every small drag)
+        if (visible && !settledOn) Moon.arrived();
+        settledOn = visible;
         if (!visible) {
             // articles read during the last visit drop out of Unread the next time you come back
             if (FeedDb.clearKept()) staleKept = true;
@@ -458,11 +464,12 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
         t.setPadding(Util.dp(c, 16), Util.dp(c, 7), Util.dp(c, 16), Util.dp(c, 7));
         if (pal.disc) {
             // Moonglass chips: 40dp pills, white 6% with a white 30% edge; the chosen one is filled with
-            // the palette gradient (shimmering), dark ink on it, and sparks the moment it is chosen
+            // the palette gradient (held still: only the main button shimmers), dark ink on it, and
+            // sparks the moment it is chosen
             t.setMinHeight(Util.dp(c, 40));
             t.setGravity(Gravity.CENTER_VERTICAL);
             if (!muted) t.setTypeface(Fonts.bai(selected ? 600 : 500));
-            t.setBackground(selected ? Aurora.fill(Util.dpf(c, 100)) : Aurora.chipOff(c));
+            t.setBackground(selected ? Aurora.stillFill(Util.dpf(c, 100)) : Aurora.chipOff(c));
         } else t.setBackground(selected ? Gfx.accentPill(c, pal) : Gfx.pill(c, pal.field));
         t.setOnClickListener(new OnClickListener() {
             @Override
@@ -968,6 +975,9 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
             thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
             thumb.setBackground(Gfx.round(Util.withAlpha(pal.text, 0x14), Util.dpf(c, 12f)));
             thumb.setClipToOutline(true);
+            // a read article's dimmed picture is drawn straight at 70% (its faint placeholder
+            // underneath barely differs), not composed in a buffer of its own for every row as you scroll
+            thumb.forceHasOverlappingRendering(false);
             thumb.setOutlineProvider(new android.view.ViewOutlineProvider() {
                 @Override
                 public void getOutline(View v, android.graphics.Outline o) {

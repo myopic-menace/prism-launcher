@@ -149,4 +149,14 @@ public final class Util {
         if (u.startsWith("http://") || u.startsWith("https://")) return u;
         return "https://" + u;
     }
+
+    /**
+     * Gives a view a hardware layer while it is being faded or scaled, and takes it away after.
+     * Faded with a layer, a page is drawn once and the layer is blended, instead of the whole page
+     * being redrawn into a temporary buffer on every frame. Only changes anything when the state flips.
+     */
+    static void layerWhile(android.view.View v, boolean on) {
+        int want = on ? android.view.View.LAYER_TYPE_HARDWARE : android.view.View.LAYER_TYPE_NONE;
+        if (v.getLayerType() != want) v.setLayerType(want, null);
+    }
 }

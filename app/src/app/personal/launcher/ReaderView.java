@@ -121,7 +121,8 @@ public class ReaderView extends Pane {
             // Moonglass: the reading progress is the palette gradient, still (no shimmer on the reading page)
             progressDot.setBackground(Aurora.thickDrawable(Util.dpf(getContext(), 1.5f)));
         } else if (lightTheme == !pal.night) {
-            progressDot.setBackground(Gfx.accentFill(getContext(), pal, 0));
+            // still: a shimmer here redrew the page the whole time you read
+            progressDot.setBackground(pal.disc ? Aurora.stillFill(0) : Gfx.accentFill(getContext(), pal, 0));
         } else {
             progressDot.setBackground(new android.graphics.drawable.GradientDrawable(
                     android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, new int[]{accentA(), accentB()}));
@@ -765,7 +766,7 @@ public class ReaderView extends Pane {
             TextView open = Ui.text(c, "Open in Browser", 16f, pal.onAccent, Ui.semibold());
             open.setGravity(Gravity.CENTER);
             // the palette fill, held still: the reading page stays calm (no shimmer here)
-            open.setBackground(aurora() ? Aurora.thickDrawable(Util.dpf(c, 100)) : Gfx.accentPill(c, pal));
+            open.setBackground(aurora() || pal.disc ? Aurora.stillFill(Util.dpf(c, 100)) : Gfx.accentPill(c, pal));
             open.setOnClickListener(new OnClickListener() {
                 @Override
                 public void onClick(View v) {

@@ -72,7 +72,24 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
 
     @Override
     public void onFeedDataChanged() {
+        // hidden under another screen (an article open from here): catch up when it closes, instead
+        // of laying the whole screen out again for every article read or feed refreshed meanwhile
+        if (isCovered()) {
+            staleWhileHidden = true;
+            return;
+        }
         rebuild();
+    }
+
+    private boolean staleWhileHidden;
+
+    @Override
+    public void onUncovered() {
+        super.onUncovered();
+        if (staleWhileHidden) {
+            staleWhileHidden = false;
+            rebuild();
+        }
     }
 
     private int buildGen;

@@ -1418,11 +1418,24 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         float a = 1f - Util.clamp(m * 1.6f, 0f, 1f);
         homeLayer.setAlpha(a);
         homeLayer.setVisibility(a <= 0.01f ? INVISIBLE : VISIBLE);
+        // while Home fades and shrinks under the drawer or search, draw it once into a layer and
+        // fade that, instead of redrawing every icon and widget off screen on each frame
+        Util.layerWhile(homeLayer, a > 0.01f && (a < 1f || s < 1f));
         updateBlur();
     }
 
     public void syncBlur() {
         updateBlur();
+    }
+
+    /**
+     * True while the feed fills the whole screen: settled on it, with no drawer or search over Home.
+     * Its night sky is opaque, so the wallpaper (and any blur of it) can't be seen.
+     */
+    boolean feedCoversAll() {
+        return pager.position() == 0f && drawerP == 0f && searchP == 0f && feedPage.getVisibility() == VISIBLE
+                && feedPage.getAlpha() >= 1f && feedPage.getBackground() != null
+                && feedPage.getBackground().getOpacity() == android.graphics.PixelFormat.OPAQUE;
     }
 
     /** True while something covers the wallpaper (drawer, search or the feed), for status bar contrast. */

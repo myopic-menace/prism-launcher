@@ -136,7 +136,13 @@ final class Tilt implements SensorEventListener {
                 View v = (View) o;
                 if (v.isShown() && (sweep || v.getGlobalVisibleRect(vis))) v.invalidate();
             }
-            else if (o instanceof android.graphics.drawable.Drawable) ((android.graphics.drawable.Drawable) o).invalidateSelf();
+            else if (o instanceof android.graphics.drawable.Drawable) {
+                android.graphics.drawable.Drawable d = (android.graphics.drawable.Drawable) o;
+                // skip glass whose view is hidden (a closed drawer, a covered screen)
+                android.graphics.drawable.Drawable.Callback cb = d.getCallback();
+                if (cb instanceof View && !((View) cb).isShown()) continue;
+                d.invalidateSelf();
+            }
         }
         scratch.clear();
     }

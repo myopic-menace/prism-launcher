@@ -522,8 +522,19 @@ final class PrismCards {
             });
         }
 
+        /** What the card shows now; a feed refresh that changes nothing here rebuilds nothing. */
+        private String shownSig;
+
         private void show(List<Article> un, int total, int n, boolean any) {
             Context c = getContext();
+            StringBuilder sig = new StringBuilder().append(total).append(any).append(n);
+            for (int i = 0; i < Math.min(n, un.size()); i++) {
+                Article a = un.get(i);
+                sig.append('|').append(a.id).append(a.title).append(a.feedTitle).append(Util.relativeTime(a.published));
+            }
+            String sg = sig.toString();
+            if (sg.equals(shownSig)) return;
+            shownSig = sg;
             rows.removeAllViews();
             count.setText(total == 0 ? "" : (total >= 99 ? "99+ new" : total + " new"));
             List<Article> shown = new ArrayList<Article>(un.subList(0, Math.min(n, un.size())));

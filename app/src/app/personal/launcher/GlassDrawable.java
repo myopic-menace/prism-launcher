@@ -41,6 +41,9 @@ final class GlassDrawable extends Drawable {
      */
     GlassDrawable frosted() {
         frost = true;
+        // only frosted glass carries the moving light, so only it is redrawn as the phone tilts
+        // (every glass panel used to be, even the still ones in lists)
+        Tilt.I.watch(this);
         if (noise == null) noise = makeNoise();
         grain.setShader(new BitmapShader(noise, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
         return this;
@@ -136,7 +139,6 @@ final class GlassDrawable extends Drawable {
         this.strokeColor = strokeColor;
         glint.setStyle(Paint.Style.STROKE);
         glint.setStrokeWidth(Math.max(strokePx, 1.2f) * 1.4f);
-        Tilt.I.watch(this);
     }
 
     private void ensureShaders(int w, int h) {
