@@ -21,17 +21,12 @@ public final class Rows {
         void onChoice(int index);
     }
 
-    /** Dims a view while pressed without consuming the touch. */
+    /**
+     * The press for rows and other tappable views, without consuming the touch. Moonglass: pressing
+     * never flashes or dims; the view dips to 96% and eases back over 0.3s.
+     */
     public static View dim(final View v) {
-        v.setOnTouchListener(new View.OnTouchListener() {
-            @Override
-            public boolean onTouch(View view, MotionEvent e) {
-                int a = e.getActionMasked();
-                if (a == MotionEvent.ACTION_DOWN) view.setAlpha(0.55f);
-                else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) view.animate().alpha(1f).setDuration(160).start();
-                return false;
-            }
-        });
+        Moon.press(v);
         return v;
     }
 
@@ -80,8 +75,8 @@ public final class Rows {
         LinearLayout r = new LinearLayout(c);
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        // Skyglass: rows inside a glass card, the glyph white on a small white-8% tile, titles in Inter 600
-        r.setMinimumHeight(Util.dp(c, p.disc ? (sub == null ? 56 : 66) : (sub == null ? 52 : 60)));
+        // Moonglass: 58dp rows inside a glass card, the glyph white on a small white-8% tile, titles in Bai Jamjuree 600
+        r.setMinimumHeight(Util.dp(c, p.disc ? (sub == null ? 58 : 66) : (sub == null ? 52 : 60)));
         r.setPadding(Util.dp(c, 16), Util.dp(c, p.disc ? 9 : 8), Util.dp(c, 16), Util.dp(c, p.disc ? 9 : 8));
         if (glyph != 0) {
             int bg = p.disc ? SKY_TILE : destructive ? Util.withAlpha(p.danger, 0x2E) : p.accentSoft;
@@ -142,7 +137,7 @@ public final class Rows {
 
     public static View sectionHeader(Context c, Pal p, String t) {
         if (p.disc) {
-            // Skyglass: a section head in the card-title style (Sora 600, 19sp, white, title case)
+            // Moonglass: a section head in the card-title style (Bai Jamjuree 600, 19sp, white, title case)
             TextView v = Aurora.heading(c, titleCase(t));
             v.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 26), Util.dp(c, Aurora.PAD_DP), Util.dp(c, 12));
             return v;
@@ -199,7 +194,7 @@ public final class Rows {
             pal = p;
             dividerLeft = 60;
             setOrientation(VERTICAL);
-            // Skyglass: a glass card (14dp corners) with hairlines between its rows
+            // Moonglass: a Frosted Satin card (22dp corners, inner line, glare) with hairlines between its rows
             setBackground(p.disc ? Aurora.glass(c, Aurora.R_CARD) : Gfx.glassCard(c, p, 16f));
             final float radius = p.disc ? Aurora.R_CARD : 16f;
             setClipToOutline(true);
@@ -233,10 +228,10 @@ public final class Rows {
     public static LinearLayout.LayoutParams groupLp(Context c, Pal p) {
         LinearLayout.LayoutParams lp = groupLp(c);
         if (p.disc) {
-            // Skyglass: 16dp gutters, 14dp between cards
+            // Moonglass (Airy): 16dp gutters, 18dp between cards
             lp.leftMargin = Util.dp(c, Aurora.PAD_DP);
             lp.rightMargin = Util.dp(c, Aurora.PAD_DP);
-            lp.bottomMargin = Util.dp(c, 14);
+            lp.bottomMargin = Util.dp(c, Aurora.GAP_DP);
         }
         return lp;
     }
@@ -250,7 +245,7 @@ public final class Rows {
             setOrientation(VERTICAL);
             LinearLayout r = Rows.row(c, p, glyph, title, sub, false);
             row = r;
-            // Skyglass: the aurora fills the track when on, the thumb stays white
+            // Moonglass: the palette gradient fills the track when on, the thumb stays white, a spark when it turns on
             sw = new Ui.IosSwitch(c, on, p.disc ? p.accent : 0xFF34C759, p.disc ? 0x1AFFFFFF : Util.withAlpha(p.text, 0x30));
             if (p.disc) sw.aurora();
             sw.setListener(l);
@@ -288,9 +283,9 @@ public final class Rows {
         public void select(int i) {
             selected = i;
             android.animation.ValueAnimator va = android.animation.ValueAnimator.ofFloat(anim, i);
-            va.setDuration(pal.disc ? 450 : 220);
-            // Skyglass: choices slide with a small spring
-            if (pal.disc) va.setInterpolator(new android.view.animation.OvershootInterpolator(1.2f));
+            // Moonglass: the highlight slides to the new choice in 0.7s on the Float curve, no overshoot
+            va.setDuration(pal.disc ? Moon.SLIDE_MS : 220);
+            va.setInterpolator(Moon.FLOAT);
             va.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
                 @Override
                 public void onAnimationUpdate(android.animation.ValueAnimator a) {
@@ -346,8 +341,8 @@ public final class Rows {
         }
 
         /**
-         * Skyglass: a glass pill (white 6% to 3%, 26% edge) and, inside it, a white-16% highlight
-         * with a white-30% rim that slides to the choice with a small overshoot.
+         * Moonglass: a glass pill (white 8%, 21% edge) and, inside it, a white-16% highlight with a
+         * white-30% rim that slides to the choice.
          */
         private void drawOpen(Canvas c) {
             Context ctx = getContext();
@@ -378,7 +373,7 @@ public final class Rows {
             float base = h / 2f + Util.dpf(ctx, 5f);
             for (int i = 0; i < labels.length; i++) {
                 float t = Util.clamp(1f - Math.abs(anim - i), 0f, 1f);
-                paint.setTypeface(Fonts.inter(t > 0.5f ? 600 : 500));
+                paint.setTypeface(Fonts.bai(t > 0.5f ? 600 : 500));
                 paint.setColor(Util.mix(Aurora.SUB, Aurora.TITLE, t));
                 c.drawText(labels[i], pad + sw * (i + 0.5f), base, paint);
             }
@@ -454,7 +449,7 @@ public final class Rows {
             float t = (value - min) / (float) Math.max(1, max - min);
             float x = x0 + (x1 - x0) * t;
             if (pal.disc) {
-                // Skyglass: an 8dp aurora track, empty to the right of a white thumb
+                // Moonglass: an 8dp palette-gradient track, empty to the right of a white thumb
                 float ah = Util.dpf(getContext(), 8f);
                 if (auroraShader == null || shX0 != x0 || shX1 != x1) {
                     shX0 = x0;

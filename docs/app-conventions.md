@@ -12,8 +12,8 @@ Rules that apply to every app in this project.
 ## Look and feel
 - Default palette: Noctilucent Zen (`noctilucent-zen-palette`), glassy: translucent surfaces, soft light borders, teal-to-plum gradient top to bottom.
 - Exceptions are named per app (Nona uses Aurora Alloy).
-- Since Dec 20 2026 (Prism 5.0) the look is Skyglass, Ev's standard for all his apps: dark only, a deep blue sky with soft blue and violet glows, frosted glass cards (1px white edge), the aurora (mint #35E0A6, blue #6FA8FF, violet #A98BFF) for headlines and the main button, Sora for headlines and numbers, Inter for everything else. It replaces Noctilucent Zen, Frostline, Northlight and Aurora below where they differ.
-- Bundled fonts are fine (Ev, Dec 15 2026): Sora and Inter ship under the OFL in assets/fonts. Keep the app footprint small.
+- Since Dec 20 2026 (Prism 5.1) the look is Moonglass, Ev's standard for all his apps (it replaced Skyglass, 5.0): dark only; a night sky with a faint palette glow, stars, orbit rings with two moons and a passing comet behind Prism's own screens; Frosted Satin glass everywhere (22dp corners, 21% white edge, a line inside the top and the inner line 6dp in); one light, the palette gradient (accent 1 to 3, left to right) for the headline, main action, progress and current choice; Bai Jamjuree for all text; motion on cubic-bezier(.45,.05,.25,1) with no overshoot (slides 0.7s, rises 1.1s from 34dp, press dips to 96%); shimmer, spark and glare and no other glows. Three palettes, chosen in Settings › Home Screen › Theme: Selenite (default), Moonstone, Holo; nothing else. Tokens live in Aurora.java, motion and effects in Moon.java, the backdrop in AuroraSky.java.
+- Bundled fonts are fine (Ev, Dec 15 2026): Bai Jamjuree (Regular, Medium, SemiBold, Bold) ships under the OFL in assets/fonts. Keep the app footprint small.
 - No auto-generated matching wallpapers or time-of-day color shifts (Prism).
 
 ## Working style

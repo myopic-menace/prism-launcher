@@ -218,7 +218,7 @@ public class SettingsView extends ListPane {
             t.setOrientation(LinearLayout.VERTICAL);
             t.setPadding(Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 15));
             if (pal.disc) {
-                // Skyglass (Settings A): a glass tile with the icon and the name, nothing else
+                // Moonglass (Settings A): a glass tile with the icon and the name, nothing else
                 t.setPadding(Util.dp(c, 16), Util.dp(c, 16), Util.dp(c, 12), Util.dp(c, 16));
                 t.setBackground(Aurora.glass(c, Aurora.R_CARD));
                 t.addView(new Rows.Tile(c, PAGE_GLYPHS[i], 0, pal.accent), new LinearLayout.LayoutParams(Util.dp(c, 26), Util.dp(c, 26)));
@@ -226,7 +226,7 @@ public class SettingsView extends ListPane {
                 t.setBackground(new GlassDrawable(0xFF1F2B42, pal.cardStroke, Util.dpf(c, 1f), Util.dpf(c, 14f)));
                 t.addView(new Rows.Tile(c, PAGE_GLYPHS[i], pal.accentSoft, pal.accent), new LinearLayout.LayoutParams(Util.dp(c, 30), Util.dp(c, 30)));
             }
-            TextView n = Ui.text(c, name, 15f, pal.text, pal.disc ? Fonts.inter(600) : Ui.semibold());
+            TextView n = Ui.text(c, name, 15f, pal.text, pal.disc ? Fonts.bai(600) : Ui.semibold());
             n.setPadding(0, Util.dp(c, pal.disc ? 14 : 9), 0, 0);
             t.addView(n);
             if (!pal.disc) {
@@ -392,16 +392,19 @@ public class SettingsView extends ListPane {
         if (shows("Home screen")) {
             body.addView(section(c, "Home screen"));
             Rows.Group hg = new Rows.Group(c, pal);
-            hg.add(segRow(c, "Theme", new String[]{"Cyan", "Material You", "Mono"}, p.theme(), new Rows.Choice() {
+            // Moonglass: exactly its three palettes, Selenite first (the default)
+            hg.add(segRow(c, "Theme", Aurora.PALETTES, p.palette(), new Rows.Choice() {
                 @Override
                 public void onChoice(int i) {
-                    if (p.theme() == i) return;
-                    p.setTheme(i);
+                    if (p.palette() == i) return;
+                    p.setPalette(i);
+                    Aurora.use(i);
+                    Tint.changed();
                     HomeActivity.I.recreateInSettings(page, scroll.getScrollY());
                 }
             }));
             if (pal.night) {
-                hg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Sky glow", "Soft blue and violet light behind Settings and Feeds", p.glow(),
+                hg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Sky glow", "Glow, stars and orbits behind Settings and Feeds", p.glow(),
                         new Ui.IosSwitch.Listener() {
                             @Override
                             public void onChanged(boolean on) {
@@ -682,7 +685,7 @@ public class SettingsView extends ListPane {
                             surface().updateWallpaperOffset(true);
                         }
                     }));
-            mg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Moving aurora", "The glow behind the feed, drawer and search drifts slowly; off keeps it still and saves a little battery",
+            mg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Moving sky", "The moons, comets and twinkling stars behind Settings and the feed, and the glow behind the drawer and search, move slowly; off keeps them still and saves a little battery",
                     p.auroraMotion(), new Ui.IosSwitch.Listener() {
                         @Override
                         public void onChanged(boolean on) {

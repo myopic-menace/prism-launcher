@@ -245,7 +245,7 @@ public final class IconStore {
         return e.componentKey() + "#v" + e.stamp + "#" + mode + "#" + (night ? 1 : 0) + "#" + (p.uniformIcons() ? 1 : 0) + "#" + size
                 + (mode == Prefs.ICON_GLASS && p.glassTint() ? "#t" + Tint.signature()
                         + (p.glassGradient() ? "g" : "") + "s" + Customize.glyphStyle(e) + "l" + p.glassLook()
-                        + (p.categoryHues() ? "c" + e.category : "") : "");
+                        + (p.categoryHues() ? "c" + e.category : "") + "m" + Aurora.palette() : "");
     }
 
     // ---------------------------------------------------------------- layers
@@ -1031,7 +1031,7 @@ public final class IconStore {
     public static final int[] LOOK_ORDER = {LOOK_SKYGLASS, LOOK_FLOAT_GLASS, LOOK_SMOKED, LOOK_CLEAR, LOOK_FROSTED,
             LOOK_NEON, LOOK_HOLO, LOOK_CHROME, LOOK_FLOATING, LOOK_PRISM};
     /** Skyglass's aurora: mint, blue, violet. */
-    static final int AUR_MINT = 0xFF35E0A6, AUR_BLUE = 0xFF6FA8FF, AUR_VIOLET = 0xFFA98BFF;
+    // Skyglass icon look (5.0), recoloured by Moonglass (5.1): the glyph takes the palette gradient (see Aurora)
 
     /** Looks drawn as a floating piece of glass with no tile (Floating glass and Skyglass). */
     public static boolean glassGlyphLook(int look) {
@@ -1228,20 +1228,25 @@ public final class IconStore {
                 g2.setMaskFilter(new BlurMaskFilter(s * 0.025f, BlurMaskFilter.Blur.NORMAL));
                 c.drawBitmap(alpha, 0, 0, g2);
             } else if (glassGlyphLook(look)) {
-                // Skyglass light: a soft dark drop shadow so the glass reads on any wallpaper, and
-                // a gentle glow under it (mint into blue for Skyglass, the tint for Floating glass)
+                // a soft dark drop shadow so the glass reads on any wallpaper; Floating glass also has
+                // a gentle glow in its tint. Moonglass allows no glows beyond its three effects, so the
+                // Skyglass look (Ev's icons) keeps only the shadow.
                 boolean sky = look == LOOK_SKYGLASS;
-                int glowA = sky ? AUR_BLUE : mid, glowB = sky ? AUR_MINT : Util.mix(mid, 0xFFFFFFFF, 0.2f);
+                int glowA = mid, glowB = Util.mix(mid, 0xFFFFFFFF, 0.2f);
                 Paint drop = new Paint(Paint.ANTI_ALIAS_FLAG);
-                drop.setColor(0x66000000);
+                drop.setColor(sky ? 0x80000000 : 0x66000000);
                 drop.setMaskFilter(new BlurMaskFilter(s * 0.04f, BlurMaskFilter.Blur.NORMAL));
                 c.drawBitmap(alpha, 0, s * 0.045f, drop);
+                if (sky) {
+                    // nothing more: no glow
+                } else {
                 int ga = Math.max(0x30, Math.min(0x70, Tint.glowAlpha()));
                 Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
                 glow.setShader(new LinearGradient(0, s, s, 0, Util.withAlpha(glowA, ga), Util.withAlpha(glowB, ga),
                         Shader.TileMode.CLAMP));
                 glow.setMaskFilter(new BlurMaskFilter(s * 0.09f, BlurMaskFilter.Blur.NORMAL));
                 c.drawBitmap(alpha, 0, s * 0.02f, glow);
+                }
             } else {
                 // floating: a soft shadow well below the glyph, and a gentle glow in its colours
                 Paint sh = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1538,7 +1543,7 @@ public final class IconStore {
     public Bitmap emptyTile(int s) {
         boolean grad = LauncherApp.I.prefs.glassGradient();
         int look = LauncherApp.I.prefs.glassLook();
-        String sig = s + "|" + Tint.signature() + "|" + grad + "|" + look;
+        String sig = s + "|" + Tint.signature() + "|" + grad + "|" + look + "|" + Aurora.palette();
         Bitmap t = folderTile;
         if (t != null && sig.equals(folderTileSig)) return t;
         int startCol = Tint.start();
@@ -1815,9 +1820,9 @@ public final class IconStore {
                     int metal = 0xFF000000 | (Math.round(g * 0.92f) << 16) | (Math.round(g * 0.96f) << 8) | g;
                     base = Util.mix(metal, Util.mix(top, bottom, 0.5f), 0.12f);
                 } else if (look == LOOK_SKYGLASS) {
-                    // the aurora across the glyph, mint at the top left into violet at the bottom right
+                    // the palette gradient across the glyph, first colour at the top left into the third at the bottom right
                     float g = Util.clamp(((x - bx0) + (y - by0)) / span, 0f, 1f);
-                    base = g < 0.5f ? Util.mix(AUR_MINT, AUR_BLUE, g * 2f) : Util.mix(AUR_BLUE, AUR_VIOLET, (g - 0.5f) * 2f);
+                    base = g < 0.5f ? Util.mix(Aurora.A1, Aurora.A2, g * 2f) : Util.mix(Aurora.A2, Aurora.A3, (g - 0.5f) * 2f);
                 } else {
                     base = Util.mix(top, bottom, Util.clamp(gt, 0f, 1f));
                 }

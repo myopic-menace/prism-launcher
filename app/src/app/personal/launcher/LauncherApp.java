@@ -55,6 +55,7 @@ public class LauncherApp extends Application {
         I = this;
         ErrorLog.install(this);
         prefs = new Prefs(this);
+        Aurora.use(prefs.palette()); // Moonglass: the chosen palette, before any icon is drawn
         icons = new IconStore(this);
         apps = new AppRepo(this);
         feedDb = new FeedDb(this);

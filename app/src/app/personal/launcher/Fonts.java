@@ -2,15 +2,15 @@ package app.personal.launcher;
 
 import android.graphics.Typeface;
 
-/** Prism's typefaces: the system font at the weights the interface uses, and Skyglass's bundled Sora and Inter. */
+/** Prism's typefaces: Moonglass's bundled Bai Jamjuree for everything, the system font as a fallback, and the reader's serif. */
 final class Fonts {
     private Fonts() {}
 
     private static final Typeface[] UI = new Typeface[10];
 
-    /** The interface font at a weight (400 regular, 500 medium, 600 semibold, 700 bold): Inter since Skyglass. */
+    /** The interface font at a weight (400 regular, 500 medium, 600 semibold): Bai Jamjuree since Moonglass. */
     static Typeface ui(int weight) {
-        return inter(weight);
+        return bai(weight);
     }
 
     /** The system font at a weight: the fallback when a bundled font can't load. */
@@ -21,64 +21,51 @@ final class Fonts {
         return t;
     }
 
-    /** Regular text: Inter 400. */
+    /** Regular text: Bai Jamjuree 400. */
     static Typeface regular() {
-        return inter(400);
+        return bai(400);
     }
 
-    /** Headings: Sora 600 (Skyglass). */
+    /** Headings: Bai Jamjuree 600. */
     static Typeface display() {
-        return sora(600);
+        return bai(600);
     }
 
     static float displaySpacing() {
-        return -0.01f;
+        return 0f;
     }
 
-    /** The big Home clock: Sora 700, as Skyglass sets numbers. */
+    /** The big Home clock: Bai Jamjuree 600, as Moonglass sets numbers. */
     static Typeface clock() {
-        return sora(700);
+        return bai(600);
     }
 
     static float clockSpacing() {
-        return -0.02f;
+        return 0f;
     }
 
-    // ------------------------------------------------------------------ Skyglass (bundled, OFL)
+    // ------------------------------------------------------------------ Moonglass (bundled, OFL)
 
-    private static final Typeface[] SORA = new Typeface[10];
-    private static final Typeface[] INTER = new Typeface[10];
+    private static final String[] BAI_FILES = {"Regular", "Medium", "SemiBold", "Bold"};
+    private static final Typeface[] BAI = new Typeface[4];
 
-    /** Sora at a weight (variable font, 100 to 800): Skyglass headlines and numbers; the system font if it can't load. */
-    static synchronized Typeface sora(int weight) {
-        int i = Math.max(1, Math.min(8, Math.round(weight / 100f)));
-        Typeface t = SORA[i];
+    /**
+     * Bai Jamjuree at a weight: 400, 500, 600 or 700 (lighter asks get 400, heavier 700). Moonglass
+     * uses 600 for headlines and numbers and 400 to 600 for the rest; 700 is kept for bold words
+     * inside an article. The system font if the file can't load.
+     */
+    static synchronized Typeface bai(int weight) {
+        int i = Math.max(0, Math.min(3, Math.round(weight / 100f) - 4));
+        Typeface t = BAI[i];
         if (t == null) {
             try {
-                t = new Typeface.Builder(LauncherApp.I.getAssets(), "fonts/Sora.ttf")
-                        .setFontVariationSettings("'wght' " + (i * 100)).setWeight(i * 100).build();
+                t = new Typeface.Builder(LauncherApp.I.getAssets(), "fonts/BaiJamjuree-" + BAI_FILES[i] + ".ttf")
+                        .setWeight(400 + i * 100).build();
             } catch (Throwable e) {
                 t = null;
             }
-            if (t == null) t = sys(i * 100);
-            SORA[i] = t;
-        }
-        return t;
-    }
-
-    /** Inter at a weight (variable font, 100 to 900): every other Skyglass text; the system font if it can't load. */
-    static synchronized Typeface inter(int weight) {
-        int i = Math.max(1, Math.min(9, Math.round(weight / 100f)));
-        Typeface t = INTER[i];
-        if (t == null) {
-            try {
-                t = new Typeface.Builder(LauncherApp.I.getAssets(), "fonts/Inter.ttf")
-                        .setFontVariationSettings("'wght' " + (i * 100) + ", 'opsz' 14").setWeight(i * 100).build();
-            } catch (Throwable e) {
-                t = null;
-            }
-            if (t == null) t = sys(i * 100);
-            INTER[i] = t;
+            if (t == null) t = sys(400 + i * 100);
+            BAI[i] = t;
         }
         return t;
     }
@@ -91,16 +78,15 @@ final class Fonts {
     }
 
     /**
-     * Sets every text in this tree in Inter at the weight it already had, leaving Sora (headlines,
-     * numbers) and the reader's serif alone. Prism's own screens call it as they lay out, so rows
-     * added later follow.
+     * Sets every text in this tree in Bai Jamjuree at the weight it already had, leaving the
+     * reader's serif alone. Prism's own screens call it as they lay out, so rows added later follow.
      */
     static void applyBody(android.view.View v) {
         if (v instanceof android.widget.TextView) {
             android.widget.TextView tv = (android.widget.TextView) v;
             Typeface t = tv.getTypeface();
             if (isOurs(t)) return;
-            tv.setTypeface(inter(weightOf(tv)));
+            tv.setTypeface(bai(weightOf(tv)));
             return;
         }
         if (v instanceof android.view.ViewGroup) {
@@ -111,15 +97,14 @@ final class Fonts {
 
     private static boolean isOurs(Typeface t) {
         if (t == null) return false;
-        for (Typeface s : SORA) if (s == t) return true;
-        for (Typeface s : INTER) if (s == t) return true;
+        for (Typeface s : BAI) if (s == t) return true;
         for (Typeface s : SERIF) if (s == t) return true;
         return false;
     }
 
     private static final Typeface[] SERIF = new Typeface[10];
 
-    /** The reader's serif (the system's), kept as chosen when Skyglass sets the rest in Inter. */
+    /** The reader's serif (the system's), kept as chosen when Moonglass sets the rest in Bai Jamjuree. */
     static synchronized Typeface serif(int weight) {
         int i = Math.max(1, Math.min(9, Math.round(weight / 100f)));
         if (SERIF[i] == null) SERIF[i] = Typeface.create(Typeface.SERIF, i * 100, false);

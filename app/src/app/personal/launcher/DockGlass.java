@@ -30,8 +30,9 @@ final class DockGlass {
         float f = Util.clamp(p.dockStrength() / 60f, 0f, 1.67f);
         float stroke = Util.dpf(c, 0.8f), rad = Util.dpf(c, 32f);
         if (style == Prefs.DOCK_PANEL) {
-            // Skyglass: the standard's nav glass (deep blue at 42%, 1px white edge at 26%, 34dp corners); the wallpaper shows through
-            return new GlassDrawable(a(0x6B080E28, f), a(0x42FFFFFF, f), Util.dpf(c, 1f), Util.dpf(c, 34f)).frosted();
+            // Moonglass: the standard's nav glass (Frosted Satin, 21% edge, inner line, 40dp corners); the wallpaper shows through
+            return new GlassDrawable(a(Aurora.GLASS_TOP, f), a(Aurora.EDGE, f), Util.dpf(c, 1f), Util.dpf(c, Aurora.R_NAV))
+                    .moonglass(a(Aurora.GLASS_BOTTOM, f), Util.dpf(c, Aurora.INNER_DP)).frosted();
         }
         int look = style == Prefs.DOCK_CLASSIC || !IconStore.layered() ? IconStore.LOOK_SMOKED : p.glassLook();
         switch (look) {

@@ -33,7 +33,7 @@ final class HomeHeader extends LinearLayout implements FeedDb.Listener {
         clock.setFormat12Hour("h:mm");
         clock.setFormat24Hour("HH:mm");
         clock.setTextSize(78f);
-        // Skyglass: the clock is Home's headline, Sora 700 in the aurora
+        // Moonglass: the clock is Home's headline, Bai Jamjuree 600 in the palette gradient
         clock.setTypeface(Fonts.clock());
         clock.setLetterSpacing(Fonts.clockSpacing());
         clock.setIncludeFontPadding(false);
@@ -42,12 +42,12 @@ final class HomeHeader extends LinearLayout implements FeedDb.Listener {
         addView(clock, new LinearLayout.LayoutParams(-2, -2));
 
         TextClock date = new TextClock(c);
-        // Skyglass: the date in Inter, white, quiet under the clock
+        // Moonglass: the date in Bai Jamjuree, white, quiet under the clock
         date.setFormat12Hour("EEEE, MMMM d");
         date.setFormat24Hour("EEEE, MMMM d");
         date.setTextSize(16f);
         date.setTextColor(0xFFFFFFFF);
-        date.setTypeface(Fonts.inter(500));
+        date.setTypeface(Fonts.bai(500));
         date.setIncludeFontPadding(false);
         date.setShadowLayer(Util.dpf(c, 8f), 0, Util.dpf(c, 1f), 0x80000000);
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-2, -2);
@@ -78,7 +78,7 @@ final class HomeHeader extends LinearLayout implements FeedDb.Listener {
         card.setOrientation(HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(Util.dp(c, 14), Util.dp(c, 11), Util.dp(c, 12), Util.dp(c, 11));
-        card.setBackground(new GlassDrawable(0x40141A28, 0x33FFFFFF, Util.dpf(c, 0.8f), Util.dpf(c, 20f)));
+        card.setBackground(GlassDrawable.home(c, Aurora.R_CARD));
         Ui.IconButton ib = new Ui.IconButton(c, Glyphs.RSS, pal.homeAccent, 20f);
         ib.setClickable(false);
         ib.setBackground(Gfx.round(Util.withAlpha(pal.homeAccent, 0x2A), Util.dpf(c, 12f)));

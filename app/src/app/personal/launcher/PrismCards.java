@@ -37,12 +37,12 @@ final class PrismCards {
     }
 
     static GlassDrawable glass(Context c) {
-        return new GlassDrawable(0x6B080E28, 0x42FFFFFF, Util.dpf(c, 1f), Util.dpf(c, 20f));
+        return GlassDrawable.home(c, Aurora.R_CARD);
     }
 
-    /** The note's panel: Skyglass's frosted card on Home (deep blue glass, 1px white edge). */
+    /** The note's panel: Moonglass's no-blur glass on Home, so the note reads on any wallpaper. */
     static GlassDrawable frostedGlass(Context c) {
-        return new GlassDrawable(0xA80A1030, 0x42FFFFFF, Util.dpf(c, 1f), Util.dpf(c, 20f)).frosted();
+        return GlassDrawable.home(c, Aurora.R_CARD).frosted();
     }
 
     private static LinearLayout header(Context c, int glyph, String title, TextView trailing) {
@@ -53,9 +53,9 @@ final class PrismCards {
         Ui.IconButton g = new Ui.IconButton(c, glyph, pal.homeAccent, 15f);
         g.setClickable(false);
         h.addView(g, new LinearLayout.LayoutParams(Util.dp(c, 18), Util.dp(c, 18)));
-        // Skyglass kicker: Inter 600 capitals, widely spaced
-        TextView t = Ui.text(c, title.toUpperCase(), 11.5f, pal.homeAccent, Fonts.inter(600));
-        t.setLetterSpacing(0.14f);
+        // Moonglass kicker: Bai Jamjuree 600 capitals, spaced 0.16em
+        TextView t = Ui.text(c, title.toUpperCase(), 11.5f, pal.homeAccent, Fonts.bai(600));
+        t.setLetterSpacing(0.16f);
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, -2, 1f);
         tl.leftMargin = Util.dp(c, 6);
         h.addView(t, tl);
@@ -167,7 +167,7 @@ final class PrismCards {
             if (shown.trim().length() == 0) {
                 shown = "";
                 body.setText("Tap to write a note");
-                body.setTextColor(0xFFC6CFE6);
+                body.setTextColor(Aurora.SUB);
             } else {
                 body.setTextColor(0xFFFFFFFF);
                 body.setText(NoteText.render(shown, body.getPaint(), body.getTextSize(), 0xFFFFFFFF, HomeActivity.I.pal.homeAccent));
@@ -454,7 +454,7 @@ final class PrismCards {
             setPadding(Util.dp(c, 14), Util.dp(c, 12), Util.dp(c, 14), Util.dp(c, 10));
             LinearLayout col = new LinearLayout(c);
             col.setOrientation(LinearLayout.VERTICAL);
-            count = Ui.text(c, "", 11.5f, 0xFFC6CFE6, Ui.medium());
+            count = Ui.text(c, "", 11.5f, Aurora.SUB, Ui.medium());
             col.addView(header(c, Glyphs.RSS, "Feed", count), new LinearLayout.LayoutParams(-1, -2));
             rows = new LinearLayout(c);
             rows.setOrientation(LinearLayout.VERTICAL);
@@ -528,7 +528,7 @@ final class PrismCards {
             count.setText(total == 0 ? "" : (total >= 99 ? "99+ new" : total + " new"));
             List<Article> shown = new ArrayList<Article>(un.subList(0, Math.min(n, un.size())));
             if (shown.isEmpty()) {
-                TextView t = Ui.text(c, any ? "All caught up" : "Add feeds to see headlines here", 14f, 0xFFC6CFE6, null);
+                TextView t = Ui.text(c, any ? "All caught up" : "Add feeds to see headlines here", 14f, Aurora.SUB, null);
                 rows.addView(t, new LinearLayout.LayoutParams(-1, -2));
                 return;
             }
@@ -543,7 +543,7 @@ final class PrismCards {
                 TextView title = Ui.ellipsized(c, a.title == null ? "(untitled)" : a.title, 13.5f, 0xFFFFFFFF, Ui.semibold(), 1);
                 r.addView(title);
                 String src = (a.feedTitle == null ? "" : a.feedTitle) + "  ·  " + Util.relativeTime(a.published);
-                TextView meta = Ui.ellipsized(c, src, 11f, 0xFFC6CFE6, null, 1);
+                TextView meta = Ui.ellipsized(c, src, 11f, Aurora.SUB, null, 1);
                 LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(-2, -2);
                 ml.topMargin = Util.dp(c, 2);
                 r.addView(meta, ml);

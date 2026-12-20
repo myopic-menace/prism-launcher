@@ -47,13 +47,16 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
     private boolean attached;
 
     private static final String[] FILTERS = {"Unread", "All", "Saved"};
+    /** The Moonglass sky behind the feed. */
+    private AuroraSky sky;
 
     public FeedPageView(Context c) {
         super(c);
         act = HomeActivity.I;
         // Prism's own screen: Northlight in dark mode (same look as Settings), the user's theme otherwise
         pal = Pal.pane(c);
-        if (pal.disc) setBackground(new AuroraSky(c, pal.glow));
+        // Moonglass: the night sky; it only moves while the feed is the page on screen
+        if (pal.disc) setBackground(sky = new AuroraSky(c, pal.glow, true));
         else if (pal.night) setBackground(new Gfx.Orbs(c, 0xF2090C13, Gfx.gradA(pal), Gfx.gradB(pal)).drift());
         else setBackgroundColor(pal.surface);
 
@@ -317,6 +320,7 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
     private boolean hasFeeds;
 
     public void onSettled(boolean visible) {
+        if (sky != null) sky.setActive(visible);
         if (!visible) {
             // articles read during the last visit drop out of Unread the next time you come back
             if (FeedDb.clearKept()) staleKept = true;
@@ -443,7 +447,7 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
 
     private void addChip(String label, final String scope, boolean selected, final boolean muted) {
         Context c = getContext();
-        int fg = pal.disc ? (selected ? pal.accent : (muted ? pal.text3 : pal.text2)) : (selected ? pal.onAccent : (muted ? pal.text3 : pal.text));
+        int fg = pal.disc ? (selected ? pal.onAccent : (muted ? pal.text3 : pal.text)) : (selected ? pal.onAccent : (muted ? pal.text3 : pal.text));
         TextView t = Ui.ellipsized(c, label, 14f, fg, Ui.medium(), 1);
         t.setMaxWidth(Util.dp(c, 180));
         if (muted) {
@@ -451,19 +455,20 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
             t.setCompoundDrawablePadding(Util.dp(c, 6));
             t.setContentDescription(label + ", muted in All");
         }
-        t.setPadding(Util.dp(c, 14), Util.dp(c, 7), Util.dp(c, 14), Util.dp(c, 7));
+        t.setPadding(Util.dp(c, 16), Util.dp(c, 7), Util.dp(c, 16), Util.dp(c, 7));
         if (pal.disc) {
-            // Northlight: outlined chips; the chosen one gets a soft teal wash and edge, never a filled pill
-            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-            g.setCornerRadius(Util.dpf(c, 18f));
-            g.setColor(selected ? pal.accentSoft : 0);
-            g.setStroke(Math.max(1, Util.dp(c, 1)), selected ? Util.withAlpha(pal.accent, 0x8C) : 0x26FFFFFF);
-            t.setBackground(g);
+            // Moonglass chips: 40dp pills, white 6% with a white 30% edge; the chosen one is filled with
+            // the palette gradient (shimmering), dark ink on it, and sparks the moment it is chosen
+            t.setMinHeight(Util.dp(c, 40));
+            t.setGravity(Gravity.CENTER_VERTICAL);
+            if (!muted) t.setTypeface(Fonts.bai(selected ? 600 : 500));
+            t.setBackground(selected ? Aurora.fill(Util.dpf(c, 100)) : Aurora.chipOff(c));
         } else t.setBackground(selected ? Gfx.accentPill(c, pal) : Gfx.pill(c, pal.field));
         t.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
                 Util.tick(v);
+                if (pal.disc && !selected) Moon.spark(v, v.getHeight() / 2f);
                 LauncherApp.I.prefs.putString("feed_scope", scope);
                 FeedDb.clearKept();
                 list.setSelection(0);
@@ -930,7 +935,7 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
             this.hero = hero;
             setOrientation(hero ? VERTICAL : HORIZONTAL);
             if (pal.disc) {
-                // Skyglass (Feed C): each article on its own glass card, the picture on the right
+                // Moonglass (Feed C): each article on its own Frosted Satin card, the picture on the right
                 setBackground(Aurora.glass(c, Aurora.R_CARD));
                 setPadding(Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 14));
             } else setBackground(new GlassDrawable(pal.night ? 0x14FFFFFF : pal.card, pal.night ? 0x29FFFFFF : pal.cardStroke,
@@ -995,7 +1000,7 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
                 // new articles have a bold white title (no dot); read ones step down to regular
                 // weight in the secondary grey, which stays easy to read; no fading
                 titleV.setTextColor(a.read ? pal.text2 : pal.text);
-                titleV.setTypeface(Fonts.inter(a.read ? 400 : 600));
+                titleV.setTypeface(Fonts.bai(a.read ? 400 : 600));
                 metaV.setTextColor(a.read ? pal.text3 : pal.text2);
                 thumb.setAlpha(a.read ? 0.7f : 1f);
             } else {

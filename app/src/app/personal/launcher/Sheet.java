@@ -57,7 +57,7 @@ public class Sheet extends Pane {
 
         card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
-        float r = Util.dpf(c, 28f);
+        float r = Util.dpf(c, Aurora.R_SHEET);
         if (pal.night) {
             // frosted glass, like every other panel, dense enough to read on
             // Northlight: blue frosted glass over the blurred screen below; otherwise frosted glass, dense enough to read on
@@ -76,15 +76,14 @@ public class Sheet extends Pane {
 
         View grab = new View(c);
         grab.setBackground(Gfx.pill(c, Util.withAlpha(pal.text, pal.disc ? 0x66 : 0x33)));
-        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(Util.dp(c, pal.disc ? 40 : 36), Util.dp(c, 5));
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(Util.dp(c, pal.disc ? 44 : 36), Util.dp(c, 5));
         glp.gravity = Gravity.CENTER_HORIZONTAL;
-        glp.topMargin = Util.dp(c, 8);
+        glp.topMargin = Util.dp(c, 10);
         card.addView(grab, glp);
 
         if (pal.disc) {
-            // Skyglass: the sheet's title in Sora, white
+            // Moonglass: the sheet's title in the card-title style (Bai Jamjuree 600, 19sp, white)
             titleView = Aurora.heading(c, title == null ? "" : title);
-            titleView.setTextSize(17f);
         } else {
             titleView = Ui.text(c, title == null ? "" : title, 17f, pal.text, Ui.semibold());
         }
@@ -104,7 +103,7 @@ public class Sheet extends Pane {
         setVisibility(INVISIBLE);
     }
 
-    /** The layer under this sheet, blurred while it is open so the glass reads as frosted (Northlight). */
+    /** The layer under this sheet, blurred while it is open so the glass reads as frosted. */
     private View frosted;
 
     @Override
@@ -115,7 +114,8 @@ public class Sheet extends Pane {
         int i = layer.indexOfChild(this);
         View under = i > 0 ? layer.getChildAt(i - 1) : null;
         if (under == null) return;
-        float r = Util.dpf(getContext(), 22f);
+        // Moonglass: the screen under a sheet is blurred by about 38dp, so the glass reads as frosted
+        float r = Util.dpf(getContext(), 38f);
         under.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP));
         frosted = under;
     }

@@ -33,7 +33,7 @@ public final class Ui {
         }
     }
 
-    // weights of the interface font (system, Inter or Manrope: see Fonts)
+    // weights of the interface font (Bai Jamjuree: see Fonts)
     public static Typeface semibold() {
         return Fonts.ui(600);
     }
@@ -43,7 +43,7 @@ public final class Ui {
     }
 
     public static Typeface bold() {
-        return Fonts.ui(700);
+        return Fonts.ui(600); // Moonglass: 400 to 600 for interface text
     }
 
     public static TextView text(Context c, CharSequence s, float sp, int color, Typeface tf) {
@@ -74,20 +74,9 @@ public final class Ui {
         return v;
     }
 
-    /** Gentle scale-down on press for any view; does not consume events. */
+    /** Moonglass press for any view: it dips to 96% and eases back in 0.3s; does not consume events. */
     public static void pressable(final View v) {
-        v.setOnTouchListener(new View.OnTouchListener() {
-            @Override
-            public boolean onTouch(View view, MotionEvent e) {
-                int a = e.getActionMasked();
-                if (a == MotionEvent.ACTION_DOWN) {
-                    view.animate().scaleX(0.96f).scaleY(0.96f).setDuration(90).start();
-                } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
-                    view.animate().scaleX(1f).scaleY(1f).setDuration(180).start();
-                }
-                return false;
-            }
-        });
+        Moon.press(v);
     }
 
     // ------------------------------------------------------------------------------------
@@ -130,7 +119,7 @@ public final class Ui {
         @Override
         protected void onDraw(Canvas canvas) {
             float cx = getWidth() / 2f, cy = getHeight() / 2f;
-            float sc = 1f - 0.12f * press;
+            float sc = 1f - 0.04f * press; // Moonglass: a pressed control dips to 96%
             canvas.save();
             canvas.scale(sc, sc, cx, cy);
             if (circleBg) {
@@ -153,7 +142,8 @@ public final class Ui {
             if (pressAnim != null) pressAnim.cancel();
             ValueAnimator va = ValueAnimator.ofFloat(press, to);
             pressAnim = va;
-            va.setDuration(to > press ? 80 : 200);
+            va.setDuration(Moon.PRESS_MS);
+            va.setInterpolator(Moon.FLOAT);
             va.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
                 @Override
                 public void onAnimationUpdate(ValueAnimator a) {
@@ -224,7 +214,7 @@ public final class Ui {
         private android.graphics.Shader auroraShader;
         private float auroraW = -1;
 
-        /** Skyglass: the aurora fills the track when on, white 10% with a white 30% edge when off, white thumb. */
+        /** Moonglass: the palette gradient fills the track when on, white 10% with a white 30% edge when off, white thumb. */
         public IosSwitch aurora() {
             aurora = true;
             return this;
@@ -242,7 +232,12 @@ public final class Ui {
                 return;
             }
             ValueAnimator va = ValueAnimator.ofFloat(t, v ? 1f : 0f);
-            va.setDuration(220);
+            // Moonglass: the knob floats across in 0.38s, and a spark rings the switch as it turns on
+            va.setDuration(aurora ? 380 : 220);
+            if (aurora) {
+                va.setInterpolator(Moon.FLOAT);
+                if (v) Moon.spark(this, getHeight() / 2f);
+            }
             va.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
                 @Override
                 public void onAnimationUpdate(ValueAnimator a) {
