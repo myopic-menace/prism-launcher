@@ -57,7 +57,8 @@ public class MenuOverlay extends FrameLayout {
         card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(pal.night
-                ? new GlassDrawable(0xEC161A22, pal.cardStroke, Util.dpf(c, 0.8f), Util.dpf(c, 18f)).frosted()
+                ? new GlassDrawable(Aurora.SHEET_FILL, Aurora.EDGE, Util.dpf(c, 1f), Util.dpf(c, Aurora.R_CARD))
+                        .moonglass(Aurora.SHEET_FILL, Util.dpf(c, Aurora.INNER_DP)).frosted()
                 : Gfx.stroked(pal.surface, pal.cardStroke, Util.dpf(c, 0.7f), Util.dpf(c, 18f)));
         card.setElevation(Util.dpf(c, 20f));
         card.setClipToOutline(true);
@@ -117,8 +118,9 @@ public class MenuOverlay extends FrameLayout {
         card.setScaleX(0.4f);
         card.setScaleY(0.4f);
         card.setAlpha(0f);
-        card.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(260)
-                .setInterpolator(new android.view.animation.OvershootInterpolator(1.1f)).start();
+        // Moonglass: no overshoot; the menu floats open on the Float curve
+        card.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(Moon.PRESS_MS)
+                .setInterpolator(Moon.FLOAT).start();
         animate().setDuration(0);
     }
 

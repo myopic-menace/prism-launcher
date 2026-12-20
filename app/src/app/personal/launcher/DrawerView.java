@@ -48,7 +48,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         setClickable(false);
 
         dim = new View(c);
-        if (pal.night) dim.setBackground(new Gfx.Orbs(c, 0xD00A0C11, Gfx.gradA(pal), Gfx.gradB(pal)).strength(0x30, 0x2A).drift());
+        if (pal.night) dim.setBackground(new Gfx.Orbs(c, 0xD0000000 | (Aurora.SKY & 0xFFFFFF), Aurora.A1, Aurora.A3).strength(0x24, 0x20).drift());
         else dim.setBackgroundColor(0xC8F4F6FA);
         addView(dim, new FrameLayout.LayoutParams(-1, -1));
 
@@ -61,7 +61,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         FrameLayout fieldBox = new FrameLayout(c);
-        fieldBox.setBackground(pal.night ? new GlassDrawable(0x8F0A1030, 0x42FFFFFF, Util.dpf(c, 1f), Util.dpf(c, 26f)).frosted()
+        fieldBox.setBackground(pal.night ? GlassDrawable.moon(c, 100f).frosted()
                 : Gfx.pill(c, pal.field));
         field = new EditText(c);
         if (Fonts.regular() != null) field.setTypeface(Fonts.regular());
@@ -119,8 +119,9 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         // the bottom dock: chips above the search pill, on frosted glass, over the scrolling apps
         dock = new LinearLayout(c);
         dock.setOrientation(LinearLayout.VERTICAL);
-        dock.setBackground(new GlassDrawable(pal.night ? 0xC0121722 : 0xD8F4F6FA, pal.night ? 0x33FFFFFF : 0x1A000000,
-                Util.dpf(c, 0.8f), Util.dpf(c, 30f)).frosted());
+        // Moonglass: the nav glass (40dp corners) over the scrolling apps, denser so the chips stay readable
+        dock.setBackground(new GlassDrawable(0xC0000000 | (Aurora.GLASS_TOP & 0xFFFFFF), Aurora.EDGE, Util.dpf(c, 1f), Util.dpf(c, Aurora.R_NAV))
+                .moonglass(0xD8000000 | (Aurora.GLASS_TOP & 0xFFFFFF), Util.dpf(c, Aurora.INNER_DP)).frosted());
         dock.setPadding(Util.dp(c, 10), Util.dp(c, 10), Util.dp(c, 10), Util.dp(c, 10));
         dock.setClickable(true);
         body.addView(dock, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
@@ -693,18 +694,20 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         Context c = getContext();
         boolean sel = chipCat == cat;
         TextView t = Ui.text(c, label, bottomBar ? 14.5f : 13.5f, sel ? (pal.night ? Aurora.INK : pal.onAccent) : pal.text,
-                sel ? Fonts.inter(600) : Fonts.inter(500));
+                sel ? Fonts.bai(600) : Fonts.bai(500));
         t.setPadding(Util.dp(c, bottomBar ? 18 : 14), Util.dp(c, bottomBar ? 9 : 7), Util.dp(c, bottomBar ? 18 : 14), Util.dp(c, bottomBar ? 9 : 7));
+        // Moonglass chips: white 6% with a white 30% edge; the chosen one filled with the palette gradient
         if (sel) t.setBackground(selectedChip(c));
-        else if (bottomBar) t.setBackground(null); // the dock is already glass: plain labels read cleaner
-        else t.setBackground(pal.night
-                ? Gfx.stroked(0x0FFFFFFF, 0x29FFFFFF, Util.dpf(c, 0.8f), Util.dpf(c, 100f)) : Gfx.pill(c, pal.field));
+        else t.setBackground(Aurora.chipOff(c));
+        t.setMinHeight(Util.dp(c, 40));
+        t.setGravity(Gravity.CENTER_VERTICAL);
         Ui.pressable(t);
         t.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
                 if (chipCat == cat) return;
                 Util.tick(v);
+                Moon.spark(v, v.getHeight() / 2f);
                 chipCat = cat;
                 rebuild();
                 scroll.scrollTo(0, 0);
@@ -718,12 +721,9 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
 
     /** The selected chip: the glyph gradient (accent into its second hue) when that's on. */
     private android.graphics.drawable.Drawable selectedChip(Context c) {
-        if (!pal.night) return Gfx.accentPill(c, pal);
-        // Skyglass: the current chip is filled with the aurora
-        android.graphics.drawable.GradientDrawable a = new android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, new int[]{Aurora.MINT, Aurora.BLUE, Aurora.VIOLET});
-        a.setCornerRadius(Util.dpf(c, 100));
-        return a;
+        // Moonglass: the current chip is filled with the palette gradient (no shimmer here: the drawer
+        // stays still so it costs nothing while it is open)
+        return Aurora.thickDrawable(Util.dpf(c, 100));
     }
 
     private LinearLayout.LayoutParams cardLp() {
@@ -743,7 +743,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         card.setBackground(Gfx.glassCard(c, pal, pal.night ? 20f : 26f));
         card.setPadding(Util.dp(c, 4), Util.dp(c, 4), Util.dp(c, 4), Util.dp(c, 6));
         if (title != null) {
-            TextView t = Ui.text(c, title, 15f, pal.text, pal.night ? Fonts.sora(600) : Ui.semibold());
+            TextView t = Ui.text(c, title, 15f, pal.text, pal.night ? Fonts.bai(600) : Ui.semibold());
             t.setPadding(Util.dp(c, 14), Util.dp(c, 12), Util.dp(c, 14), Util.dp(c, 2));
             card.addView(t, new LinearLayout.LayoutParams(-1, -2));
         }

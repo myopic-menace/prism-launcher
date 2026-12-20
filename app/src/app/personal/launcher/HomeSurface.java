@@ -169,12 +169,12 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(Util.dp(a, 18), 0, Util.dp(a, 18), 0);
-        // Skyglass: nav glass, 1px white edge
-        row.setBackground(new GlassDrawable(0x8F0A1030, 0x42FFFFFF, Util.dpf(a, 1f), Util.dpf(a, 26f)).frosted());
+        // Moonglass: the search pill on Satin glass, a full pill
+        row.setBackground(GlassDrawable.home(a, 100f).frosted());
         Ui.IconButton g = new Ui.IconButton(a, Glyphs.SEARCH, pal.homeAccent, 18f);
         g.setClickable(false);
         row.addView(g, new LinearLayout.LayoutParams(Util.dp(a, 20), Util.dp(a, 20)));
-        TextView t = Ui.text(a, "Search", 15f, Aurora.SUB, Fonts.inter(400));
+        TextView t = Ui.text(a, "Search", 15f, Aurora.SUB, Fonts.bai(400));
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-2, -2);
         tl.leftMargin = Util.dp(a, 10);
         row.addView(t, tl);
@@ -1072,7 +1072,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         editBar.setOrientation(LinearLayout.HORIZONTAL);
         editBar.setGravity(Gravity.CENTER_VERTICAL);
         editBar.setPadding(Util.dp(c, 20), 0, Util.dp(c, 10), 0);
-        editBar.setBackground(new GlassDrawable(0x59101622, 0x40FFFFFF, Util.dpf(c, 0.8f), Util.dpf(c, 26f)).frosted());
+        editBar.setBackground(GlassDrawable.home(c, Aurora.R_CARD).frosted());
         editBar.setClickable(true); // taps on the bar don't fall through to Home
         editCount = Ui.text(c, "", 14f, 0xFFFFFFFF, Ui.semibold());
         editBar.addView(editCount, new LinearLayout.LayoutParams(0, -2, 1f));

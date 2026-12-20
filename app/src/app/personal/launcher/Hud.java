@@ -34,7 +34,9 @@ final class Hud extends FrameLayout {
         pill.setOrientation(LinearLayout.HORIZONTAL);
         pill.setGravity(Gravity.CENTER_VERTICAL);
         pill.setPadding(Util.dp(c, 18), 0, Util.dp(c, 6), 0);
-        pill.setBackground(new GlassDrawable(0xEC181D29, 0x33FFFFFF, Util.dpf(c, 0.8f), Util.dpf(c, 24f)).frosted());
+        // Moonglass toast: the sheet glass, a full pill
+        pill.setBackground(new GlassDrawable(Aurora.SHEET_FILL, Aurora.EDGE, Util.dpf(c, 1f), Util.dpf(c, 100f))
+                .moonglass(Aurora.SHEET_FILL, Util.dpf(c, Aurora.INNER_DP)));
         pill.setElevation(Util.dpf(c, 10f));
         msg = Ui.ellipsized(c, "", 14.5f, 0xFFF2F5FA, Ui.medium(), 2);
         msg.setPadding(0, Util.dp(c, 12), Util.dp(c, 12), Util.dp(c, 12));
@@ -129,15 +131,16 @@ final class Hud extends FrameLayout {
         if (!showing) {
             pill.setVisibility(VISIBLE);
             pill.setAlpha(0f);
-            pill.setTranslationY(Util.dpf(getContext(), 18f));
-            pill.setScaleX(0.94f);
-            pill.setScaleY(0.94f);
+            // Moonglass toast: slides up 30dp and fades in, no scaling
+            pill.setTranslationY(Util.dpf(getContext(), 30f));
+            pill.setScaleX(1f);
+            pill.setScaleY(1f);
         }
         showing = true;
         pill.setClickable(true);
         action.setClickable(true);
-        pill.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(240)
-                .setInterpolator(new android.view.animation.DecelerateInterpolator(2f)).start();
+        pill.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(Moon.SLIDE_MS)
+                .setInterpolator(Moon.FLOAT).start();
         postDelayed(timeout, hasAction ? 4500 : Math.min(4000, 1900 + text.length() * 25));
     }
 
@@ -173,7 +176,7 @@ final class Hud extends FrameLayout {
             pill.setVisibility(GONE);
             return;
         }
-        pill.animate().alpha(0f).translationY(Util.dpf(getContext(), 10f)).scaleX(0.96f).scaleY(0.96f).setDuration(180)
+        pill.animate().alpha(0f).translationY(Util.dpf(getContext(), 30f)).setDuration(250).setInterpolator(Moon.FLOAT)
                 .withEndAction(new Runnable() {
                     @Override
                     public void run() {

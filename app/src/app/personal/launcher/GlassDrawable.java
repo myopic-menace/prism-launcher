@@ -46,6 +46,44 @@ final class GlassDrawable extends Drawable {
         return this;
     }
 
+    private boolean moon;
+    private int fillBottom;
+    private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint sheen = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private int sheenH = -1, sheenW = -1;
+    private final RectF ir = new RectF();
+    private float innerInset;
+
+    /**
+     * Moonglass glass (Frosted Satin): the body fades from {@code fillColor} at the top to
+     * {@code bottomColor}, a white sheen 13% to 3% at 150 degrees, a flat 1px edge in the stroke
+     * colour, a 1px white-20% line just inside the top, and the inner line (white 10%, 6dp inside).
+     */
+    GlassDrawable moonglass(int bottomColor, float innerPx) {
+        moon = true;
+        fillBottom = bottomColor;
+        innerInset = innerPx;
+        stroke.setShader(null);
+        line.setStyle(Paint.Style.STROKE);
+        return this;
+    }
+
+    /** Moonglass glass in the current palette: the satin body at 55% to 66% over whatever is behind. */
+    static GlassDrawable moon(android.content.Context c, float radiusDp) {
+        return new GlassDrawable(Aurora.GLASS_TOP, Aurora.EDGE, Util.dpf(c, 1f), Util.dpf(c, radiusDp)).moonglass(Aurora.GLASS_BOTTOM, Util.dpf(c, Aurora.INNER_DP));
+    }
+
+    /**
+     * Moonglass glass for text that sits on Home, over the wallpaper: nothing can be blurred behind a
+     * widget there, so it takes the standard's no-blur glass, #111522 (90% at the top to 94% at the
+     * bottom), with the same sheen, edge and lines. White and muted text keep 4.5:1 or better even
+     * over a white wallpaper.
+     */
+    static GlassDrawable home(android.content.Context c, float radiusDp) {
+        return new GlassDrawable(0xE6111522, Aurora.EDGE, Util.dpf(c, 1f), Util.dpf(c, radiusDp)).moonglass(0xF0111522,
+                Util.dpf(c, Aurora.INNER_DP));
+    }
+
     /** Square lower corners (a sheet rising from the bottom edge). */
     GlassDrawable squareBottom() {
         squareBottom = true;
@@ -121,6 +159,10 @@ final class GlassDrawable extends Drawable {
         r.set(b.left + half, b.top + half, b.right - half, b.bottom - half);
         float rad = Math.min(radius, Math.min(r.width(), r.height()) / 2f);
         if (squareBottom) r.bottom += rad + strokeW; // the rounded bottom falls outside the view
+        if (moon) {
+            drawMoon(c, b, rad);
+            return;
+        }
         ensureEdge(b.height());
         c.drawRoundRect(r, rad, rad, fill);
         if (frost) {
@@ -150,6 +192,46 @@ final class GlassDrawable extends Drawable {
         // the light sits near the top and drifts with the tilt; the rim catches it where it's closest
         float lx = b.left + b.width() * (0.5f - 0.42f * Tilt.I.x);
         float ly = b.top + b.height() * (0.18f - 0.30f * Tilt.I.y);
+        m.setTranslate(lx, ly);
+        spotShader.setLocalMatrix(m);
+        glintShader.setLocalMatrix(m);
+        c.drawRoundRect(r, rad, rad, spot);
+        c.drawRoundRect(r, rad, rad, glint);
+    }
+
+    private void drawMoon(Canvas c, Rect b, float rad) {
+        int w = b.width(), h = b.height();
+        if (h != sheenH || w != sheenW) {
+            sheenH = h;
+            sheenW = w;
+            fill.setShader(new LinearGradient(0, b.top, 0, b.bottom, fill.getColor(), fillBottom, Shader.TileMode.CLAMP));
+            // 150 degrees: from the top left toward the bottom right, mostly downward
+            sheen.setShader(new LinearGradient(b.left, b.top, b.left + h * 0.5f, b.top + h * 0.866f,
+                    new int[]{0x21FFFFFF, 0x08FFFFFF, 0x08FFFFFF}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+        }
+        c.drawRoundRect(r, rad, rad, fill);
+        c.drawRoundRect(r, rad, rad, sheen);
+        float one = Math.max(1f, innerInset / 6f);
+        // the line inside the top, between the corners
+        line.setStyle(Paint.Style.FILL);
+        line.setColor(Aurora.TOPLINE);
+        c.drawRect(b.left + rad, b.top + one, b.right - rad, b.top + 2 * one, line);
+        // the inner line, 6dp inside the edge
+        float in = innerInset;
+        if (w > 4 * in && h > 4 * in) {
+            ir.set(b.left + in, b.top + in, b.right - in, b.bottom - in);
+            if (squareBottom) ir.bottom = b.bottom + rad;
+            float irad = Math.max(rad - in, Math.min(rad, 4f * one));
+            line.setStyle(Paint.Style.STROKE);
+            line.setStrokeWidth(one);
+            line.setColor(Aurora.INNER);
+            c.drawRoundRect(ir, irad, irad, line);
+        }
+        c.drawRoundRect(r, rad, rad, stroke);
+        if (!frost || !LauncherApp.I.prefs.tilt()) return;
+        ensureShaders(w, h);
+        float lx = b.left + w * (0.5f - 0.42f * Tilt.I.x);
+        float ly = b.top + h * (0.18f - 0.30f * Tilt.I.y);
         m.setTranslate(lx, ly);
         spotShader.setLocalMatrix(m);
         glintShader.setLocalMatrix(m);

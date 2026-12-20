@@ -45,7 +45,8 @@ public final class Gfx {
 
     /** A card on a dimmed backdrop: the same glass as the dock and widgets, with a lit top edge. */
     public static android.graphics.drawable.Drawable glassCard(Context c, Pal p, float radiusDp) {
-        return new GlassDrawable(p.card, p.cardStroke, Util.dpf(c, 1f) * 0.8f, Util.dpf(c, radiusDp));
+        // Moonglass with no blur behind: solid #111522 with the same edge, top line and inner line
+        return new GlassDrawable(p.card, p.cardStroke, Util.dpf(c, 1f), Util.dpf(c, radiusDp)).moonglass(p.card, Util.dpf(c, Aurora.INNER_DP));
     }
 
     // ------------------------------------------------------------------ accent gradient
@@ -85,13 +86,10 @@ public final class Gfx {
 
     /** A filled accent shape: the gradient left to right, or the flat accent. */
     public static android.graphics.drawable.Drawable accentFill(Context c, Pal p, float radiusPx) {
-        // Skyglass: the main button and the current choice are filled with the aurora (ink text on it)
-        if (p.disc) {
-            GradientDrawable a = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                    new int[]{Aurora.MINT, Aurora.BLUE, Aurora.VIOLET});
-            a.setCornerRadius(radiusPx);
-            return a;
-        }
+        // Moonglass: the main button and the current choice are filled with the palette gradient (ink
+        // text on it); on Prism's own screens the shimmer crosses it, on Home it stays still
+        if (p.disc) return Aurora.fill(radiusPx);
+        if (p.night) return Aurora.thickDrawable(radiusPx);
         if (!gradientOn()) return round(p.accent, radiusPx);
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{gradA(p), gradB(p)});
         g.setCornerRadius(radiusPx);

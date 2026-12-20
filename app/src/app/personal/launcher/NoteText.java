@@ -287,25 +287,33 @@ final class NoteText {
             }
             float s = ts * 0.74f;
             r.set(cx - s / 2f, cy - s / 2f, cx + s / 2f, cy + s / 2f);
-            float rad = s * 0.3f;
+            // Moonglass checkbox: a rounded square (9 of 26), white 6% inside a white-55% edge; done, it
+            // fills with the palette gradient (diagonal) and takes a dark ink tick
+            float rad = s * 0.346f;
             if (m == DONE) {
                 p.setStyle(Paint.Style.FILL);
-                p.setColor(accent);
+                p.setColor(0xFFFFFFFF);
+                p.setShader(new android.graphics.LinearGradient(r.left, r.top, r.right, r.bottom, Aurora.colors(),
+                        new float[]{0f, 0.5f, 1f}, android.graphics.Shader.TileMode.CLAMP));
                 c.drawRoundRect(r, rad, rad, p);
+                p.setShader(null);
                 p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(s * 0.13f);
+                p.setStrokeWidth(s * 0.1f);
                 p.setStrokeCap(Paint.Cap.ROUND);
                 p.setStrokeJoin(Paint.Join.ROUND);
-                p.setColor(0xFF10202A);
+                p.setColor(Aurora.INK);
                 path.reset();
                 path.moveTo(r.left + s * 0.26f, cy + s * 0.02f);
                 path.lineTo(r.left + s * 0.43f, cy + s * 0.2f);
                 path.lineTo(r.left + s * 0.76f, cy - s * 0.2f);
                 c.drawPath(path, p);
             } else {
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(0x0FFFFFFF);
+                c.drawRoundRect(r, rad, rad, p);
                 p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(Math.max(1.5f, s * 0.09f));
-                p.setColor(accent);
+                p.setStrokeWidth(Math.max(1.5f, s * 0.058f));
+                p.setColor(0x8CFFFFFF);
                 c.drawRoundRect(r, rad, rad, p);
             }
         }

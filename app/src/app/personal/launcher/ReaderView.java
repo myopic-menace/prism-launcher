@@ -82,6 +82,7 @@ public class ReaderView extends Pane {
 
     /** Accent colours that read on the current reader theme (deeper on paper and sepia). */
     private int accentA() {
+        if (aurora()) return Aurora.A1;
         return lightTheme ? Tint.startDeep() : Tint.start();
     }
 
@@ -104,12 +105,10 @@ public class ReaderView extends Pane {
         fullBtn.setColor(fullLoaded ? tx3 : a);
         Context c = getContext();
         if (aurora()) {
-            // dense glass: the article's text scrolls underneath, so it must not show through the icons
-            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(
-                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[]{0xFF1A2242, 0xFF111833});
-            g.setStroke(Math.max(1, Util.dp(c, 1f)), Aurora.EDGE);
-            g.setCornerRadius(Util.dpf(c, Aurora.R_NAV));
-            bar.setBackground(g);
+            // Moonglass's no-blur glass (solid #111522, edge, top line, inner line): the article's text
+            // scrolls underneath, so it must not show through the icons. No glare: the page stays calm.
+            bar.setBackground(new GlassDrawable(Aurora.GLASS_SOLID, Aurora.EDGE, Util.dpf(c, 1f), Util.dpf(c, Aurora.R_NAV))
+                    .moonglass(Aurora.GLASS_SOLID, Util.dpf(c, Aurora.INNER_DP)));
         } else {
             // the bar in the page's own colour, a shade apart from it, on Paper, Sepia and Black
             android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
@@ -119,7 +118,7 @@ public class ReaderView extends Pane {
             bar.setBackground(g);
         }
         if (aurora()) {
-            // Aurora: the reading progress is a thick aurora bar
+            // Moonglass: the reading progress is the palette gradient, still (no shimmer on the reading page)
             progressDot.setBackground(Aurora.thickDrawable(Util.dpf(getContext(), 1.5f)));
         } else if (lightTheme == !pal.night) {
             progressDot.setBackground(Gfx.accentFill(getContext(), pal, 0));
@@ -142,6 +141,7 @@ public class ReaderView extends Pane {
     }
 
     private int accentB() {
+        if (aurora()) return Aurora.A3;
         if (!Gfx.gradientOn()) return accentA();
         return lightTheme ? Tint.endDeep() : Tint.end();
     }
@@ -415,7 +415,7 @@ public class ReaderView extends Pane {
 
         TextView meta;
         if (aurora()) {
-            // Skyglass kicker: Inter capitals in the soft mint
+            // Moonglass kicker: Bai Jamjuree capitals in the soft accent
             meta = Aurora.label(c, a.feedTitle == null ? "" : a.feedTitle, 10.5f);
             meta.setTextColor(accent());
             meta.setSingleLine(true);
@@ -429,7 +429,7 @@ public class ReaderView extends Pane {
         body.addView(meta, mlp);
 
         TextView title = Ui.text(c, a.title == null ? "" : a.title, sp * 1.55f, tx,
-                aurora() && !serif ? Fonts.sora(700) : boldFace());
+                aurora() && !serif ? Fonts.bai(600) : boldFace());
         title.setLineSpacing(0, 1.08f);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, -2);
         tlp.setMargins(pad, Util.dp(c, 8), pad, 0);
@@ -686,9 +686,9 @@ public class ReaderView extends Pane {
             if (t2 == Character.NON_SPACING_MARK || t2 == Character.COMBINING_SPACING_MARK || t2 == Character.ENCLOSING_MARK) return;
         }
         android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(text, i + n, text.length());
-        DropCap cap = new DropCap(new String(Character.toChars(cp)), t, 3, aurora() && !serif ? Fonts.sora(700)
+        DropCap cap = new DropCap(new String(Character.toChars(cp)), t, 3, aurora() && !serif ? Fonts.bai(600)
                 : boldFace() != null ? boldFace() : Typeface.DEFAULT_BOLD,
-                aurora() ? Aurora.MINT : accentA(), aurora() ? Aurora.VIOLET : accentB());
+                aurora() ? Aurora.A1 : accentA(), aurora() ? Aurora.A3 : accentB());
         int spanEnd = nl < 0 ? sb.length() : nl + 1 - (i + n);
         sb.setSpan(cap, 0, spanEnd, android.text.Spanned.SPAN_INCLUSIVE_EXCLUSIVE);
         t.setText(sb);
@@ -764,7 +764,8 @@ public class ReaderView extends Pane {
         if (article.link != null) {
             TextView open = Ui.text(c, "Open in Browser", 16f, pal.onAccent, Ui.semibold());
             open.setGravity(Gravity.CENTER);
-            open.setBackground(Gfx.accentPill(c, pal));
+            // the palette fill, held still: the reading page stays calm (no shimmer here)
+            open.setBackground(aurora() ? Aurora.thickDrawable(Util.dpf(c, 100)) : Gfx.accentPill(c, pal));
             open.setOnClickListener(new OnClickListener() {
                 @Override
                 public void onClick(View v) {

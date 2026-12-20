@@ -10,6 +10,8 @@ import java.util.Set;
 public final class Prefs {
     public static final int ICON_ORIGINAL = 0, ICON_THEMED = 1, ICON_GLASS = 2;
     public static final int THEME_CYAN = 0, THEME_MY = 1, THEME_MONO = 2;
+    /** Moonglass palettes: Selenite (the default), Moonstone, Holo. The Theme setting offers exactly these. */
+    public static final int PAL_SELENITE = 0, PAL_MOONSTONE = 1, PAL_HOLO = 2;
     public static final int DRAWER_CATEGORIES = 0, DRAWER_ALPHA = 1, DRAWER_CHIPS = 2;
 
     private final SharedPreferences sp;
@@ -48,6 +50,13 @@ public final class Prefs {
                     .putBoolean("labels", false)
                     .putInt("drawer_mode", DRAWER_CHIPS).putBoolean("drawer_categories", false).apply();
         }
+        // 5.1, Moonglass: the Theme setting now picks a Moonglass palette. Cyan and Material You
+        // become Selenite (the default); Mono, the silvery one, becomes Moonstone. Once.
+        if (!sp.getBoolean("moonglass_51", false)) {
+            int old = sp.getInt("theme", THEME_CYAN);
+            sp.edit().putBoolean("moonglass_51", true)
+                    .putInt("palette", old == THEME_MONO ? PAL_MOONSTONE : PAL_SELENITE).apply();
+        }
         reloadCache();
         sp.registerOnSharedPreferenceChangeListener(watcher);
     }
@@ -70,9 +79,9 @@ public final class Prefs {
     public int iconMode() { return iconMode; }
     public void setIconMode(int m) { iconMode = m; sp.edit().putInt("icon_mode", m).apply(); }
 
-    /** Accent theme: Cyan (default), Material You (wallpaper colours) or Mono. */
-    public int theme() { return Math.max(0, Math.min(2, sp.getInt("theme", THEME_CYAN))); }
-    public void setTheme(int t) { sp.edit().putInt("theme", t).apply(); }
+    /** The Moonglass palette: Selenite (default), Moonstone or Holo (Settings › Home Screen › Theme). */
+    public int palette() { return Math.max(0, Math.min(2, sp.getInt("palette", PAL_SELENITE))); }
+    public void setPalette(int t) { sp.edit().putInt("palette", t).apply(); }
 
     public boolean clockHeader() { return sp.getBoolean("clock_header", true); }
     public void setClockHeader(boolean b) { sp.edit().putBoolean("clock_header", b).apply(); }

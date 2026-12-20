@@ -30,7 +30,7 @@ public class ListPane extends Pane {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(Util.dp(c, pal.disc ? 12 : 6), 0, Util.dp(c, pal.disc ? 12 : 6), 0);
         Ui.IconButton back = new Ui.IconButton(c, Glyphs.BACK, pal.disc ? pal.text : pal.accent, pal.disc ? 20f : 24f);
-        if (pal.disc) back.setBackground(Aurora.circle(c)); // Skyglass: header buttons are 44dp glass circles
+        if (pal.disc) back.setBackground(Aurora.circle(c)); // Moonglass: header buttons are 44dp glass circles
         back.setContentDescription("Back");
         back.setOnClickListener(new OnClickListener() {
             @Override
@@ -42,8 +42,8 @@ public class ListPane extends Pane {
         blp.rightMargin = Util.dp(c, pal.disc ? 10 : 0);
         bar.addView(back, blp);
         if (pal.disc) {
-            // Skyglass: the collapsed title is plain white Inter 600
-            smallTitle = Ui.text(c, Rows.titleCase(title), 16f, pal.text, Fonts.inter(600));
+            // Moonglass: the collapsed title is plain white Bai Jamjuree 600
+            smallTitle = Ui.text(c, Rows.titleCase(title), 16f, pal.text, Fonts.bai(600));
             smallTitle.setSingleLine(true);
             smallTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         } else {
@@ -64,7 +64,7 @@ public class ListPane extends Pane {
         column.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         if (pal.disc) {
-            // Skyglass: the screen headline, Sora 700 30sp in aurora text, title case
+            // Moonglass: the screen headline, Bai Jamjuree 600 30sp in the palette gradient, title case
             largeTitle = Aurora.title(c, Rows.titleCase(title), 30f);
             largeTitle.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 6), Util.dp(c, Aurora.PAD_DP), Util.dp(c, 18));
         } else {
@@ -87,7 +87,7 @@ public class ListPane extends Pane {
 
     public void addAction(View v, int wDp) {
         if (pal.disc && v instanceof Ui.IconButton) {
-            // Skyglass: header actions are 44dp glass circles, 8dp apart
+            // Moonglass: header actions are 44dp glass circles, 8dp apart
             v.setBackground(Aurora.circle(getContext()));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Util.dp(getContext(), 44), Util.dp(getContext(), 44));
             lp.leftMargin = Util.dp(getContext(), 8);
@@ -106,5 +106,11 @@ public class ListPane extends Pane {
     protected void applyInsets() {
         column.setPadding(insetLeft, insetTop, insetRight, 0);
         scroll.setPadding(0, 0, 0, Math.max(insetBottom, insetIme) + Util.dp(getContext(), 28));
+    }
+
+    /** Moonglass: a screen's cards and sections rise in as it opens. */
+    @Override
+    protected android.view.ViewGroup riseTarget() {
+        return pal.disc ? body : null;
     }
 }

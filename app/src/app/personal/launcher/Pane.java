@@ -25,7 +25,7 @@ public abstract class Pane extends FrameLayout implements Ui.InsetsAware {
         this.style = style;
         this.pal = HomeActivity.I.panePal;
         setClickable(true);
-        if (pal.disc) Aurora.fonts(this); // Skyglass: Inter text, Sora headings
+        if (pal.disc) Aurora.fonts(this); // Moonglass: Bai Jamjuree everywhere
     }
 
     public int style() {
@@ -83,7 +83,12 @@ public abstract class Pane extends FrameLayout implements Ui.InsetsAware {
     }
 
     protected float springRatio() {
-        return style == SHEET ? 1f : 0.92f;
+        return 1f;
+    }
+
+    /** The column whose blocks rise in as the screen opens (none by default). */
+    protected android.view.ViewGroup riseTarget() {
+        return null;
     }
 
     protected void setShowProgress(float p) {
@@ -177,7 +182,10 @@ public abstract class Pane extends FrameLayout implements Ui.InsetsAware {
         show(0f);
         setVisibility(VISIBLE);
         if (anim != null) anim.cancel();
-        anim = new Spring(0.44f, springRatio(), new Spring.Adapter() {
+        // Moonglass: screens slide in over 0.7s (sheets 0.75s) on the Float curve, never bouncing,
+        // and their content rises in, one block after another
+        Moon.rise(riseTarget());
+        anim = Spring.glide(style == SHEET ? Moon.SLIDE_MS + 50 : Moon.SLIDE_MS, new Spring.Adapter() {
             @Override
             public void onValue(float v) {
                 show(v);

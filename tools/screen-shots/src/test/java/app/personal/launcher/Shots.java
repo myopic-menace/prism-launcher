@@ -193,7 +193,8 @@ public class Shots {
     }
 
     static void idle() {
-        for (int i = 0; i < 30; i++) {
+        // long enough for Moonglass's 0.7s slides and 1.1s rises (plus their stagger) to finish
+        for (int i = 0; i < 45; i++) {
             try { Thread.sleep(30); } catch (InterruptedException e) { }
             ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS);
         }
@@ -205,6 +206,10 @@ public class Shots {
         seedApps();
         int w = 1233, h = 2673;
         String which = System.getProperty("shots.screens", "settings");
+        // Moonglass palette to draw in: 0 Selenite (default), 1 Moonstone, 2 Holo
+        int pal = Integer.parseInt(System.getProperty("shots.palette", "0"));
+        LauncherApp.I.prefs.setPalette(pal);
+        Aurora.use(pal);
         for (String s : which.split(",")) {
             try {
                 HomeActivity a = Robolectric.buildActivity(HomeActivity.class).setup().get();

@@ -2,7 +2,7 @@
 # Draws Prism's real screens and icon looks to PNG files on a computer, with no phone or emulator: the app's own
 # classes run on Robolectric (Android's own drawing code) with made-up apps and feed articles.
 #
-#   tools/screen-shots/shots.sh [out dir] [test] [screens]
+#   [PAL=0|1|2] tools/screen-shots/shots.sh [out dir] [test] [screens]     (PAL: Moonglass palette, Selenite by default)
 #     test:    Shots#icons (every icon look in a grid) or Shots#screens
 #     screens: comma list of home, settings, icons, drawerset, homeset, clock, drawer, drawerchips, feed, reader,
 #              sheet, colours (see the open_* methods in Shots.java)
@@ -43,7 +43,7 @@ S=$WORK/stage; rm -rf "$S"; mkdir -p "$S/src" "$S/testres/com/android/tools"
 cp -r "$ROOT/app/src/app" "$S/src/"
 printf 'android_merged_manifest=%s\nandroid_resource_apk=%s\nandroid_custom_package=app.personal.launcher\n' "$ROOT/app/AndroidManifest.xml" "$ROOT/app/build/out/unsigned.apk" > "$S/testres/com/android/tools/test_config.properties"
 LOG=$WORK/maven.log
-if ! (cd "$HERE" && mvn -B -Dstage="$S" -Dshots.out="$OUT" -Dtest="$T" -Dshots.screens="$SCR" test) > "$LOG" 2>&1; then
+if ! (cd "$HERE" && mvn -B -Dstage="$S" -Dshots.out="$OUT" -Dtest="$T" -Dshots.screens="$SCR" -Dshots.palette="${PAL:-0}" test) > "$LOG" 2>&1; then
   grep -vE 'JAVA_TOOL|_JAVA_OPTIONS' "$LOG" | grep -E 'ERROR|Exception|Caused by|SHOT' | head -30 >&2
   echo "✗ failed, full log: $LOG" >&2; exit 1
 fi
