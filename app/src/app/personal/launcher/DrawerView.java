@@ -555,14 +555,15 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
             list.addView(everywhereButton(), everywhereLp());
             return;
         }
+        // a chip's apps float like All's, with no card behind them (5.2.1; the private space keeps its card)
         if (chipCat == HIDDEN_CHIP) {
-            list.addView(card(null, LauncherApp.I.apps.hiddenApps()), cardLp());
+            list.addView(grid(LauncherApp.I.apps.hiddenApps()), gridLp());
             return;
         }
         if (chipCat >= 0) {
             List<AppEntry> sub = new ArrayList<AppEntry>();
             for (AppEntry e : apps) if (e.category == chipCat) sub.add(e);
-            list.addView(card(Categories.NAMES[chipCat], sub), cardLp());
+            list.addView(grid(sub), gridLp());
             return;
         }
         if (mode == Prefs.DRAWER_CATEGORIES) {
@@ -573,11 +574,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
                 list.addView(card(Categories.NAMES[cat], sub), cardLp());
             }
         } else {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.leftMargin = Util.dp(c, 6);
-            lp.rightMargin = Util.dp(c, 6);
-            lp.topMargin = Util.dp(c, 6);
-            list.addView(grid(apps), lp);
+            list.addView(grid(apps), gridLp());
         }
         if (LauncherApp.I.apps.showPrivateSpace()) {
             final View pc = privateCard();
@@ -728,6 +725,15 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
     private android.graphics.drawable.Drawable selectedChip(Context c) {
         // Duskfall: the current chip carries the gradient, an active marker
         return Aurora.thickDrawable(Util.dpf(c, Aurora.R_BTN));
+    }
+
+    /** Where a grid of floating icons (no card) sits in the list. */
+    private LinearLayout.LayoutParams gridLp() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.leftMargin = Util.dp(getContext(), 6);
+        lp.rightMargin = Util.dp(getContext(), 6);
+        lp.topMargin = Util.dp(getContext(), 6);
+        return lp;
     }
 
     private LinearLayout.LayoutParams cardLp() {

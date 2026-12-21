@@ -226,10 +226,9 @@ final class Moon {
             Rect b = getBounds();
             int w = b.width(), h = b.height();
             if (w <= 0 || h <= 0) return;
-            if (!unclipped && getCallback() instanceof View) {
+            if (!unclipped && getCallback() instanceof View && ((View) getCallback()).getWidth() > 0) {
                 unclipped = true;
-                android.view.ViewParent vp = ((View) getCallback()).getParent();
-                if (vp instanceof ViewGroup) ((ViewGroup) vp).setClipChildren(false);
+                Raised.unclip((View) getCallback(), Util.dpf(((View) getCallback()).getContext(), 24));
             }
             if (w != lw || h != lh) {
                 lw = w;

@@ -76,9 +76,6 @@ final class ColoursPane extends ListPane {
         swRow.addView(swatch, new LinearLayout.LayoutParams(-1, Util.dp(c, 10)));
         pv.add(swRow, false);
         addGroup(pv);
-        if (!p.glassTint()) {
-            body.addView(Rows.footer(c, pal, "These colours apply to the Glass icon style with Tinted glyphs on. Buttons, chips and backgrounds use them too."));
-        }
 
         // looks
         body.addView(Rows.sectionHeader(c, pal, "Look"));
@@ -180,9 +177,6 @@ final class ColoursPane extends ListPane {
         dir.addView(seg, slp);
         gg.add(dir, false);
         addGroup(gg);
-        if (!p.glassGradient()) {
-            body.addView(Rows.footer(c, pal, "Gradient glyphs is off in Icons, so glyphs use the start colour alone."));
-        }
 
         // shine
         body.addView(Rows.sectionHeader(c, pal, "Shine"));

@@ -73,9 +73,7 @@ public final class SettingsIndex {
         own("RSS feeds", "rss feeds subscriptions opml import export", Glyphs.RSS);
         // every Prism setting, so typing its name goes straight to it
         String[][] mine = {
-            {"Colours & Gradient", "colors colours gradient presets hue look glass skyglass aurora smoked clear frosted neon holographic chrome floating prism shimmer tilt shimmer floor reflection category hues dock style dock strength"},
-            {"Uniform tiles", "uniform tiles same tile"}, {"Tinted glyphs", "tinted glyphs accent colour"},
-            {"Gradient glyphs", "gradient glyphs"}, {"Icon pack", "icon pack theme"},
+            {"Colours & Gradient", "colors colours gradient presets hue look glass duskfall skyglass floating glass aurora neon chrome shimmer tilt shimmer floor reflection category hues dock style dock strength"},
             {"Notification badges", "notification badges dots counts"}, {"Icon labels", "icon labels names text"},
             {"New lines go to", "quick note new lines top bottom jot"},
             {"Note in notifications", "quick note notification shade jot bar"},

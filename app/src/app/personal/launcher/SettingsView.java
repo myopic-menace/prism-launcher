@@ -85,51 +85,6 @@ public class SettingsView extends ListPane {
         return "Automatic";
     }
 
-    private TextView packVal;
-
-    /** Installed icon packs, looked up once per visit (it asks the system about several kinds of app). */
-    private List<Customize.Pack> packs;
-
-    private List<Customize.Pack> packs() {
-        if (packs == null) packs = Customize.packs(getContext());
-        return packs;
-    }
-
-    private String packSummary() {
-        String p = Customize.pack();
-        if (p == null || p.length() == 0) return "None";
-        for (Customize.Pack k : packs()) if (k.pkg.equals(p)) return k.label;
-        return "None";
-    }
-
-    private void showPacks() {
-        final Context c = getContext();
-        Sheet s = new Sheet(c, "Icon pack");
-        s.row(Glyphs.CLOSE, "None", "Use the style chosen above", false, new Runnable() {
-            @Override
-            public void run() {
-                Customize.setPack(null);
-                packVal.setText(packSummary());
-                CustomizeSheet.applyAll();
-            }
-        });
-        for (final Customize.Pack k : packs()) {
-            s.row(Glyphs.WIDGETS, k.label, null, false, new Runnable() {
-                @Override
-                public void run() {
-                    Customize.setPack(k.pkg);
-                    packVal.setText(packSummary());
-                    CustomizeSheet.applyAll();
-                }
-            });
-        }
-        if (packs().isEmpty()) {
-            s.add(Rows.footer(c, pal, "No icon packs found. Install one (Lawnicons, Delta, Whicons…) and it will appear here. "
-                    + "Apps a pack doesn't cover keep the normal style."));
-        }
-        s.show();
-    }
-
     private void showDoubleTap() {
         final Context c = getContext();
         final Prefs p = LauncherApp.I.prefs;
@@ -288,39 +243,6 @@ public class SettingsView extends ListPane {
             body.addView(Rows.footer(c, pal, "Material You tints icons with your wallpaper colours. Glass draws every icon in glass; pick its look in Colours & Gradient."));
 
             Rows.Group ig = new Rows.Group(c, pal);
-            ig.add(new Rows.SwitchRow(c, pal, Glyphs.GRID, "Uniform tiles", "Same tile for every app; icons with their own background lose it", p.uniformIcons(),
-                    new Ui.IosSwitch.Listener() {
-                        @Override
-                        public void onChanged(boolean on) {
-                            p.setUniformIcons(on);
-                            surface().refreshIcons();
-                            for (int k = 0; k < 3; k++) {
-                                if (styleCards[k] != null) styleCards[k].setBackground(styleBg(k));
-                            }
-                        }
-                    }));
-            ig.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Tinted glyphs", "Glass style: draw every icon in your accent colour on smoked glass", p.glassTint(),
-                    new Ui.IosSwitch.Listener() {
-                        @Override
-                        public void onChanged(boolean on) {
-                            p.setGlassTint(on);
-                            surface().refreshIcons();
-                            for (int k = 0; k < 3; k++) {
-                                if (styleCards[k] != null) styleCards[k].setBackground(styleBg(k));
-                            }
-                        }
-                    }));
-            ig.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Gradient glyphs", "Tinted glyphs blend your accent into a second hue", p.glassGradient(),
-                    new Ui.IosSwitch.Listener() {
-                        @Override
-                        public void onChanged(boolean on) {
-                            p.setGlassGradient(on);
-                            surface().refreshIcons();
-                            for (int k = 0; k < 3; k++) {
-                                if (styleCards[k] != null) styleCards[k].setBackground(styleBg(k));
-                            }
-                        }
-                    }));
             LinearLayout colours = Rows.row(c, pal, Glyphs.WALLPAPER, "Colours & Gradient", "Presets, colours, strength and glow", false);
             Rows.addTrailing(colours, Rows.chevron(c, pal));
             colours.setOnClickListener(new View.OnClickListener() {
@@ -330,17 +252,6 @@ public class SettingsView extends ListPane {
                 }
             });
             ig.add(colours);
-            LinearLayout pk = Rows.row(c, pal, Glyphs.WIDGETS, "Icon pack", null, false);
-            packVal = Rows.value(c, pal, packSummary());
-            Rows.addTrailing(pk, packVal);
-            Rows.addTrailing(pk, Rows.chevron(c, pal));
-            pk.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    showPacks();
-                }
-            });
-            ig.add(pk);
             badgeRow = Rows.row(c, pal, Glyphs.BELL, "Notification badges", badgeSummary(), false);
             badgeVal = Rows.value(c, pal, badgeStyleName());
             Rows.addTrailing(badgeRow, badgeVal);

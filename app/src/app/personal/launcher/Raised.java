@@ -149,6 +149,7 @@ final class Raised extends Drawable {
         }
         c.save();
         c.clipOutPath(shape);
+        clipOutNeighbours(c);
         for (int i = 0; i < masks.length; i++) {
             Bitmap m = masks[i];
             if (m == null) continue;
@@ -192,13 +193,136 @@ final class Raised extends Drawable {
         return m;
     }
 
-    /** The shadows reach past the surface: let its parent draw them. */
+    /** How far the outer shadows reach past the surface, in dp (the cast shadow: 11 + 3 x 9.5 - 3). */
+    static final float REACH_DP = 38;
+
+    /**
+     * The shadows reach past the surface: let every container around it draw them. A container that
+     * clips its children cuts the soft shadow off with a straight edge (the square dark or light
+     * corners next to cards and buttons), so each one whose clip would cut into the shadow stops
+     * clipping, up to the first one that holds the whole shadow, or a scrolling one (which keeps its
+     * clip, so content never draws over the screen's header, and only stops clipping to its padding).
+     */
     private void unclipParent() {
         Callback cb = getCallback();
         if (!(cb instanceof View)) return;
+        View v = (View) cb;
+        if (v.getWidth() <= 0 || v.getParent() == null) return; // not laid out yet: try again next draw
         unclipped = true;
-        android.view.ViewParent vp = ((View) cb).getParent();
-        if (vp instanceof ViewGroup) ((ViewGroup) vp).setClipChildren(false);
+        unclip(v, REACH_DP * dp);
+    }
+
+    /** Lets every container around {@code v} draw {@code reachPx} past its edges (see unclipParent). */
+    static void unclip(View v, float reachPx) {
+        float l = v.getLeft() + v.getTranslationX() - reachPx, t = v.getTop() + v.getTranslationY() - reachPx;
+        float rr = v.getRight() + v.getTranslationX() + reachPx, bb = v.getBottom() + v.getTranslationY() + reachPx;
+        android.view.ViewParent vp = v.getParent();
+        ViewGroup changed = null;
+        for (int depth = 0; vp instanceof ViewGroup && depth < 12; depth++) {
+            ViewGroup g = (ViewGroup) vp;
+            boolean inside = l >= 0 && t >= 0 && rr <= g.getWidth() && bb <= g.getHeight();
+            boolean inPad = l >= g.getPaddingLeft() && t >= g.getPaddingTop()
+                    && rr <= g.getWidth() - g.getPaddingRight() && bb <= g.getHeight() - g.getPaddingBottom();
+            if (!inPad && g.getClipToPadding()) { g.setClipToPadding(false); changed = g; }
+            if (inside) break;
+            if (scrolls(g)) {
+                // a scrolling container must keep its content inside its window; it can't stop clipping,
+                // because clipping is what hides the content scrolled away. But Android clips each child
+                // to the child's own bounds, which cut the shadows off at the end of the content (a flat
+                // edge right under the last card). So it clips to its own window instead, and along the
+                // edges it does not scroll it lets the shadows out.
+                if (g.getClipChildren()) { windowClip(g, reachPx); changed = g; }
+                boolean across = g instanceof android.widget.HorizontalScrollView;
+                if (across) { l = Math.max(l, 0); rr = Math.min(rr, g.getWidth()); }
+                else { t = Math.max(t, 0); bb = Math.min(bb, g.getHeight()); }
+                if (l >= 0 && t >= 0 && rr <= g.getWidth() && bb <= g.getHeight()) break;
+            } else if (g.getClipChildren()) { g.setClipChildren(false); changed = g; }
+            float dx = g.getLeft() + g.getTranslationX() - g.getScrollX(), dy = g.getTop() + g.getTranslationY() - g.getScrollY();
+            l += dx; rr += dx; t += dy; bb += dy;
+            vp = g.getParent();
+        }
+        // this frame was already clipped by the old settings: draw again with the new ones
+        if (changed != null) changed.invalidate();
+    }
+
+    /** Clips a scrolling container to its own window (plus reach along the edges it doesn't scroll). */
+    private static void windowClip(final ViewGroup g, final float reachPx) {
+        g.setClipChildren(false);
+        final int out = Math.round(reachPx) + 1;
+        final boolean across = g instanceof android.widget.HorizontalScrollView;
+        View.OnLayoutChangeListener fit = new View.OnLayoutChangeListener() {
+            @Override
+            public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                int w = r - l, h = b - t;
+                v.setClipBounds(across ? new Rect(0, -out, w, h + out) : new Rect(-out, 0, w + out, h));
+            }
+        };
+        g.addOnLayoutChangeListener(fit);
+        fit.onLayoutChange(g, g.getLeft(), g.getTop(), g.getRight(), g.getBottom(), 0, 0, 0, 0);
+    }
+
+    private static boolean scrolls(ViewGroup g) {
+        return g instanceof android.widget.ScrollView || g instanceof android.widget.HorizontalScrollView
+                || g instanceof android.widget.AbsListView || g.getClass().getSimpleName().contains("Scroll");
+    }
+
+    /** True if {@code v}'s background is a raised surface. */
+    static boolean hosts(View v) {
+        Drawable d = v.getBackground();
+        return d instanceof Raised || (d instanceof GlassDrawable && ((GlassDrawable) d).raised());
+    }
+
+    private final int[] here = new int[2], there = new int[2];
+    private final RectF nb = new RectF();
+    private final Path other = new Path();
+
+    /**
+     * Keeps the shadows off the raised surfaces around this one. The surfaces are see-through, so a
+     * neighbour's cast shadow or upper light painted under or over a card showed through it as a dark
+     * or light band (the ghosting between tiles side by side). Like a stack of real cards, a shadow
+     * now falls only on the backdrop, and on the surface this one sits inside.
+     */
+    private void clipOutNeighbours(Canvas c) {
+        Callback cb = getCallback();
+        if (!(cb instanceof View)) return;
+        View self = (View) cb;
+        android.view.ViewParent p1 = self.getParent();
+        if (!(p1 instanceof ViewGroup)) return;
+        ViewGroup scope = (ViewGroup) p1;
+        // look two levels up, so tiles in rows of a grid (and cards in a list) see each other
+        if (scope.getParent() instanceof ViewGroup && !scrolls(scope)) scope = (ViewGroup) scope.getParent();
+        self.getLocationInWindow(here);
+        Rect b = getBounds();
+        float ox = b.left - here[0], oy = b.top - here[1];
+        clipOutIn(c, scope, self, ox, oy, 0);
+    }
+
+    private void clipOutIn(Canvas c, ViewGroup g, View self, float ox, float oy, int depth) {
+        for (int i = 0, n = g.getChildCount(); i < n; i++) {
+            View k = g.getChildAt(i);
+            if (k == self || k.getVisibility() != View.VISIBLE || k.getWidth() <= 0) continue;
+            if (isAncestor(k, self)) {
+                if (depth < 3 && k instanceof ViewGroup) clipOutIn(c, (ViewGroup) k, self, ox, oy, depth + 1);
+                continue;
+            }
+            if (hosts(k)) {
+                k.getLocationInWindow(there);
+                float kr = k.getBackground() instanceof Raised ? ((Raised) k.getBackground()).radius
+                        : ((GlassDrawable) k.getBackground()).radius();
+                nb.set(there[0] + ox, there[1] + oy, there[0] + ox + k.getWidth(), there[1] + oy + k.getHeight());
+                float rad = Math.min(kr, Math.min(nb.width(), nb.height()) / 2f);
+                other.reset();
+                other.addRoundRect(nb, rad, rad, Path.Direction.CW);
+                c.clipOutPath(other);
+            } else if (depth < 3 && k instanceof ViewGroup && !scrolls((ViewGroup) k)) {
+                clipOutIn(c, (ViewGroup) k, self, ox, oy, depth + 1);
+            }
+        }
+    }
+
+    private static boolean isAncestor(View a, View v) {
+        for (android.view.ViewParent p = v.getParent(); p instanceof View; p = p.getParent()) if (p == a) return true;
+        return false;
     }
 
     @Override

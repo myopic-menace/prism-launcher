@@ -524,14 +524,7 @@ public final class IconStore {
             markGlass(e, mode, false);
             return out;
         }
-        Drawable packed = Customize.packIcon(ctx, e);
-        if (packed != null) {
-            drawOriginal(c, packed, s);
-            if (e.isWork) drawWorkBadge(c, s);
-            markGlass(e, mode, false);
-            return out;
-        }
-        lastPlain = true; // the app's own icon, not one set in Customize or taken from an icon pack
+        lastPlain = true; // the app's own icon, not one set in Customize
         Drawable d = BuiltinIcons.override(ctx, e);
         if (d == null) {
             // ask for the sharpest density the app ships, so large icon sizes stay crisp
@@ -1026,10 +1019,10 @@ public final class IconStore {
             "HUD", "Engraved", "Floating", "Prism", "Floating Glass", "Skyglass", "Duskfall"};
     /**
      * The looks offered in Colours, in order. Orbs, HUD and Engraved are no longer offered (5.0);
-     * anyone still on one is moved to Skyglass (see Prefs).
+     * nor are Smoked, Clear, Frosted, Holographic, Floating and Prism (5.2.1): anyone still on one
+     * of those is moved to Chrome (see Prefs).
      */
-    public static final int[] LOOK_ORDER = {LOOK_DUSKFALL, LOOK_SKYGLASS, LOOK_FLOAT_GLASS, LOOK_SMOKED, LOOK_CLEAR, LOOK_FROSTED,
-            LOOK_NEON, LOOK_HOLO, LOOK_CHROME, LOOK_FLOATING, LOOK_PRISM};
+    public static final int[] LOOK_ORDER = {LOOK_DUSKFALL, LOOK_SKYGLASS, LOOK_FLOAT_GLASS, LOOK_NEON, LOOK_CHROME};
     /** Skyglass's aurora: mint, blue, violet. */
     // Skyglass icon look (5.0), recoloured by Moonglass (5.1): the glyph takes the palette gradient (see Aurora)
 

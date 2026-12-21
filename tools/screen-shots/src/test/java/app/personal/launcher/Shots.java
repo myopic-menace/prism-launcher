@@ -120,7 +120,8 @@ public class Shots {
         v.layout(0, 0, w, h);
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
-        c.drawColor(0xFF000000);
+        v.draw(c); // a first frame, as a phone draws many: views settle what they set up while drawing
+        c.drawColor(0xFF000000, android.graphics.PorterDuff.Mode.SRC);
         v.draw(c);
         return b;
     }
@@ -163,10 +164,10 @@ public class Shots {
         android.content.pm.PackageManager pm = ctx.getPackageManager();
         android.os.UserHandle me = android.os.Process.myUserHandle();
         String[] names = {"Phone", "Messages", "Camera", "Photos", "Clock", "Calendar", "Maps", "Music", "Files", "Notes",
-            "Weather", "Reader", "Mail", "Browser", "Wallet", "Settings", "Lumen", "Folio", "Signal", "Podcasts"};
+            "Weather", "Reader", "Mail", "Browser", "Wallet", "Settings", "Lumen", "Folio", "Signal", "Podcasts", "Vanadium"};
         int[] gl = {Glyphs.PHONE, Glyphs.MESSAGE, Glyphs.WALLPAPER, Glyphs.GRID, Glyphs.CLOCK, Glyphs.PAGE, Glyphs.PIN, Glyphs.BELL,
             Glyphs.LIST, Glyphs.NOTE, Glyphs.BOLT, Glyphs.RSS, Glyphs.MESSAGE, Glyphs.SEARCH, Glyphs.BOOKMARK, Glyphs.SLIDERS,
-            Glyphs.TIMER, Glyphs.TEXT, Glyphs.MESSAGE, Glyphs.STACK};
+            Glyphs.TIMER, Glyphs.TEXT, Glyphs.MESSAGE, Glyphs.STACK, Glyphs.SEARCH};
         java.lang.reflect.Constructor<android.content.pm.LauncherActivityInfo> k = android.content.pm.LauncherActivityInfo.class
             .getDeclaredConstructor(Context.class, android.content.pm.LauncherActivityInfoInternal.class);
         k.setAccessible(true);
@@ -190,6 +191,22 @@ public class Shots {
         LauncherApp.I.apps.reload();
         for (int i = 0; i < 80; i++) { Thread.sleep(25); ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS); }
         System.out.println("SHOT apps " + LauncherApp.I.apps.all().size() + " profiles " + la.getProfiles() + " list " + la.getActivityList(null, me).size());
+    }
+
+    /** A private-space copy of an app takes the main profile's glyph style and icon unless it has its own. */
+    @Test
+    public void twins() throws Exception {
+        AppEntry main = entry("Vanadium", 0);
+        AppEntry priv = entry("Vanadium", 0);
+        set(priv, "componentKey", "shot.vanadium/shot.Main|11"); set(priv, "isPrivate", true);
+        Customize.setGlyphStyle(main, IconStore.STYLE_DETAIL);
+        int got = Customize.glyphStyle(priv);
+        Customize.setGlyphStyle(priv, IconStore.STYLE_OUTLINE);
+        int own = Customize.glyphStyle(priv), still = Customize.glyphStyle(main);
+        System.out.println("SHOT twins private=" + got + " ownAfterSet=" + own + " main=" + still);
+        org.junit.Assert.assertEquals(IconStore.STYLE_DETAIL, got);
+        org.junit.Assert.assertEquals(IconStore.STYLE_OUTLINE, own);
+        org.junit.Assert.assertEquals(IconStore.STYLE_DETAIL, still);
     }
 
     static void idle() {
@@ -235,6 +252,22 @@ public class Shots {
         LauncherApp.I.prefs.setHidden(h);
         a.surface.drawer.reload();
         a.surface.openDrawer();
+    }
+    /** The drawer showing the Hidden Apps chip (tapped once the drawer is open). */
+    static void open_hidden(final HomeActivity a) throws Exception {
+        java.util.Set<String> h = new java.util.HashSet<String>();
+        for (int i = 3; i < 9; i++) h.add(LauncherApp.I.apps.all().get(i).key());
+        LauncherApp.I.prefs.setHidden(h);
+        a.surface.drawer.reload();
+        a.surface.openDrawer();
+        a.surface.drawer.postDelayed(new Runnable() {
+            public void run() { tap(a.surface.drawer, "Hidden Apps"); }
+        }, 300);
+    }
+    static boolean tap(View v, String text) {
+        if (v instanceof android.widget.TextView && text.contentEquals(((android.widget.TextView) v).getText())) { v.performClick(); return true; }
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) if (tap(((ViewGroup) v).getChildAt(i), text)) return true;
+        return false;
     }
     static void open_feed(HomeActivity a) { a.surface.showFeed(); }
     static void open_reader(HomeActivity a) {

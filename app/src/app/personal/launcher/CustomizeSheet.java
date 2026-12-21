@@ -7,12 +7,6 @@ import android.graphics.Bitmap;
 final class CustomizeSheet {
     private CustomizeSheet() {}
 
-    /** Re-renders every icon (after the icon pack changed). */
-    static void applyAll() {
-        LauncherApp.I.icons.clear();
-        LauncherApp.I.apps.reload();
-    }
-
     /** After one app was renamed or given a new icon: redraw just that one. */
     static void applyOne(AppEntry e, boolean iconChanged) {
         if (iconChanged) LauncherApp.I.icons.evict(e);
