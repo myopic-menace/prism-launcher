@@ -57,6 +57,13 @@ public final class Prefs {
             sp.edit().putBoolean("moonglass_51", true)
                     .putInt("palette", old == THEME_MONO ? PAL_MOONSTONE : PAL_SELENITE).apply();
         }
+        // 5.2, Duskfall: launcher icons become folded gradient artwork on raised tiles (the Duskfall
+        // look) for anyone on Skyglass, the look Moonglass used. Other looks stay as chosen. Once.
+        if (!sp.getBoolean("duskfall_52", false)) {
+            android.content.SharedPreferences.Editor e = sp.edit().putBoolean("duskfall_52", true);
+            if (sp.getInt("glass_look", IconStore.LOOK_SKYGLASS) == IconStore.LOOK_SKYGLASS) e.putInt("glass_look", IconStore.LOOK_DUSKFALL);
+            e.apply();
+        }
         reloadCache();
         sp.registerOnSharedPreferenceChangeListener(watcher);
     }
@@ -67,7 +74,7 @@ public final class Prefs {
         badges = sp.getInt("badges", 2);
         blur = sp.getBoolean("blur", true);
         tilt = sp.getBoolean("tilt_glass", true);
-        glassLook = offered(sp.getInt("glass_look", IconStore.LOOK_SKYGLASS));
+        glassLook = offered(sp.getInt("glass_look", IconStore.LOOK_DUSKFALL));
         glassTint = sp.getBoolean("glass_tint", true);
         depth = sp.getBoolean("icon_depth", true);
         shimmer = Math.max(0, Math.min(100, sp.getInt("shimmer", 50)));
@@ -173,10 +180,10 @@ public final class Prefs {
     public int glassLook() { return glassLook; }
     public void setGlassLook(int l) { glassLook = offered(l); sp.edit().putInt("glass_look", glassLook).apply(); }
 
-    /** A look that is still offered: anything else (Orbs, HUD, Engraved, unknown) becomes Skyglass. */
+    /** A look that is still offered: anything else (Orbs, HUD, Engraved, unknown) becomes Duskfall. */
     private static int offered(int l) {
         for (int k : IconStore.LOOK_ORDER) if (k == l) return l;
-        return IconStore.LOOK_SKYGLASS;
+        return IconStore.LOOK_DUSKFALL;
     }
     /** The drawer groups apps into categories with chips (off: one grid of all apps). */
     public boolean drawerCategories() { return sp.getBoolean("drawer_categories", true); }

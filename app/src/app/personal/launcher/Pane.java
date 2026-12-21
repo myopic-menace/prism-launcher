@@ -25,7 +25,7 @@ public abstract class Pane extends FrameLayout implements Ui.InsetsAware {
         this.style = style;
         this.pal = HomeActivity.I.panePal;
         setClickable(true);
-        if (pal.disc) Aurora.fonts(this); // Moonglass: Bai Jamjuree everywhere
+        if (pal.disc) Aurora.fonts(this); // Duskfall: Jost everywhere
     }
 
     public int style() {
@@ -207,7 +207,6 @@ public abstract class Pane extends FrameLayout implements Ui.InsetsAware {
     public void animateIn() {
         // a pane closed the instant it opened must not come back and get stuck on screen
         if (closing) return;
-        if (style == PUSH) Moon.arrived(); // the glare passes once across the new screen's cards
         if (instant) {
             instant = false;
             setVisibility(VISIBLE);
@@ -219,8 +218,8 @@ public abstract class Pane extends FrameLayout implements Ui.InsetsAware {
         show(0f);
         setVisibility(VISIBLE);
         if (anim != null) anim.cancel();
-        // Moonglass: screens slide in over 0.7s (sheets 0.75s) on the Float curve, never bouncing,
-        // and their content rises in, one block after another
+        // Duskfall: screens travel in over 0.48s (sheets 0.53s) on the glide curve, never bouncing,
+        // and their content enters from 24dp below, one group after another; input is never blocked
         Moon.rise(riseTarget());
         anim = Spring.glide(style == SHEET ? Moon.SLIDE_MS + 50 : Moon.SLIDE_MS, new Spring.Adapter() {
             @Override
@@ -242,6 +241,14 @@ public abstract class Pane extends FrameLayout implements Ui.InsetsAware {
         closing = true;
         coverBelow(false);
         if (anim != null) anim.cancel();
+        if (!Moon.motion()) {
+            // reduced motion: gone at once, with nothing travelling
+            show(0f);
+            if (below != null) below.setTranslationX(0f);
+            onHidden();
+            done.run();
+            return;
+        }
         final float from = everShown ? Math.max(0.001f, shown) : 1f;
         anim = new Spring(0.34f, 1f, new Spring.Adapter() {
             @Override

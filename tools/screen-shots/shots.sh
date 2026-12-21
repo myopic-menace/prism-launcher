@@ -2,10 +2,10 @@
 # Draws Prism's real screens and icon looks to PNG files on a computer, with no phone or emulator: the app's own
 # classes run on Robolectric (Android's own drawing code) with made-up apps and feed articles.
 #
-#   [PAL=0|1|2] tools/screen-shots/shots.sh [out dir] [test] [screens]     (PAL: Moonglass palette, Selenite by default)
+#   tools/screen-shots/shots.sh [out dir] [test] [screens]
 #     test:    Shots#icons (every icon look in a grid) or Shots#screens
 #     screens: comma list of home, settings, icons, drawerset, homeset, clock, drawer, drawerchips, feed, reader,
-#              sheet, colours (see the open_* methods in Shots.java)
+#              sheet, colours, widgets, cards, confirm, prompt, search (see the open_* methods in Shots.java)
 #
 # Needs Java 17+, Maven, git and the toolchain from tools/toolchain.sh (TC). The first run downloads about 600 MB
 # into ~/.m2. Only github.com and Maven Central are used: androidx.test:monitor, which Robolectric needs and only

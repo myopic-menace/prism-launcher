@@ -26,33 +26,41 @@ final class HomeHeader extends LinearLayout implements FeedDb.Listener {
         surface = s;
         Pal pal = HomeActivity.I.pal;
         setOrientation(VERTICAL);
-        setGravity(Gravity.CENTER_VERTICAL);
+        // Duskfall's Prism example: the date in tracked capitals above a centred gradient clock
+        setGravity(Gravity.CENTER);
         setPadding(Util.dp(c, 10), 0, Util.dp(c, 10), 0);
+
+        TextClock date = new TextClock(c);
+        date.setFormat12Hour("EEEE · MMMM d");
+        date.setFormat24Hour("EEEE · MMMM d");
+        date.setTextSize(13f);
+        date.setAllCaps(true);
+        date.setLetterSpacing(0.16f);
+        date.setTextColor(Aurora.TEXT);
+        date.setTypeface(Fonts.jost(500));
+        date.setGravity(Gravity.CENTER);
+        date.setIncludeFontPadding(false);
+        date.setShadowLayer(Util.dpf(c, 8f), 0, Util.dpf(c, 1f), 0x80000000);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-2, -2);
+        dlp.bottomMargin = Util.dp(c, 6);
+        dlp.gravity = Gravity.CENTER_HORIZONTAL;
+        addView(date, dlp);
 
         clock = new TextClock(c);
         clock.setFormat12Hour("h:mm");
         clock.setFormat24Hour("HH:mm");
-        clock.setTextSize(78f);
-        // Moonglass: the clock is Home's headline, Bai Jamjuree 600 in the palette gradient
+        clock.setTextSize(70f);
+        // Duskfall: the clock is Home's headline, 70sp Jost Light with tabular figures, in the gradient
         clock.setTypeface(Fonts.clock());
+        clock.setFontFeatureSettings("tnum");
+        clock.setGravity(Gravity.CENTER);
         clock.setLetterSpacing(Fonts.clockSpacing());
         clock.setIncludeFontPadding(false);
         clock.setShadowLayer(Util.dpf(c, 10f), 0, Util.dpf(c, 1f), 0x80000000);
         Aurora.auroraText(clock);
-        addView(clock, new LinearLayout.LayoutParams(-2, -2));
-
-        TextClock date = new TextClock(c);
-        // Moonglass: the date in Bai Jamjuree, white, quiet under the clock
-        date.setFormat12Hour("EEEE, MMMM d");
-        date.setFormat24Hour("EEEE, MMMM d");
-        date.setTextSize(16f);
-        date.setTextColor(0xFFFFFFFF);
-        date.setTypeface(Fonts.bai(500));
-        date.setIncludeFontPadding(false);
-        date.setShadowLayer(Util.dpf(c, 8f), 0, Util.dpf(c, 1f), 0x80000000);
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-2, -2);
-        dlp.topMargin = Util.dp(c, 4);
-        addView(date, dlp);
+        LinearLayout.LayoutParams clockLp = new LinearLayout.LayoutParams(-2, -2);
+        clockLp.gravity = Gravity.CENTER_HORIZONTAL;
+        addView(clock, clockLp);
 
         // the clock opens your alarms, the date your calendar
         clock.setOnClickListener(new OnClickListener() {
@@ -148,7 +156,7 @@ final class HomeHeader extends LinearLayout implements FeedDb.Listener {
         float availDp = MeasureSpec.getSize(h) / dpPx - 40f;
         // fit the height of the widget and the width of "00:00" in its box
         float wDp = MeasureSpec.getMode(w) == MeasureSpec.UNSPECIFIED ? 9999f : (MeasureSpec.getSize(w) / dpPx - 20f) / 2.9f;
-        float size = Math.max(28f, Math.min(Math.min(72f, wDp), availDp / 1.22f));
+        float size = Math.max(28f, Math.min(Math.min(70f, wDp), (availDp - 20f) / 1.22f));
         if (Math.abs(clock.getTextSize() / getResources().getDisplayMetrics().scaledDensity - size) > 0.5f) clock.setTextSize(size);
         super.onMeasure(w, h);
     }

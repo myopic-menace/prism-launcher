@@ -392,27 +392,8 @@ public class SettingsView extends ListPane {
         if (shows("Home screen")) {
             body.addView(section(c, "Home screen"));
             Rows.Group hg = new Rows.Group(c, pal);
-            // Moonglass: exactly its three palettes, Selenite first (the default)
-            hg.add(segRow(c, "Theme", Aurora.PALETTES, p.palette(), new Rows.Choice() {
-                @Override
-                public void onChoice(int i) {
-                    if (p.palette() == i) return;
-                    p.setPalette(i);
-                    Aurora.use(i);
-                    Tint.changed();
-                    HomeActivity.I.recreateInSettings(page, scroll.getScrollY());
-                }
-            }));
-            if (pal.night) {
-                hg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Sky glow", "Glow, stars and orbits behind Settings and Feeds", p.glow(),
-                        new Ui.IosSwitch.Listener() {
-                            @Override
-                            public void onChanged(boolean on) {
-                                p.setGlow(on);
-                                HomeActivity.I.recreateInSettings(page, scroll.getScrollY());
-                            }
-                        }));
-            }
+            // Duskfall has one palette and no theme picker, and its backdrop has no glow, so the
+            // Moonglass Theme and Sky glow settings are gone (the saved choices stay, unused)
             // 5.0: the clock is a widget now (Add widget › Clock), so it has no switch here
             hg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Tilt-reactive glass", "Light moves across glass as you tilt the phone",
                     p.getBool("tilt_glass", true), new Ui.IosSwitch.Listener() {
@@ -685,14 +666,7 @@ public class SettingsView extends ListPane {
                             surface().updateWallpaperOffset(true);
                         }
                     }));
-            mg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Moving sky", "The moons, comets and twinkling stars behind Settings and the feed, and the glow behind the drawer and search, move slowly; off keeps them still and saves a little battery",
-                    p.auroraMotion(), new Ui.IosSwitch.Listener() {
-                        @Override
-                        public void onChanged(boolean on) {
-                            p.putBool("aurora_motion", on);
-                            if (on) surface().resumeAurora();
-                        }
-                    }));
+            // Duskfall: nothing behind the screens moves, so the Moonglass "Moving sky" switch is gone
             mg.add(new Rows.SwitchRow(c, pal, Glyphs.BOLT, "Charging glow", "A pulse of light rises through the dock when you plug in",
                     p.getBool("charge_glow", true), new Ui.IosSwitch.Listener() {
                         @Override

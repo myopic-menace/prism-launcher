@@ -23,6 +23,7 @@ public class ListPane extends Pane {
         else setBackgroundColor(pal.paneBg);
         column = new LinearLayout(c);
         column.setOrientation(LinearLayout.VERTICAL);
+        column.setClipChildren(false); // the header buttons' shadows reach below the bar
         addView(column, new FrameLayout.LayoutParams(-1, -1));
 
         bar = new LinearLayout(c);
@@ -30,7 +31,7 @@ public class ListPane extends Pane {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(Util.dp(c, pal.disc ? 12 : 6), 0, Util.dp(c, pal.disc ? 12 : 6), 0);
         Ui.IconButton back = new Ui.IconButton(c, Glyphs.BACK, pal.disc ? pal.text : pal.accent, pal.disc ? 20f : 24f);
-        if (pal.disc) back.setBackground(Aurora.circle(c)); // Moonglass: header buttons are 44dp glass circles
+        if (pal.disc) back.setBackground(Aurora.circle(c)); // Duskfall: icon buttons are round, raised, 48dp
         back.setContentDescription("Back");
         back.setOnClickListener(new OnClickListener() {
             @Override
@@ -38,12 +39,13 @@ public class ListPane extends Pane {
                 dismiss();
             }
         });
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(Util.dp(c, 44), Util.dp(c, 44));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(Util.dp(c, pal.disc ? 48 : 44), Util.dp(c, pal.disc ? 48 : 44));
         blp.rightMargin = Util.dp(c, pal.disc ? 10 : 0);
         bar.addView(back, blp);
         if (pal.disc) {
-            // Moonglass: the collapsed title is plain white Bai Jamjuree 600
-            smallTitle = Ui.text(c, Rows.titleCase(title), 16f, pal.text, Fonts.bai(600));
+            // Duskfall: the collapsed title, Jost 500 capitals tracked 0.16em
+            smallTitle = Ui.text(c, title.toUpperCase(java.util.Locale.getDefault()), 14.5f, pal.text, Fonts.jost(500));
+            smallTitle.setLetterSpacing(0.16f);
             smallTitle.setSingleLine(true);
             smallTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         } else {
@@ -52,7 +54,7 @@ public class ListPane extends Pane {
         smallTitle.setAlpha(0f);
         smallTitle.setGravity(Gravity.CENTER_VERTICAL);
         bar.addView(smallTitle, new LinearLayout.LayoutParams(0, -1, 1f));
-        column.addView(bar, new LinearLayout.LayoutParams(-1, Util.dp(c, pal.disc ? 60 : 48)));
+        column.addView(bar, new LinearLayout.LayoutParams(-1, Util.dp(c, pal.disc ? 64 : 48)));
 
         scroll = new ScrollView(c);
         scroll.setVerticalScrollBarEnabled(false);
@@ -64,9 +66,9 @@ public class ListPane extends Pane {
         column.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         if (pal.disc) {
-            // Moonglass: the screen headline, Bai Jamjuree 600 30sp in the palette gradient, title case
-            largeTitle = Aurora.title(c, Rows.titleCase(title), 30f);
-            largeTitle.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 6), Util.dp(c, Aurora.PAD_DP), Util.dp(c, 18));
+            // Duskfall: the page title, Jost 400 22sp, capitals tracked 0.16em, in the content colour
+            largeTitle = Aurora.title(c, title, 22f);
+            largeTitle.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 10), Util.dp(c, Aurora.PAD_DP), Util.dp(c, 22));
         } else {
             largeTitle = Ui.text(c, title, 32f, pal.text, Ui.bold());
             largeTitle.setPadding(Util.dp(c, 20), Util.dp(c, 2), Util.dp(c, 20), Util.dp(c, 8));
@@ -87,10 +89,10 @@ public class ListPane extends Pane {
 
     public void addAction(View v, int wDp) {
         if (pal.disc && v instanceof Ui.IconButton) {
-            // Moonglass: header actions are 44dp glass circles, 8dp apart
+            // Duskfall: header actions are round raised icon buttons, 48dp, 10dp apart
             v.setBackground(Aurora.circle(getContext()));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Util.dp(getContext(), 44), Util.dp(getContext(), 44));
-            lp.leftMargin = Util.dp(getContext(), 8);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Util.dp(getContext(), 48), Util.dp(getContext(), 48));
+            lp.leftMargin = Util.dp(getContext(), 10);
             bar.addView(v, lp);
             return;
         }

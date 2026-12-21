@@ -48,7 +48,12 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         setClickable(false);
 
         dim = new View(c);
-        if (pal.night) dim.setBackground(new Gfx.Orbs(c, 0xD0000000 | (Aurora.SKY & 0xFFFFFF), Aurora.A1, Aurora.A3).strength(0x24, 0x20).drift());
+        if (pal.night) {
+            // Duskfall: the quiet backdrop over the wallpaper (no moving glows)
+            AuroraSky sky = AuroraSky.plain(c);
+            sky.setAlpha(0xEB);
+            dim.setBackground(sky);
+        }
         else dim.setBackgroundColor(0xC8F4F6FA);
         addView(dim, new FrameLayout.LayoutParams(-1, -1));
 
@@ -61,7 +66,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         FrameLayout fieldBox = new FrameLayout(c);
-        fieldBox.setBackground(pal.night ? GlassDrawable.moon(c, 100f).frosted()
+        fieldBox.setBackground(pal.night ? GlassDrawable.moon(c, Aurora.R_BTN).frosted()
                 : Gfx.pill(c, pal.field));
         field = new EditText(c);
         if (Fonts.regular() != null) field.setTypeface(Fonts.regular());
@@ -119,9 +124,9 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         // the bottom dock: chips above the search pill, on frosted glass, over the scrolling apps
         dock = new LinearLayout(c);
         dock.setOrientation(LinearLayout.VERTICAL);
-        // Moonglass: the nav glass (40dp corners) over the scrolling apps, denser so the chips stay readable
-        dock.setBackground(new GlassDrawable(0xC0000000 | (Aurora.GLASS_TOP & 0xFFFFFF), Aurora.EDGE, Util.dpf(c, 1f), Util.dpf(c, Aurora.R_NAV))
-                .moonglass(0xD8000000 | (Aurora.GLASS_TOP & 0xFFFFFF), Util.dpf(c, Aurora.INNER_DP)).frosted());
+        // Duskfall: a raised navigation surface (14dp corners, #0A0E18: nothing is blurred behind it)
+        dock.setBackground(new GlassDrawable(Aurora.GLASS_SOLID, Aurora.EDGE, Util.dpf(c, 1f), Util.dpf(c, Aurora.R_NAV))
+                .moonglass(Aurora.GLASS_SOLID, Util.dpf(c, Aurora.INNER_DP)).frosted());
         dock.setPadding(Util.dp(c, 10), Util.dp(c, 10), Util.dp(c, 10), Util.dp(c, 10));
         dock.setClickable(true);
         body.addView(dock, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
@@ -696,10 +701,10 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         TextView t = Ui.text(c, label, bottomBar ? 14.5f : 13.5f, sel ? (pal.night ? Aurora.INK : pal.onAccent) : pal.text,
                 sel ? Fonts.bai(600) : Fonts.bai(500));
         t.setPadding(Util.dp(c, bottomBar ? 18 : 14), Util.dp(c, bottomBar ? 9 : 7), Util.dp(c, bottomBar ? 18 : 14), Util.dp(c, bottomBar ? 9 : 7));
-        // Moonglass chips: white 6% with a white 30% edge; the chosen one filled with the palette gradient
+        // Duskfall chips: 12dp corners, a quiet white-6% fill; the chosen one carries the gradient
         if (sel) t.setBackground(selectedChip(c));
         else t.setBackground(Aurora.chipOff(c));
-        t.setMinHeight(Util.dp(c, 40));
+        t.setMinHeight(Util.dp(c, 44));
         t.setGravity(Gravity.CENTER_VERTICAL);
         Ui.pressable(t);
         t.setOnClickListener(new OnClickListener() {
@@ -721,9 +726,8 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
 
     /** The selected chip: the glyph gradient (accent into its second hue) when that's on. */
     private android.graphics.drawable.Drawable selectedChip(Context c) {
-        // Moonglass: the current chip is filled with the palette gradient (no shimmer here: the drawer
-        // stays still so it costs nothing while it is open)
-        return Aurora.thickDrawable(Util.dpf(c, 100));
+        // Duskfall: the current chip carries the gradient, an active marker
+        return Aurora.thickDrawable(Util.dpf(c, Aurora.R_BTN));
     }
 
     private LinearLayout.LayoutParams cardLp() {

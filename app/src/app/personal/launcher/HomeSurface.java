@@ -94,7 +94,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
             }
         });
         pill = makePill(a);
-        homeLayer.addView(pill, new FrameLayout.LayoutParams(-1, Util.dp(a, 48), Gravity.BOTTOM));
+        homeLayer.addView(pill, new FrameLayout.LayoutParams(-1, Util.dp(a, Aurora.BTN_DP), Gravity.BOTTOM));
         homeLayer.addView(dots, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         homeLayer.addView(dockBox, new FrameLayout.LayoutParams(-1, Util.dp(a, 88), Gravity.BOTTOM));
         chargeGlow = new ChargeGlow(a, dockBox);
@@ -168,15 +168,18 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         LinearLayout row = new LinearLayout(a);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(Util.dp(a, 18), 0, Util.dp(a, 18), 0);
-        // Moonglass: the search pill on Satin glass, a full pill
-        row.setBackground(GlassDrawable.home(a, 100f).frosted());
-        Ui.IconButton g = new Ui.IconButton(a, Glyphs.SEARCH, pal.homeAccent, 18f);
+        row.setPadding(Util.dp(a, 20), 0, Util.dp(a, 18), 0);
+        // Duskfall: universal search on a raised field (12dp corners, #0A0E18 over the wallpaper)
+        row.setBackground(GlassDrawable.home(a, Aurora.R_BTN).frosted());
+        Ui.IconButton g = new Ui.IconButton(a, Glyphs.SEARCH, Aurora.TEXT, 22f);
         g.setClickable(false);
-        row.addView(g, new LinearLayout.LayoutParams(Util.dp(a, 20), Util.dp(a, 20)));
-        TextView t = Ui.text(a, "Search", 15f, Aurora.SUB, Fonts.bai(400));
+        row.addView(g, new LinearLayout.LayoutParams(Util.dp(a, 24), Util.dp(a, 24)));
+        TextView t = Ui.text(a, "Search apps or type a command", 15f, Aurora.SUB, Fonts.jost(400));
+        t.setSingleLine(true);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        row.setContentDescription("Search apps or type a command");
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-2, -2);
-        tl.leftMargin = Util.dp(a, 10);
+        tl.leftMargin = Util.dp(a, 14);
         row.addView(t, tl);
         Ui.pressable(row);
         row.setOnClickListener(new View.OnClickListener() {
@@ -193,16 +196,17 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
     private void layoutChrome() {
         Context c = getContext();
         FrameLayout.LayoutParams dlp = (FrameLayout.LayoutParams) dockBox.getLayoutParams();
-        dlp.bottomMargin = Math.max(insetBottom, Util.dp(c, 10)) + Util.dp(c, 4);
-        dlp.leftMargin = insetLeft + Util.dp(c, 14);
-        dlp.rightMargin = insetRight + Util.dp(c, 14);
+        // Duskfall: the dock is inset 20dp from the sides and sits 14dp above the bottom safe area
+        dlp.bottomMargin = insetBottom + Util.dp(c, 14);
+        dlp.leftMargin = insetLeft + Util.dp(c, Aurora.PAD_DP);
+        dlp.rightMargin = insetRight + Util.dp(c, Aurora.PAD_DP);
         dockBox.setLayoutParams(dlp);
         int top = dlp.bottomMargin + dlp.height;
         boolean usePill = LauncherApp.I.prefs.searchPill();
         pill.setVisibility(usePill ? VISIBLE : GONE);
         if (usePill) {
             FrameLayout.LayoutParams pl = (FrameLayout.LayoutParams) pill.getLayoutParams();
-            pl.bottomMargin = top + Util.dp(c, 10);
+            pl.bottomMargin = top + Util.dp(c, 18);
             pl.leftMargin = dlp.leftMargin;
             pl.rightMargin = dlp.rightMargin;
             pill.setLayoutParams(pl);

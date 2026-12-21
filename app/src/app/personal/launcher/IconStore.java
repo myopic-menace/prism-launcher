@@ -1021,14 +1021,14 @@ public final class IconStore {
     /** Looks for the tinted glass icons (a setting; see Colours & Gradient). */
     public static final int LOOK_SMOKED = 0, LOOK_CLEAR = 1, LOOK_FROSTED = 2, LOOK_NEON = 3, LOOK_HOLO = 4,
             LOOK_CHROME = 5, LOOK_ORBS = 6, LOOK_HUD = 7, LOOK_ENGRAVED = 8, LOOK_FLOATING = 9, LOOK_PRISM = 10,
-            LOOK_FLOAT_GLASS = 11, LOOK_SKYGLASS = 12;
+            LOOK_FLOAT_GLASS = 11, LOOK_SKYGLASS = 12, LOOK_DUSKFALL = 13;
     public static final String[] LOOK_NAMES = {"Smoked", "Clear", "Frosted", "Neon", "Holographic", "Chrome", "Orbs",
-            "HUD", "Engraved", "Floating", "Prism", "Floating Glass", "Skyglass"};
+            "HUD", "Engraved", "Floating", "Prism", "Floating Glass", "Skyglass", "Duskfall"};
     /**
      * The looks offered in Colours, in order. Orbs, HUD and Engraved are no longer offered (5.0);
      * anyone still on one is moved to Skyglass (see Prefs).
      */
-    public static final int[] LOOK_ORDER = {LOOK_SKYGLASS, LOOK_FLOAT_GLASS, LOOK_SMOKED, LOOK_CLEAR, LOOK_FROSTED,
+    public static final int[] LOOK_ORDER = {LOOK_DUSKFALL, LOOK_SKYGLASS, LOOK_FLOAT_GLASS, LOOK_SMOKED, LOOK_CLEAR, LOOK_FROSTED,
             LOOK_NEON, LOOK_HOLO, LOOK_CHROME, LOOK_FLOATING, LOOK_PRISM};
     /** Skyglass's aurora: mint, blue, violet. */
     // Skyglass icon look (5.0), recoloured by Moonglass (5.1): the glyph takes the palette gradient (see Aurora)
@@ -1129,6 +1129,17 @@ public final class IconStore {
             gc.scale((s - 2 * inset) / s, (s - 2 * inset) / s);
             drawTile(gc, src, s, new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG));
             tintGlyph(art, top, bottom, true, dir, STYLE_SHADED, LOOK_SMOKED);
+            if (look == LOOK_DUSKFALL) {
+                // Duskfall: the app's own art, recoloured as folded gradient artwork, on a raised tile
+                Bitmap folded = duskGlyph(art, s, 0.91f, 0.50f);
+                art.recycle();
+                Bitmap tile = duskTile(s);
+                c.drawBitmap(tile, 0, 0, null);
+                c.drawBitmap(folded, 0, 0, new Paint(Paint.FILTER_BITMAP_FLAG));
+                tile.recycle();
+                folded.recycle();
+                return;
+            }
             Bitmap tile = smokedTile(s, art, null, top, bottom, grad, end, bareLook(look) ? LOOK_CLEAR : look);
             art.recycle();
             c.drawBitmap(tile, 0, 0, null);
@@ -1195,6 +1206,11 @@ public final class IconStore {
         if (look == LOOK_NEON) neonCore(glyph);
         if (look == LOOK_ENGRAVED) engrave(glyph);
         if (glassGlyphLook(look)) glassify(glyph, look == LOOK_SKYGLASS);
+        if (look == LOOK_DUSKFALL) {
+            Bitmap folded = duskGlyph(glyph, s, 0.84f, DUSK_GLYPH);
+            glyph.recycle();
+            glyph = folded;
+        }
         Bitmap tile = smokedTile(s, null, glyph, top, bottom, grad, end, look);
         c.drawBitmap(tile, 0, 0, null);
         c.drawBitmap(glyph, 0, 0, new Paint(Paint.FILTER_BITMAP_FLAG));
@@ -1211,6 +1227,7 @@ public final class IconStore {
      * (a tile-shaped icon); {@code glyph} is only used for its shadow and glow.
      */
     private static Bitmap smokedTile(int s, Bitmap inner, Bitmap glyph, int top, int bottom, boolean grad, int end, int look) {
+        if (look == LOOK_DUSKFALL) return duskTile(s);
         Bitmap out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(out);
         int mid = Util.mix(top, bottom, 0.5f);
@@ -1443,6 +1460,140 @@ public final class IconStore {
      * see-through, brighter toward the top; light catches the edges that face the top left and
      * the far edges sink into a deeper tint; a soft diagonal reflection runs across it.
      */
+    // ------------------------------------------------------------------ Duskfall look (5.2)
+
+    /** The Duskfall tile inside an s x s icon: inset so its (scaled) shadow stack fits, 24% corners. */
+    private static final float DUSK_INSET = 0.11f, DUSK_CORNER = 0.24f, DUSK_GLYPH = 0.58f;
+
+    /**
+     * Duskfall's raised app tile (section 01 and 07): #0A0E18 with the 145-degree sheen, inset
+     * edges and the shadow stack, scaled to the icon (the stack is drawn at about a third of its
+     * card size so it stays inside the icon's square).
+     */
+    static Bitmap duskTile(int s) {
+        Bitmap out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(out);
+        float in = s * DUSK_INSET, w = s - 2 * in;
+        RectF r = new RectF(in - s * 0.012f, in - s * 0.016f, s - in - s * 0.012f, s - in - s * 0.016f);
+        float rad = w * DUSK_CORNER;
+        float u = w / 54f * 0.36f; // one dp of the standard's shadow geometry, scaled to fit
+        Path shape = new Path();
+        shape.addRoundRect(r, rad, rad, Path.Direction.CW);
+        // outer layers: upper light, cast shadow, contact shadow (never under the tile itself)
+        float[][] outer = {{-5, -6, 16, 0}, {8, 11, 19, -3}, {2, 4, 6, 0}};
+        int[] col = {0x1CFFFFFF, 0xCF000000, 0x61000000};
+        c.save();
+        c.clipOutPath(shape);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        for (int i = 0; i < outer.length; i++) {
+            float k = i == 2 ? 2.2f : 1f; // the contact shadow keeps its weight at icon scale
+            float sig = outer[i][2] * u * k / 2f;
+            p.setColor(col[i]);
+            p.setMaskFilter(sig > 0.5f ? new BlurMaskFilter((sig - 0.5f) / 0.57735f, BlurMaskFilter.Blur.NORMAL) : null);
+            float sp = outer[i][3] * u * k;
+            RectF sr = new RectF(r);
+            sr.inset(-sp, -sp);
+            sr.offset(outer[i][0] * u * k, outer[i][1] * u * k);
+            c.drawRoundRect(sr, Math.max(0, rad + sp), Math.max(0, rad + sp), p);
+        }
+        c.restore();
+        p.setMaskFilter(null);
+        p.setColor(Raised.SOLID);
+        c.drawPath(shape, p);
+        p.setColor(0xFFFFFFFF);
+        p.setShader(Raised.sheen(r.left, r.top, r.width(), r.height()));
+        c.drawPath(shape, p);
+        p.setShader(null);
+        // inset edges: light top and left, soft dark bottom and right
+        c.save();
+        c.clipPath(shape);
+        float one = Math.max(1f, s / 120f);
+        float[][] edges = {{one, one}, {-one * 0.8f, -one * 1.6f}, {-one * 1.6f, -one * 3.2f}};
+        int[] ec = {0x26FFFFFF, 0x24000000, 0x14000000};
+        for (int i = 0; i < edges.length; i++) {
+            Path moved = new Path();
+            shape.offset(edges[i][0], edges[i][1], moved);
+            Path ring = new Path();
+            ring.addRect(-s, -s, 2 * s, 2 * s, Path.Direction.CW);
+            ring.op(moved, Path.Op.DIFFERENCE);
+            p.setColor(ec[i]);
+            c.drawPath(ring, p);
+        }
+        c.restore();
+        return out;
+    }
+
+    /**
+     * Folded gradient artwork (section 07): the glyph's shape filled with the Duskfall gradient on
+     * the diagonal (#BAF8F0, #B4C0FF at 55%, #E4C0F4), lighter on the half facing the light (above
+     * and left) and a touch deeper on the other, like a sheet folded along the diagonal; then
+     * scaled into the tile.
+     */
+    static Bitmap duskGlyph(Bitmap glyph, int s, float artFrac, float target) {
+        int w = glyph.getWidth(), h = glyph.getHeight();
+        Bitmap alpha = glyph.extractAlpha();
+        // the glyph's own bounds, so the gradient spans the shape and not the empty square
+        int[] px = new int[w * h];
+        glyph.getPixels(px, 0, w, 0, 0, w, h);
+        int x0 = w, y0 = h, x1 = -1, y1 = -1;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                if ((px[y * w + x] >>> 24) > 24) {
+                    if (x < x0) x0 = x;
+                    if (x > x1) x1 = x;
+                    if (y < y0) y0 = y;
+                    if (y > y1) y1 = y;
+                }
+            }
+        }
+        if (x1 < x0) {
+            x0 = 0;
+            y0 = 0;
+            x1 = w;
+            y1 = h;
+        }
+        Bitmap col = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(col);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        c.drawBitmap(alpha, 0, 0, p);
+        p.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_IN));
+        p.setShader(new LinearGradient(x0, y0, x1, y1, new int[]{Aurora.A1, Aurora.A2, Aurora.A3},
+                new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h, p);
+        // the fold: the half toward the light a little paler, the far half a little deeper
+        p.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_ATOP));
+        p.setShader(null);
+        Path near = new Path();
+        float cx = (x0 + x1) / 2f, cy = (y0 + y1) / 2f;
+        // the line through the centre at 45 degrees (top right to bottom left): everything above-left of it
+        float d = (x1 - x0) + (y1 - y0);
+        near.moveTo(cx + d, cy - d);
+        near.lineTo(cx - d, cy + d);
+        near.lineTo(cx - 2 * d, cy - 2 * d);
+        near.close();
+        p.setColor(0x2EFFFFFF);
+        c.drawPath(near, p);
+        Path far = new Path();
+        far.moveTo(cx + d, cy - d);
+        far.lineTo(cx - d, cy + d);
+        far.lineTo(cx + 2 * d, cy + 2 * d);
+        far.close();
+        p.setColor(0x1A3A2A6A);
+        c.drawPath(far, p);
+        alpha.recycle();
+        // into the tile: centred on it, {@code target} of the icon (the art fills artFrac of its square)
+        Bitmap out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+        Canvas oc = new Canvas(out);
+        float k = target / artFrac;
+        float tx = s / 2f - s * 0.012f, ty = s / 2f - s * 0.016f;
+        oc.translate(tx, ty);
+        oc.scale(k * s / w, k * s / h);
+        oc.translate(-w / 2f, -h / 2f);
+        oc.drawBitmap(col, 0, 0, new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG));
+        col.recycle();
+        return out;
+    }
+
     private static void glassify(Bitmap b, boolean sky) {
         // Skyglass keeps more of the aurora: less white light, a firmer body
         float bodyK = sky ? 0.16f : 0.55f, bandK = sky ? 0.16f : 0.3f, litK = sky ? 0.5f : 0.85f, floor = sky ? 0.92f : 0.5f;

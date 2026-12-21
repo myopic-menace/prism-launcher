@@ -22,8 +22,8 @@ public final class Rows {
     }
 
     /**
-     * The press for rows and other tappable views, without consuming the touch. Moonglass: pressing
-     * never flashes or dims; the view dips to 96% and eases back over 0.3s.
+     * The press for rows and other tappable views, without consuming the touch. Duskfall: pressing
+     * never flashes, dims or ripples; the view grows to 104.5% over 0.16s and eases back.
      */
     public static View dim(final View v) {
         Moon.press(v);
@@ -49,8 +49,8 @@ public final class Rows {
 
         @Override
         protected void onDraw(Canvas c) {
-            // Aurora draws the glyph alone, without its square (bg fully transparent)
-            if ((bg >>> 24) != 0) {
+            // Duskfall draws the line icon alone, without a tile behind it
+            if ((bg >>> 24) != 0 && bg != SKY_TILE) {
                 p.setStyle(Paint.Style.FILL);
                 p.setColor(bg);
                 float r = Util.dpf(getContext(), bg == SKY_TILE ? 12f : 8f);
@@ -67,7 +67,7 @@ public final class Rows {
                     p.setStyle(Paint.Style.FILL);
                 }
             }
-            Glyphs.draw(c, glyph, getWidth() / 2f, getHeight() / 2f, Util.dpf(getContext(), bg == SKY_TILE ? 20f : (bg >>> 24) != 0 ? 18f : 20f), fg, false);
+            Glyphs.draw(c, glyph, getWidth() / 2f, getHeight() / 2f, Util.dpf(getContext(), bg == SKY_TILE ? 22f : (bg >>> 24) != 0 ? 18f : 20f), fg, false);
         }
     }
 
@@ -75,20 +75,21 @@ public final class Rows {
         LinearLayout r = new LinearLayout(c);
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        // Moonglass: 58dp rows inside a glass card, the glyph white on a small white-8% tile, titles in Bai Jamjuree 600
-        r.setMinimumHeight(Util.dp(c, p.disc ? (sub == null ? 58 : 66) : (sub == null ? 52 : 60)));
-        r.setPadding(Util.dp(c, 16), Util.dp(c, p.disc ? 9 : 8), Util.dp(c, 16), Util.dp(c, p.disc ? 9 : 8));
+        // Duskfall: 58dp rows inside a raised card, a 22dp single-colour line icon, titles in Jost 400
+        r.setMinimumHeight(Util.dp(c, p.disc ? (sub == null ? Aurora.ROW_DP : 68) : (sub == null ? 52 : 60)));
+        r.setPadding(Util.dp(c, p.disc ? 18 : 16), Util.dp(c, p.disc ? 10 : 8), Util.dp(c, p.disc ? 18 : 16), Util.dp(c, p.disc ? 10 : 8));
         if (glyph != 0) {
-            int bg = p.disc ? SKY_TILE : destructive ? Util.withAlpha(p.danger, 0x2E) : p.accentSoft;
-            int fg = destructive ? p.danger : p.disc ? p.text : p.accent;
-            int size = p.disc ? 38 : 30;
+            // Duskfall: single-colour line icons with no tile behind them, everywhere
+            int bg = p.disc || p.night ? SKY_TILE : destructive ? Util.withAlpha(p.danger, 0x2E) : p.accentSoft;
+            int fg = destructive ? p.danger : p.disc || p.night ? p.text : p.accent;
+            int size = p.disc ? 28 : 30;
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Util.dp(c, size), Util.dp(c, size));
             lp.rightMargin = Util.dp(c, 14);
             r.addView(new Tile(c, glyph, bg, fg), lp);
         }
         LinearLayout col = new LinearLayout(c);
         col.setOrientation(LinearLayout.VERTICAL);
-        TextView t = Ui.ellipsized(c, title, p.disc ? 15f : 16f, destructive ? p.danger : p.text, p.disc ? Ui.semibold() : Ui.medium(), 1);
+        TextView t = Ui.ellipsized(c, title, p.disc ? 15f : 16f, destructive ? p.danger : p.text, p.disc ? Fonts.jost(400) : Ui.medium(), 1);
         t.setTag("title");
         col.addView(t);
         if (sub != null) {
@@ -137,9 +138,9 @@ public final class Rows {
 
     public static View sectionHeader(Context c, Pal p, String t) {
         if (p.disc) {
-            // Moonglass: a section head in the card-title style (Bai Jamjuree 600, 19sp, white, title case)
-            TextView v = Aurora.heading(c, titleCase(t));
-            v.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 26), Util.dp(c, Aurora.PAD_DP), Util.dp(c, 12));
+            // Duskfall: an uppercase heading, Jost 500 12sp tracked 0.16em, in the secondary colour
+            TextView v = Aurora.label(c, t, 12f);
+            v.setPadding(Util.dp(c, Aurora.PAD_DP + 4), Util.dp(c, 8), Util.dp(c, Aurora.PAD_DP), Util.dp(c, 12));
             return v;
         }
         TextView v = Ui.text(c, t.toUpperCase(), 12.5f, p.text3, Ui.semibold());
@@ -194,14 +195,15 @@ public final class Rows {
             pal = p;
             dividerLeft = 60;
             setOrientation(VERTICAL);
-            // Moonglass: a Frosted Satin card (22dp corners, inner line, glare) with hairlines between its rows
+            // Duskfall: a raised card (14dp corners, shadow stack, diagonal sheen) with hairlines
+            // between its rows; not clipped to its outline, so its shadows show
             setBackground(p.disc ? Aurora.glass(c, Aurora.R_CARD) : Gfx.glassCard(c, p, 16f));
             final float radius = p.disc ? Aurora.R_CARD : 16f;
-            setClipToOutline(true);
             setOutlineProvider(new android.view.ViewOutlineProvider() {
                 @Override
                 public void getOutline(View view, android.graphics.Outline o) {
                     o.setRoundRect(0, 0, view.getWidth(), view.getHeight(), Util.dpf(view.getContext(), radius));
+                    o.setAlpha(0f);
                 }
             });
         }
@@ -228,7 +230,7 @@ public final class Rows {
     public static LinearLayout.LayoutParams groupLp(Context c, Pal p) {
         LinearLayout.LayoutParams lp = groupLp(c);
         if (p.disc) {
-            // Moonglass (Airy): 16dp gutters, 18dp between cards
+            // Duskfall: 20dp gutters, 26dp between cards
             lp.leftMargin = Util.dp(c, Aurora.PAD_DP);
             lp.rightMargin = Util.dp(c, Aurora.PAD_DP);
             lp.bottomMargin = Util.dp(c, Aurora.GAP_DP);
@@ -245,7 +247,7 @@ public final class Rows {
             setOrientation(VERTICAL);
             LinearLayout r = Rows.row(c, p, glyph, title, sub, false);
             row = r;
-            // Moonglass: the palette gradient fills the track when on, the thumb stays white, a spark when it turns on
+            // Duskfall: the original 54 x 32 switch, white knob, periwinkle-to-lilac track when on
             sw = new Ui.IosSwitch(c, on, p.disc ? p.accent : 0xFF34C759, p.disc ? 0x1AFFFFFF : Util.withAlpha(p.text, 0x30));
             if (p.disc) sw.aurora();
             sw.setListener(l);
@@ -283,8 +285,35 @@ public final class Rows {
         public void select(int i) {
             selected = i;
             android.animation.ValueAnimator va = android.animation.ValueAnimator.ofFloat(anim, i);
-            // Moonglass: the highlight slides to the new choice in 0.7s on the Float curve, no overshoot
-            va.setDuration(pal.disc ? Moon.SLIDE_MS : 220);
+            // Duskfall: the underline stretches toward the choice for 240ms and settles for 240ms;
+            // a quick second tap retargets from wherever it is
+            if (pal.disc) {
+                fromL = curL;
+                fromR = curR;
+                if (!Moon.motion()) {
+                    anim = i;
+                    t = 1f;
+                    invalidate();
+                    return;
+                }
+                if (travel != null) travel.cancel();
+                android.animation.ValueAnimator tv = android.animation.ValueAnimator.ofFloat(0f, 1f);
+                travel = tv;
+                tv.setDuration(Moon.SLIDE_MS);
+                tv.setInterpolator(new android.view.animation.LinearInterpolator());
+                t = 0f;
+                anim = i;
+                tv.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
+                    @Override
+                    public void onAnimationUpdate(android.animation.ValueAnimator a) {
+                        t = (Float) a.getAnimatedValue();
+                        invalidate();
+                    }
+                });
+                tv.start();
+                return;
+            }
+            va.setDuration(220);
             va.setInterpolator(Moon.FLOAT);
             va.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
                 @Override
@@ -298,7 +327,7 @@ public final class Rows {
 
         @Override
         protected void onMeasure(int w, int h) {
-            setMeasuredDimension(MeasureSpec.getSize(w), Util.dp(getContext(), pal.disc ? 50 : 34));
+            setMeasuredDimension(MeasureSpec.getSize(w), Util.dp(getContext(), pal.disc ? 48 : 34));
         }
 
         @Override
@@ -340,43 +369,60 @@ public final class Rows {
             }
         }
 
+        /** Travel: 0 to 1 over 480ms; the underline's edges it started from and where they are now. */
+        private float t = 1f, fromL = -1, fromR = -1, curL = -1, curR = -1;
+        private android.animation.ValueAnimator travel;
+        private android.graphics.Shader lineShader;
+        private float lineL = -1, lineR = -1;
+
         /**
-         * Moonglass: a glass pill (white 8%, 21% edge) and, inside it, a white-16% highlight with a
-         * white-30% rim that slides to the choice.
+         * Duskfall's Day / Week / Month control: the choices as text (the chosen one in the content
+         * colour, the others secondary) over a 3dp gradient underline that travels to the choice,
+         * its leading edge first. No pill, no chosen tile, nothing shifts.
          */
         private void drawOpen(Canvas c) {
             Context ctx = getContext();
             float w = getWidth(), h = getHeight();
-            float pad = Util.dpf(ctx, 5f);
             paint.setShader(null);
             paint.clearShadowLayer();
             paint.setStyle(Paint.Style.FILL);
-            rf.set(0.5f, 0.5f, w - 0.5f, h - 0.5f);
-            paint.setColor(0x14FFFFFF);
-            c.drawRoundRect(rf, h / 2f, h / 2f, paint);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(Util.dpf(ctx, 1f));
-            paint.setColor(Aurora.EDGE);
-            c.drawRoundRect(rf, h / 2f, h / 2f, paint);
-            float sw = (w - 2 * pad) / labels.length;
-            float ih = h - 2 * pad;
-            rf.set(pad + anim * sw, pad, pad + (anim + 1) * sw, h - pad);
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0x29FFFFFF);
-            c.drawRoundRect(rf, ih / 2f, ih / 2f, paint);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setColor(0x4DFFFFFF);
-            c.drawRoundRect(rf, ih / 2f, ih / 2f, paint);
-            paint.setStyle(Paint.Style.FILL);
+            float sw = w / labels.length;
             paint.setTextAlign(Paint.Align.CENTER);
-            paint.setTextSize(Util.dpf(ctx, 14f));
-            float base = h / 2f + Util.dpf(ctx, 5f);
+            paint.setTextSize(Util.dpf(ctx, 15f));
+            float base = h / 2f + Util.dpf(ctx, 2f);
+            int sel = Math.round(anim);
             for (int i = 0; i < labels.length; i++) {
-                float t = Util.clamp(1f - Math.abs(anim - i), 0f, 1f);
-                paint.setTypeface(Fonts.bai(t > 0.5f ? 600 : 500));
-                paint.setColor(Util.mix(Aurora.SUB, Aurora.TITLE, t));
-                c.drawText(labels[i], pad + sw * (i + 0.5f), base, paint);
+                boolean on = i == sel;
+                paint.setTypeface(Fonts.jost(on ? 500 : 400));
+                paint.setColor(on ? Aurora.TITLE : Aurora.SUB);
+                c.drawText(labels[i], sw * (i + 0.5f), base, paint);
             }
+            // the underline: as wide as the chosen word (at least 20dp), 3dp tall, under the text
+            paint.setTypeface(Fonts.jost(500));
+            float tw = Math.max(Util.dpf(ctx, 20f), paint.measureText(labels[sel]));
+            float toL = sw * (sel + 0.5f) - tw / 2f, toR = toL + tw;
+            if (fromL < 0 || t >= 1f) {
+                curL = toL;
+                curR = toR;
+            } else {
+                // the edge nearest the destination leads (0 to 240ms), the other follows (240 to 480ms)
+                float lead = Moon.FLOAT.getInterpolation(Math.min(1f, t * 2f));
+                float follow = Moon.FLOAT.getInterpolation(Math.max(0f, t * 2f - 1f));
+                boolean right = toL > fromL;
+                curL = fromL + (toL - fromL) * (right ? follow : lead);
+                curR = fromR + (toR - fromR) * (right ? lead : follow);
+            }
+            float lh = Util.dpf(ctx, 3f), y = h - Util.dpf(ctx, 8f);
+            if (lineShader == null || lineL != 0 || lineR != w) {
+                lineL = 0;
+                lineR = w;
+                lineShader = Aurora.thick(0, w);
+            }
+            paint.setShader(lineShader);
+            paint.setColor(0xFFFFFFFF);
+            rf.set(curL, y, Math.max(curL + lh, curR), y + lh);
+            c.drawRoundRect(rf, lh / 2f, lh / 2f, paint);
+            paint.setShader(null);
         }
     }
 
@@ -449,8 +495,8 @@ public final class Rows {
             float t = (value - min) / (float) Math.max(1, max - min);
             float x = x0 + (x1 - x0) * t;
             if (pal.disc) {
-                // Moonglass: an 8dp palette-gradient track, empty to the right of a white thumb
-                float ah = Util.dpf(getContext(), 8f);
+                // Duskfall: the original slider, a 6dp track filled with the gradient only before the white thumb
+                float ah = Util.dpf(getContext(), 6f);
                 if (auroraShader == null || shX0 != x0 || shX1 != x1) {
                     shX0 = x0;
                     shX1 = x1;
@@ -489,11 +535,12 @@ public final class Rows {
             final Slider.Listener l) {
         LinearLayout r = new LinearLayout(c);
         r.setOrientation(LinearLayout.VERTICAL);
-        r.setPadding(Util.dp(c, 16), Util.dp(c, 12), Util.dp(c, 16), Util.dp(c, 6));
+        r.setPadding(Util.dp(c, p.disc ? 18 : 16), Util.dp(c, 12), Util.dp(c, p.disc ? 18 : 16), Util.dp(c, 6));
         LinearLayout top = new LinearLayout(c);
         top.setOrientation(LinearLayout.HORIZONTAL);
-        top.addView(Ui.text(c, title, p.disc ? 15f : 16f, p.text, p.disc ? Ui.semibold() : Ui.medium()), new LinearLayout.LayoutParams(0, -2, 1f));
+        top.addView(Ui.text(c, title, p.disc ? 15f : 16f, p.text, p.disc ? Fonts.jost(400) : Ui.medium()), new LinearLayout.LayoutParams(0, -2, 1f));
         final TextView val = Ui.text(c, value + unit, 15f, p.text2, null);
+        if (p.disc) val.setFontFeatureSettings("tnum");
         top.addView(val);
         r.addView(top, new LinearLayout.LayoutParams(-1, -2));
         Slider sl = new Slider(c, p, min, max, value);

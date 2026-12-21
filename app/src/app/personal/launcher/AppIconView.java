@@ -349,8 +349,10 @@ public class AppIconView extends View {
             c.drawBitmap(icon, left, top, iconPaint);
             c.restoreToCount(gs);
         }
-        if (glass && LauncherApp.I.prefs.tilt()) drawLight(c, left, top, sz);
-        if (glass && (depth || shine) && launchP == 0f) drawShimmer(c, left, top, sz, l, gx, gy);
+        // Duskfall tiles keep one neutral sheen: no tilt light or shimmer band over them
+        boolean dusk = LauncherApp.I.prefs.glassLook() == IconStore.LOOK_DUSKFALL;
+        if (glass && !dusk && LauncherApp.I.prefs.tilt()) drawLight(c, left, top, sz);
+        if (glass && !dusk && (depth || shine) && launchP == 0f) drawShimmer(c, left, top, sz, l, gx, gy);
         if (glass && press > 0.01f && touchX >= 0) drawTouch(c, left, top, sz);
         if (editing) drawPick(c, left, top, sz);
         else drawBadge(c, left, top, sz);
@@ -479,7 +481,8 @@ public class AppIconView extends View {
     /** A soft mirror image under the icon, as if it hovered over polished glass. */
     private void drawReflection(Canvas c, float left, float top, int sz) {
         int str = LauncherApp.I.prefs.reflection();
-        if (str == 0) return;
+        if (str == 0 || LauncherApp.I.prefs.glassLook() == IconStore.LOOK_DUSKFALL) return; // Duskfall: raised tiles cast shadows, not mirror images
+        
         if (refl == null || reflFor != icon || refl.getWidth() != sz) {
             refl = makeReflection(icon, sz);
             reflFor = icon;

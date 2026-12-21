@@ -30,6 +30,23 @@ final class PrismCards {
         return new FeedCard(c);
     }
 
+    /**
+     * A card for the widget picker (Duskfall section 13): drawn exactly as it will be on Home but
+     * with fictional content, never your notes or headlines, so it works offline and on a fresh
+     * install. The clock shows the real time (nothing private).
+     */
+    static View preview(Context c, String what) {
+        if ("note".equals(what)) {
+            NoteCard n = new NoteCard(c, "picker_preview");
+            n.sample("Review the trail map before the weekend hike.");
+            return n;
+        }
+        if ("clock".equals(what)) return new HomeHeader(c, null);
+        FeedCard f = new FeedCard(c);
+        f.sample = true;
+        return f;
+    }
+
     static String label(HomeItem card) {
         if (card.type == HomeItem.WIDGET) return null;
         if (CLOCK.equals(card.provider)) return "Clock";
@@ -40,7 +57,7 @@ final class PrismCards {
         return GlassDrawable.home(c, Aurora.R_CARD);
     }
 
-    /** The note's panel: Moonglass's no-blur glass on Home, so the note reads on any wallpaper. */
+    /** The note's panel: Duskfall's raised surface in its no-blur fill (#0A0E18), so the note reads on any wallpaper. */
     static GlassDrawable frostedGlass(Context c) {
         return GlassDrawable.home(c, Aurora.R_CARD).frosted();
     }
@@ -52,12 +69,13 @@ final class PrismCards {
         h.setGravity(Gravity.CENTER_VERTICAL);
         Ui.IconButton g = new Ui.IconButton(c, glyph, pal.homeAccent, 15f);
         g.setClickable(false);
+        // Duskfall's Quick Note: the card's label alone, no icon in front of it
+        g.setVisibility(View.GONE);
         h.addView(g, new LinearLayout.LayoutParams(Util.dp(c, 18), Util.dp(c, 18)));
-        // Moonglass kicker: Bai Jamjuree 600 capitals, spaced 0.16em
-        TextView t = Ui.text(c, title.toUpperCase(), 11.5f, pal.homeAccent, Fonts.bai(600));
+        // Duskfall label: Jost 500 capitals, tracked 0.16em, secondary colour
+        TextView t = Ui.text(c, title.toUpperCase(), 12f, Aurora.SUB, Fonts.jost(500));
         t.setLetterSpacing(0.16f);
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, -2, 1f);
-        tl.leftMargin = Util.dp(c, 6);
         h.addView(t, tl);
         if (trailing != null) h.addView(trailing);
         return h;
@@ -72,12 +90,20 @@ final class PrismCards {
         private final TextView title;
         private String shown = "";
         private float downX, downY;
+        /** Picker preview text; when set the card never reads or writes the real note. */
+        private String sampleText;
+
+        void sample(String text) {
+            sampleText = text;
+            bind();
+        }
 
         NoteCard(final Context c, String noteId) {
             super(c);
             id = noteId;
             setBackground(frostedGlass(c));
-            setPadding(Util.dp(c, 14), Util.dp(c, 12), Util.dp(c, 14), Util.dp(c, 12));
+            // Duskfall: compact widgets may tighten the 26dp card padding
+            setPadding(Util.dp(c, 20), Util.dp(c, 16), Util.dp(c, 20), Util.dp(c, 14));
             LinearLayout col = new LinearLayout(c);
             col.setOrientation(LinearLayout.VERTICAL);
             LinearLayout head = header(c, Glyphs.NOTE, Notes.label(id), null);
@@ -85,7 +111,7 @@ final class PrismCards {
             title.setSingleLine(true);
             title.setEllipsize(TextUtils.TruncateAt.END);
             col.addView(head, new LinearLayout.LayoutParams(-1, -2));
-            body = Ui.text(c, "", 15f, 0xFFFFFFFF, null);
+            body = Ui.text(c, "", 16f, Aurora.TEXT, null);
             body.setLineSpacing(0, 1.15f);
             body.setEllipsize(TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, 0, 1f);
@@ -160,6 +186,13 @@ final class PrismCards {
         }
 
         private void bind() {
+            if (sampleText != null) {
+                title.setText("QUICK NOTE");
+                shown = sampleText;
+                body.setTextColor(Aurora.TEXT);
+                body.setText(sampleText);
+                return;
+            }
             String label = Notes.label(id);
             if (!label.toUpperCase().contentEquals(title.getText())) title.setText(label.toUpperCase());
             setContentDescription(Notes.name(id).length() > 0 ? label + " note" : "Quick note");
@@ -169,8 +202,8 @@ final class PrismCards {
                 body.setText("Tap to write a note");
                 body.setTextColor(Aurora.SUB);
             } else {
-                body.setTextColor(0xFFFFFFFF);
-                body.setText(NoteText.render(shown, body.getPaint(), body.getTextSize(), 0xFFFFFFFF, HomeActivity.I.pal.homeAccent));
+                body.setTextColor(Aurora.TEXT);
+                body.setText(NoteText.render(shown, body.getPaint(), body.getTextSize(), Aurora.TEXT, HomeActivity.I.pal.homeAccent));
             }
             body.post(new Runnable() {
                 @Override
@@ -447,11 +480,13 @@ final class PrismCards {
         private final TextView count;
         private int gen;
         private int fit = 2;
+        /** Picker preview: fictional headlines, never the feed database. */
+        boolean sample;
 
         FeedCard(Context c) {
             super(c);
             setBackground(glass(c));
-            setPadding(Util.dp(c, 14), Util.dp(c, 12), Util.dp(c, 14), Util.dp(c, 10));
+            setPadding(Util.dp(c, 20), Util.dp(c, 16), Util.dp(c, 20), Util.dp(c, 12));
             LinearLayout col = new LinearLayout(c);
             col.setOrientation(LinearLayout.VERTICAL);
             count = Ui.text(c, "", 11.5f, Aurora.SUB, Ui.medium());
@@ -504,6 +539,29 @@ final class PrismCards {
         private void load() {
             final int g = ++gen;
             final int n = fit;
+            if (sample) {
+                long now = System.currentTimeMillis();
+                String[][] demo = {{"Trail crews reopen the north ridge loop", "Outdoors Weekly", "45"},
+                        {"A quieter way to plan the week ahead", "Field Notes", "120"},
+                        {"Night sky guide: what to look for in January", "Stargazer", "300"}};
+                final List<Article> list = new ArrayList<Article>();
+                for (int i = 0; i < demo.length; i++) {
+                    Article a = new Article();
+                    a.id = -1 - i;
+                    a.title = demo[i][0];
+                    a.feedTitle = demo[i][1];
+                    a.published = now - Long.parseLong(demo[i][2]) * 60000L;
+                    list.add(a);
+                }
+                // after this layout pass, like the real headlines (rows added during layout aren't measured)
+                LauncherApp.I.main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (g == gen) show(list, 12, n, true);
+                    }
+                });
+                return;
+            }
             LauncherApp.I.io.execute(new Runnable() {
                 @Override
                 public void run() {
@@ -551,7 +609,7 @@ final class PrismCards {
                 LinearLayout r = new LinearLayout(c);
                 r.setOrientation(LinearLayout.VERTICAL);
                 r.setPadding(0, Util.dp(c, 4), 0, Util.dp(c, 4));
-                TextView title = Ui.ellipsized(c, a.title == null ? "(untitled)" : a.title, 13.5f, 0xFFFFFFFF, Ui.semibold(), 1);
+                TextView title = Ui.ellipsized(c, a.title == null ? "(untitled)" : a.title, 14.5f, Aurora.TEXT, Fonts.jost(400), 1);
                 r.addView(title);
                 String src = (a.feedTitle == null ? "" : a.feedTitle) + "  ·  " + Util.relativeTime(a.published);
                 TextView meta = Ui.ellipsized(c, src, 11f, Aurora.SUB, null, 1);

@@ -19,21 +19,21 @@ import android.view.animation.Interpolator;
 import android.view.animation.PathInterpolator;
 
 /**
- * Moonglass motion and effects. Motion floats: slow and weightless, never bouncy; new content
- * rises 34dp over 1.1s, one block after another; highlights slide in 0.7s with no overshoot; a
- * pressed control dips to 96% and eases back in 0.3s, with no ripple. The three effects, always
- * together: shimmer (a light sweep across the main button every 3.2s), spark (a ring of light when
- * a choice is made) and glare (a reflection gliding once across a screen's glass cards as it
- * arrives). When the phone asks for less motion (animations off), everything appears in place
- * and the effects stop. Since 5.1.1 nothing here redraws while it has nothing new to show.
+ * Duskfall glide motion (section 05): one curve, cubic-bezier(.45,.05,.25,1); new content enters
+ * from 24dp below over 0.9s, each group 65ms after the one before, up to 325ms; travel (a marker
+ * moving to a new choice) takes 0.48s; a pressed control grows to 104.5% over 0.16s and eases
+ * back. No bounce, flashes, ripples or perpetual motion: the Moonglass shimmer, spark and glare
+ * are gone (their names stay so callers compile, and they draw nothing that moves). Entrances
+ * never block input. When the phone asks for less motion (animations off), everything appears in
+ * its final state at once.
  */
 final class Moon {
     private Moon() {}
 
     /** The Float curve: cubic-bezier(.45,.05,.25,1), no overshoot. */
     static final Interpolator FLOAT = new PathInterpolator(.45f, .05f, .25f, 1f);
-    static final long PRESS_MS = 300, SLIDE_MS = 700, RISE_MS = 1100, STAGGER_MS = 60;
-    static final float RISE_DP = 34f;
+    static final long PRESS_MS = 160, SLIDE_MS = 480, RISE_MS = 900, STAGGER_MS = 65, STAGGER_MAX_MS = 325;
+    static final float RISE_DP = 24f, PRESS_SCALE = 1.045f;
 
     /** False when the phone asks for less motion (Remove animations, or animator scale 0). */
     static boolean motion() {
@@ -74,9 +74,7 @@ final class Moon {
      * then they hold still. Cards that appear later (rebuilt or scrolled into view) don't glare.
      */
     static void arrived() {
-        arrivedAt = SystemClock.uptimeMillis();
-        if (!motion()) return;
-        for (Glare g : new java.util.ArrayList<Glare>(glares)) if (g.getCallback() != null) g.invalidateSelf();
+        // Duskfall: no glare passes over a new screen; kept so callers compile
     }
 
     /** A value animator on the Float curve. */
@@ -89,7 +87,7 @@ final class Moon {
 
     // ------------------------------------------------------------------ rise
 
-    /** New content rises in: each child of {@code g} floats up 34dp and fades in, 0.06s after the one before. */
+    /** New content enters: each child of {@code g} rises 24dp and fades in over 0.9s, 65ms after the one before (at most 325ms). */
     static void rise(ViewGroup g) {
         if (g == null || !motion()) return;
         float dy = Util.dpf(g.getContext(), RISE_DP);
@@ -102,7 +100,7 @@ final class Moon {
             v.setTranslationY(dy);
             // withLayer: each block is drawn once into a layer and then only moved and faded, so a
             // glass card full of text doesn't have to be redrawn off screen on every frame of its rise
-            v.animate().alpha(1f).translationY(0f).setStartDelay(Math.min(n, 6) * STAGGER_MS).setDuration(RISE_MS)
+            v.animate().alpha(1f).translationY(0f).setStartDelay(Math.min(n * STAGGER_MS, STAGGER_MAX_MS)).setDuration(RISE_MS)
                     .setInterpolator(FLOAT).withLayer().start();
             n++;
         }
@@ -110,7 +108,7 @@ final class Moon {
 
     // ------------------------------------------------------------------ press
 
-    /** The Moonglass press: the view dips to 96% and eases back over 0.3s. Does not consume the touch. */
+    /** The Duskfall press: the view grows to 104.5% over 0.16s and eases back when released. Does not consume the touch. */
     static void press(final View v) {
         v.setOnTouchListener(new View.OnTouchListener() {
             @Override
@@ -124,17 +122,21 @@ final class Moon {
     }
 
     static void dip(View view, boolean down) {
-        float s = down ? 0.96f : 1f;
-        view.animate().scaleX(s).scaleY(s).setStartDelay(0).setDuration(PRESS_MS).setInterpolator(FLOAT).start();
+        if (!motion()) return; // reduced motion: no scale
+        float s = down ? PRESS_SCALE : 1f;
+        view.animate().scaleX(s).scaleY(s).setStartDelay(0).setDuration(down ? PRESS_MS : 240).setInterpolator(FLOAT).start();
     }
 
     // ------------------------------------------------------------------ spark
+
+    private static final boolean SPARK_OFF = true;
 
     /**
      * Spark: the moment a choice is made, a ring of accent 2 grows from the control's edge out to
      * 14dp and fades over 0.7s. Drawn on the window's overlay, so the control's parent never clips it.
      */
     static void spark(View v, float radiusPx) {
+        if (SPARK_OFF) return; // Duskfall: no flashes; a choice is confirmed by its check and a light haptic
         if (v == null || !motion() || !v.isAttachedToWindow() || v.getWidth() == 0) return;
         View rootV = v.getRootView();
         if (!(rootV instanceof ViewGroup)) return;
@@ -201,24 +203,19 @@ final class Moon {
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
-    // ------------------------------------------------------------------ shimmer
+    // ------------------------------------------------------------------ primary fill
 
     /**
-     * The main button's palette fill with the shimmer: a 55% white band at 110 degrees sweeps across
-     * it every 3.2s. It redraws only while the band is actually over the button (a little over half
-     * of each sweep); for the rest of the cycle it sleeps until the band comes round again. Chosen
-     * chips and progress bars use the same fill held still ({@link Aurora#stillFill}).
+     * The primary action's fill: the Duskfall gradient, held still, with its soft accent shadow
+     * (periwinkle at 35%, about 18dp blur, 5dp down), the one glow the standard allows. The name
+     * is Moonglass's; the moving shimmer band is gone (no perpetual motion).
      */
-    static final class Shimmer extends Drawable implements Runnable {
-        private static final long PERIOD = 3200;
+    static final class Shimmer extends Drawable {
         private final float radius;
-        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), band = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), shade = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF r = new RectF();
-        private final Matrix m = new Matrix();
-        private int lw = -1, lh = -1, lp = -1;
-        private Shader bandShader;
-        /** The part of each cycle (0 to 1) when the band touches the fill. */
-        private float on0, on1;
+        private int lw = -1, lh = -1;
+        private boolean unclipped;
 
         Shimmer(float radiusPx) {
             radius = radiusPx;
@@ -229,59 +226,27 @@ final class Moon {
             Rect b = getBounds();
             int w = b.width(), h = b.height();
             if (w <= 0 || h <= 0) return;
-            if (w != lw || h != lh || lp != Aurora.palette()) {
+            if (!unclipped && getCallback() instanceof View) {
+                unclipped = true;
+                android.view.ViewParent vp = ((View) getCallback()).getParent();
+                if (vp instanceof ViewGroup) ((ViewGroup) vp).setClipChildren(false);
+            }
+            if (w != lw || h != lh) {
                 lw = w;
                 lh = h;
-                lp = Aurora.palette();
-                fill.setShader(new LinearGradient(b.left, 0, b.right, 0, Aurora.colors(), new float[]{0f, 0.5f, 1f},
-                        Shader.TileMode.CLAMP));
-                // the band: 15% of a 250%-wide image either side of its centre, tilted 110 degrees
-                float hw = w * 0.375f;
-                float dx = 0.94f * hw, dy = 0.342f * hw;
-                bandShader = new LinearGradient(-dx, -dy, dx, dy, new int[]{0x00FFFFFF, 0x8CFFFFFF, 0x00FFFFFF},
-                        new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
-                band.setShader(bandShader);
-                // the band (2 x hw across, measured along its 0.94/0.342 direction) touches the fill
-                // while its centre is within (hw + 0.171h) / 0.94 of either side; a pixel of margin each way
-                float reach = (hw + 0.171f * h) / 0.94f + 2f;
-                on0 = Math.max(0f, (1f - reach / w) / 3.15f);
-                on1 = Math.min(1f, (2f + reach / w) / 3.15f);
+                fill.setShader(Aurora.thick(b.left, b.right));
+                float d = h / 54f; // px per dp, taking the 54dp button as the measure
+                shade.setColor(0x01000000);
+                shade.setShadowLayer(Math.max(1f, 9f * d), 0, 5f * d, Util.withAlpha(Aurora.A2, 0x59));
             }
             r.set(b);
             float rad = Math.min(radius, h / 2f);
+            c.drawRoundRect(r, rad, rad, shade);
             c.drawRoundRect(r, rad, rad, fill);
-            if (!motion()) return;
-            long frame = frameMs();
-            long in = frame % PERIOD;
-            float f = in / (float) PERIOD;
-            if (f < on0 || f > on1) {
-                // the band is away from the fill: sleep until it comes back
-                long back = f < on0 ? Math.round(on0 * PERIOD) - in : PERIOD - in + Math.round(on0 * PERIOD);
-                unscheduleSelf(this);
-                scheduleSelf(this, SystemClock.uptimeMillis() + Math.max(1, back));
-                return;
-            }
-            // the band's centre travels from a width left of the fill to 2.15 widths across
-            float cx = b.left + w * (-1f + 3.15f * f);
-            m.setTranslate(cx, b.top + h / 2f);
-            bandShader.setLocalMatrix(m);
-            c.drawRoundRect(r, rad, rad, band);
-            nextFrame(this, this, frame, 60);
         }
 
-        @Override
-        public void run() {
-            invalidateSelf();
-        }
-
-        @Override
-        public boolean setVisible(boolean visible, boolean restart) {
-            if (!visible) unscheduleSelf(this);
-            return super.setVisible(visible, restart);
-        }
-
-        @Override public void setAlpha(int a) {}
-        @Override public void setColorFilter(ColorFilter cf) {}
+        @Override public void setAlpha(int a) { fill.setAlpha(a); }
+        @Override public void setColorFilter(ColorFilter cf) { fill.setColorFilter(cf); }
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
@@ -294,6 +259,8 @@ final class Moon {
      * nothing redraws. (Until 5.1.1 it came back every 8 seconds, redrawing every card on the
      * screen at full frame rate for 3.6s of every 8.)
      */
+    private static final boolean GLARE_OFF = true; // Duskfall: no moving highlights
+
     static final class Glare extends Drawable implements Runnable {
         private static final long FROM = 1200, TO = 4800;
         private final float radius;
@@ -310,7 +277,7 @@ final class Moon {
 
         @Override
         public void draw(Canvas c) {
-            if (!motion() || arrivedAt == 0) return;
+            if (GLARE_OFF || !motion() || arrivedAt == 0) return;
             Rect b = getBounds();
             int w = b.width(), h = b.height();
             if (w <= 0 || h <= 0) return;

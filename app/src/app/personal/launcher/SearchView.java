@@ -73,7 +73,12 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
         pal = act.pal;
 
         dim = new View(c);
-        if (pal.night) dim.setBackground(new Gfx.Orbs(c, 0xDC000000 | (Aurora.SKY & 0xFFFFFF), Aurora.A1, Aurora.A3).strength(0x24, 0x20).drift());
+        if (pal.night) {
+            // Duskfall: the quiet backdrop over the wallpaper (no moving glows)
+            AuroraSky sky = AuroraSky.plain(c);
+            sky.setAlpha(0xEB);
+            dim.setBackground(sky);
+        }
         else dim.setBackgroundColor(0xD2F4F6FA);
         addView(dim, new FrameLayout.LayoutParams(-1, -1));
 
@@ -86,7 +91,7 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(Util.dp(c, 16), Util.dp(c, 8), Util.dp(c, 8), Util.dp(c, 8));
         FrameLayout box = new FrameLayout(c);
-        box.setBackground(pal.night ? GlassDrawable.moon(c, 100f).frosted()
+        box.setBackground(pal.night ? GlassDrawable.moon(c, Aurora.R_BTN).frosted()
                 : Gfx.pill(c, pal.field));
         field = new EditText(c);
         if (Fonts.regular() != null) field.setTypeface(Fonts.regular());

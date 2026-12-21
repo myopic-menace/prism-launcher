@@ -34,14 +34,14 @@ final class Hud extends FrameLayout {
         pill.setOrientation(LinearLayout.HORIZONTAL);
         pill.setGravity(Gravity.CENTER_VERTICAL);
         pill.setPadding(Util.dp(c, 18), 0, Util.dp(c, 6), 0);
-        // Moonglass toast: the sheet glass, a full pill
+        // Duskfall toast: the raised surface with the sheet fill, full radius
         pill.setBackground(new GlassDrawable(Aurora.SHEET_FILL, Aurora.EDGE, Util.dpf(c, 1f), Util.dpf(c, 100f))
                 .moonglass(Aurora.SHEET_FILL, Util.dpf(c, Aurora.INNER_DP)));
         pill.setElevation(Util.dpf(c, 10f));
-        msg = Ui.ellipsized(c, "", 14.5f, 0xFFF2F5FA, Ui.medium(), 2);
+        msg = Ui.ellipsized(c, "", 14.5f, Aurora.TEXT, Ui.medium(), 2);
         msg.setPadding(0, Util.dp(c, 12), Util.dp(c, 12), Util.dp(c, 12));
         pill.addView(msg, new LinearLayout.LayoutParams(0, -2, 1f));
-        action = Ui.text(c, "", 14.5f, 0xFF7FE3EA, Ui.semibold());
+        action = Ui.text(c, "", 14.5f, Aurora.ACCENT, Ui.semibold());
         action.setGravity(Gravity.CENTER);
         action.setPadding(Util.dp(c, 14), Util.dp(c, 12), Util.dp(c, 14), Util.dp(c, 12));
         Rows.dim(action);

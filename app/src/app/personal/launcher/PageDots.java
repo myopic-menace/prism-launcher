@@ -116,8 +116,8 @@ public class PageDots extends View {
             gradR = right;
             gradOn = Gfx.gradientOn();
             Pal pal = HomeActivity.I.pal;
-            gradShader = gradOn ? new android.graphics.LinearGradient(left, 0, Math.max(left + 1, right), 0,
-                    Gfx.homeGradA(pal), Gfx.homeGradB(pal), android.graphics.Shader.TileMode.CLAMP) : null;
+            // Duskfall: the current page's capsule is an active marker, so it takes the Duskfall gradient
+            gradShader = Aurora.thick(left, right);
         }
         android.graphics.Shader grad = gradShader;
         for (int i = 0; i < Math.min(count, MAX); i++) {
