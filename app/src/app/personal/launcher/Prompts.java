@@ -23,7 +23,7 @@ public final class Prompts {
     public static EditText field(Context c, Pal pal, String hint, String initial) {
         EditText f = new EditText(c);
         if (Fonts.regular() != null) f.setTypeface(Fonts.regular());
-        f.setBackground(Gfx.round(pal.field, Util.dpf(c, 14f)));
+        f.setBackground(Gfx.round(pal.field, Util.dpf(c, Aurora.R_BTN)));
         f.setSingleLine(true);
         f.setHint(hint);
         f.setHintTextColor(pal.text3);
@@ -58,7 +58,21 @@ public final class Prompts {
         return b;
     }
 
-    /** A sheet with one text field and a button. */
+    /** Quiet text, the Cancel of a sheet or dialog: closes it and changes nothing. */
+    static TextView cancel(Context c, Pal pal, final Sheet s) {
+        TextView cancel = Ui.text(c, "Cancel", 16f, pal.text2, Ui.medium());
+        cancel.setGravity(Gravity.CENTER);
+        Rows.dim(cancel);
+        cancel.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                s.dismiss();
+            }
+        });
+        return cancel;
+    }
+
+    /** A sheet with one text field, the button, and Cancel. */
     public static Sheet text(Context c, String title, String hint, String initial, String button, final TextCallback cb) {
         final Pal pal = HomeActivity.I.panePal;
         final EditText f = field(c, pal, hint, initial);
@@ -69,13 +83,16 @@ public final class Prompts {
                 focus(f);
             }
         };
-        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-1, Util.dp(c, 50));
-        flp.setMargins(Util.dp(c, 16), Util.dp(c, 4), Util.dp(c, 16), Util.dp(c, 12));
+        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-1, Util.dp(c, Aurora.BTN_DP));
+        flp.setMargins(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 4), Util.dp(c, Aurora.PAD_DP), Util.dp(c, 14));
         s.body.addView(f, flp);
         TextView b = primaryButton(c, pal, button);
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, Util.dp(c, 50));
-        blp.setMargins(Util.dp(c, 16), 0, Util.dp(c, 16), Util.dp(c, 8));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, Util.dp(c, Aurora.BTN_DP));
+        blp.setMargins(Util.dp(c, Aurora.PAD_DP), 0, Util.dp(c, Aurora.PAD_DP), Util.dp(c, 4));
         s.body.addView(b, blp);
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, Util.dp(c, 48));
+        cl.setMargins(Util.dp(c, Aurora.PAD_DP), 0, Util.dp(c, Aurora.PAD_DP), 0);
+        s.body.addView(cancel(c, pal, s), cl);
         final Runnable submit = new Runnable() {
             @Override
             public void run() {
@@ -100,40 +117,38 @@ public final class Prompts {
         return s;
     }
 
+    /**
+     * A destructive confirmation: Duskfall puts it in a centred dialog with the consequence spelled
+     * out, the action named on its button (muted rose) and Cancel beside it, quiet text.
+     */
     public static Sheet confirm(Context c, String title, String message, String button, final Runnable action) {
         Pal pal = HomeActivity.I.panePal;
-        final Sheet s = new Sheet(c, title);
+        final Sheet s = Sheet.centered(c, title);
         if (message != null) {
-            TextView m = Ui.text(c, message, 14.5f, pal.text2, null);
+            TextView m = Ui.text(c, message, 15f, pal.text2, null);
             m.setGravity(Gravity.CENTER);
-            m.setLineSpacing(0, 1.12f);
-            m.setPadding(Util.dp(c, 28), 0, Util.dp(c, 28), Util.dp(c, 12));
+            m.setLineSpacing(0, 1.15f);
+            m.setPadding(Util.dp(c, 26), 0, Util.dp(c, 26), Util.dp(c, 18));
             s.body.addView(m, new LinearLayout.LayoutParams(-1, -2));
         }
-        TextView b = Ui.text(c, button, 16.5f, pal.onDanger, Ui.semibold());
+        LinearLayout buttons = new LinearLayout(c);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        buttons.setPadding(Util.dp(c, 18), 0, Util.dp(c, 18), Util.dp(c, 6));
+        TextView cancel = cancel(c, pal, s);
+        buttons.addView(cancel, new LinearLayout.LayoutParams(0, Util.dp(c, Aurora.BTN_DP), 1f));
+        TextView b = Ui.text(c, button, 16f, pal.onDanger, Ui.semibold());
         b.setGravity(Gravity.CENTER);
-        b.setBackground(Gfx.pill(c, pal.danger));
+        b.setBackground(Gfx.round(pal.danger, Util.dpf(c, Aurora.R_BTN)));
         Ui.pressable(b);
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, Util.dp(c, 50));
-        blp.setMargins(Util.dp(c, 16), 0, Util.dp(c, 16), Util.dp(c, 8));
-        s.body.addView(b, blp);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, Util.dp(c, Aurora.BTN_DP), 1f);
+        blp.leftMargin = Util.dp(c, 10);
+        buttons.addView(b, blp);
+        s.body.addView(buttons, new LinearLayout.LayoutParams(-1, -2));
         b.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 s.dismiss();
                 action.run();
-            }
-        });
-        TextView cancel = Ui.text(c, "Cancel", 16.5f, pal.accent, Ui.medium());
-        cancel.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, Util.dp(c, 46));
-        clp.setMargins(Util.dp(c, 16), 0, Util.dp(c, 16), 0);
-        s.body.addView(cancel, clp);
-        Rows.dim(cancel);
-        cancel.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                s.dismiss();
             }
         });
         return s;

@@ -463,13 +463,12 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
         }
         t.setPadding(Util.dp(c, 16), Util.dp(c, 7), Util.dp(c, 16), Util.dp(c, 7));
         if (pal.disc) {
-            // Moonglass chips: 40dp pills, white 6% with a white 30% edge; the chosen one is filled with
-            // the palette gradient (held still: only the main button shimmers), dark ink on it, and
-            // sparks the moment it is chosen
-            t.setMinHeight(Util.dp(c, 40));
+            // Duskfall chips: 12dp corners, a quiet white-6% fill; the chosen one carries the gradient
+            // (an active marker) with dark ink on it
+            t.setMinHeight(Util.dp(c, 44));
             t.setGravity(Gravity.CENTER_VERTICAL);
             if (!muted) t.setTypeface(Fonts.bai(selected ? 600 : 500));
-            t.setBackground(selected ? Aurora.stillFill(Util.dpf(c, 100)) : Aurora.chipOff(c));
+            t.setBackground(selected ? Aurora.stillFill(Util.dpf(c, Aurora.R_BTN)) : Aurora.chipOff(c));
         } else t.setBackground(selected ? Gfx.accentPill(c, pal) : Gfx.pill(c, pal.field));
         t.setOnClickListener(new OnClickListener() {
             @Override

@@ -56,13 +56,13 @@ public class WidgetPicker extends ListPane {
         LinearLayout r = new LinearLayout(c);
         r.setOrientation(LinearLayout.VERTICAL);
         r.setPadding(Util.dp(c, 14), Util.dp(c, 12), Util.dp(c, 14), Util.dp(c, 12));
-        // the card itself, as it will look on Home (an empty note; your real headlines)
+        // the card itself, as it will look on Home, with fictional content (Duskfall section 13: a
+        // picker never shows your notes or headlines)
         PreviewBox box = new PreviewBox(c, sx * cell[0], sy * cell[1]);
-        box.setBackground(Gfx.round(Util.withAlpha(pal.text, 0x0D), Util.dpf(c, 18f)));
-        box.setClipToOutline(true);
+        box.setBackground(previewWell(c));
         box.setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
         try {
-            box.showWidget(PrismCards.make(c, HomeItem.card(note ? "note:" + PREVIEW_NOTE : clock ? PrismCards.CLOCK : PrismCards.FEED)), false);
+            box.showWidget(PrismCards.preview(c, what), false);
         } catch (Throwable ignored) {
             // no preview is better than no picker
         }
@@ -72,18 +72,16 @@ public class WidgetPicker extends ListPane {
         bottom.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout col = new LinearLayout(c);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.addView(Ui.ellipsized(c, title, 16f, pal.text, Ui.medium(), 1));
+        col.addView(Ui.ellipsized(c, title, 15f, pal.text, Fonts.jost(400), 1));
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2);
         sl.topMargin = Util.dp(c, 2);
-        col.addView(Ui.ellipsized(c, sub + " · " + sx + " × " + sy, 13f, pal.text2, null, 2), sl);
+        col.addView(Ui.ellipsized(c, sub, 13f, pal.text2, null, 2), sl);
         bottom.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
-        Ui.IconButton plus = new Ui.IconButton(c, Glyphs.PLUS, pal.accent, 22f);
-        plus.setClickable(false);
-        bottom.addView(plus, new LinearLayout.LayoutParams(Util.dp(c, 30), Util.dp(c, 30)));
+        bottom.addView(gridSize(c, sx, sy));
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
-        blp.topMargin = Util.dp(c, 10);
+        blp.topMargin = Util.dp(c, 12);
         r.addView(bottom, blp);
-        r.setContentDescription(title);
+        r.setContentDescription(title + ", " + sx + " by " + sy + ". Add to Home");
         r.setClickable(true);
         Rows.dim(r);
         r.setOnClickListener(new View.OnClickListener() {
@@ -103,8 +101,26 @@ public class WidgetPicker extends ListPane {
         return r;
     }
 
-    /** A note id that's never saved: the Quick Note preview shows an empty note. */
-    private static final String PREVIEW_NOTE = "picker_preview";
+    /** The well a preview sits in: a quiet white-4% panel with 12dp corners. */
+    private static android.graphics.drawable.Drawable previewWell(Context c) {
+        return Gfx.round(0x0AFFFFFF, Util.dpf(c, Aurora.R_BTN));
+    }
+
+    /** The widget's grid size ("4 × 2") in tabular figures, then the add glyph. */
+    private View gridSize(Context c, int sx, int sy) {
+        LinearLayout g = new LinearLayout(c);
+        g.setOrientation(LinearLayout.HORIZONTAL);
+        g.setGravity(Gravity.CENTER_VERTICAL);
+        android.widget.TextView t = Ui.text(c, sx + " × " + sy, 15f, pal.text2, Fonts.jost(400));
+        t.setFontFeatureSettings("tnum");
+        g.addView(t);
+        Ui.IconButton plus = new Ui.IconButton(c, Glyphs.PLUS, pal.text, 22f);
+        plus.setClickable(false);
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(Util.dp(c, 30), Util.dp(c, 30));
+        pl.leftMargin = Util.dp(c, 10);
+        g.addView(plus, pl);
+        return g;
+    }
 
     private static final class Group {
         String label;
@@ -259,7 +275,7 @@ public class WidgetPicker extends ListPane {
 
         // the preview: the widget drawn at its real size on Home, scaled to fit
         final PreviewBox box = new PreviewBox(c, sp[0] * cell[0], sp[1] * cell[1]);
-        box.setBackground(Gfx.round(Util.withAlpha(pal.text, 0x0D), Util.dpf(c, 18f)));
+        box.setBackground(previewWell(c));
         box.setClipToOutline(true);
         row.addView(box, new LinearLayout.LayoutParams(-1, -2));
         if (generated != null || info.previewLayout != 0) {
@@ -291,14 +307,14 @@ public class WidgetPicker extends ListPane {
                     }
                     final Drawable dd = d;
                     final boolean ic = icon;
-                    if (dd != null) {
-                        LauncherApp.I.main.post(new Runnable() {
-                            @Override
-                            public void run() {
-                                box.showImage(dd, ic);
-                            }
-                        });
-                    }
+                    LauncherApp.I.main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            // Duskfall section 13: a provider with no preview gets a clearly labelled
+                            // fallback (its icon, if any, and the words "No preview from this app")
+                            box.showImage(dd, ic || dd == null);
+                        }
+                    });
                 }
             });
         }
@@ -308,19 +324,14 @@ public class WidgetPicker extends ListPane {
         bottom.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout col = new LinearLayout(c);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.addView(Ui.ellipsized(c, label, 16f, pal.text, Ui.medium(), 2));
-        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2);
-        sl.topMargin = Util.dp(c, 2);
-        col.addView(Ui.text(c, sp[0] + " × " + sp[1], 13f, pal.text2, null), sl);
+        col.addView(Ui.ellipsized(c, label, 15f, pal.text, Fonts.jost(400), 2));
         bottom.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
-        Ui.IconButton plus = new Ui.IconButton(c, Glyphs.PLUS, pal.accent, 22f);
-        plus.setClickable(false);
-        bottom.addView(plus, new LinearLayout.LayoutParams(Util.dp(c, 30), Util.dp(c, 30)));
+        bottom.addView(gridSize(c, sp[0], sp[1]));
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
-        blp.topMargin = Util.dp(c, 10);
+        blp.topMargin = Util.dp(c, 12);
         row.addView(bottom, blp);
 
-        row.setContentDescription(label + ", " + sp[0] + " by " + sp[1]);
+        row.setContentDescription(label + ", " + sp[0] + " by " + sp[1] + ". Add to Home");
         row.setClickable(true);
         Rows.dim(row);
         row.setOnClickListener(new View.OnClickListener() {
@@ -361,17 +372,33 @@ public class WidgetPicker extends ListPane {
         }
 
         void showImage(Drawable d, boolean icon) {
+            if (icon) {
+                // no preview from the app: its icon, small, and a plain label saying so, so the
+                // fallback never passes for a preview
+                Context c = getContext();
+                LinearLayout col = new LinearLayout(c);
+                col.setOrientation(LinearLayout.VERTICAL);
+                col.setGravity(Gravity.CENTER);
+                if (d != null) {
+                    ImageView iv = new ImageView(c);
+                    iv.setImageDrawable(d);
+                    iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                    int s = Util.dp(c, 40);
+                    col.addView(iv, new LinearLayout.LayoutParams(s, s));
+                }
+                android.widget.TextView t = Ui.text(c, "No preview from this app", 13f, Aurora.SUB, Fonts.jost(400));
+                t.setGravity(Gravity.CENTER);
+                LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-2, -2);
+                tl.topMargin = Util.dp(c, d != null ? 8 : 0);
+                col.addView(t, tl);
+                col.setTag("icon");
+                setContent(col, false, true);
+                return;
+            }
+            // the app's picture, fitted whole: never stretched or cropped
             ImageView iv = new ImageView(getContext());
             iv.setImageDrawable(d);
-            iv.setScaleType(icon ? ImageView.ScaleType.CENTER_INSIDE : ImageView.ScaleType.FIT_CENTER);
-            if (icon) {
-                // only the app's icon: small and centred, so it doesn't pass for a preview
-                int s = Util.dp(getContext(), 44);
-                iv.setMaxWidth(s);
-                iv.setMaxHeight(s);
-                iv.setAdjustViewBounds(true);
-                iv.setTag("icon");
-            }
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
             setContent(iv, false, true);
         }
 
@@ -380,9 +407,9 @@ public class WidgetPicker extends ListPane {
             content = v;
             live = isLive;
             addView(v, new FrameLayout.LayoutParams(-1, -1));
-            if (fade) {
+            if (fade && Moon.motion()) {
                 v.setAlpha(0f);
-                v.animate().alpha(1f).setDuration(180).start();
+                v.animate().alpha(1f).setDuration(240).setInterpolator(Moon.FLOAT).start();
             }
         }
 
@@ -398,8 +425,8 @@ public class WidgetPicker extends ListPane {
                 content.measure(MeasureSpec.makeMeasureSpec(widgetW, MeasureSpec.EXACTLY),
                         MeasureSpec.makeMeasureSpec(widgetH, MeasureSpec.EXACTLY));
             } else if ("icon".equals(content.getTag())) {
-                int s = Util.dp(getContext(), 44);
-                content.measure(MeasureSpec.makeMeasureSpec(s, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(s, MeasureSpec.EXACTLY));
+                content.measure(MeasureSpec.makeMeasureSpec(Math.max(1, w - 2 * pad), MeasureSpec.AT_MOST),
+                        MeasureSpec.makeMeasureSpec(Math.max(1, h - 2 * pad), MeasureSpec.AT_MOST));
             } else {
                 content.measure(MeasureSpec.makeMeasureSpec(Math.max(1, w - 2 * pad), MeasureSpec.EXACTLY),
                         MeasureSpec.makeMeasureSpec(Math.max(1, h - 2 * pad), MeasureSpec.EXACTLY));

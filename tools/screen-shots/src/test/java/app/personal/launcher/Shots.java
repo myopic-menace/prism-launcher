@@ -193,7 +193,7 @@ public class Shots {
     }
 
     static void idle() {
-        // long enough for Moonglass's 0.7s slides and 1.1s rises (plus their stagger) to finish
+        // long enough for Duskfall's 0.48s travel and 0.9s entrances (plus their stagger) to finish
         for (int i = 0; i < 45; i++) {
             try { Thread.sleep(30); } catch (InterruptedException e) { }
             ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS);
@@ -206,10 +206,7 @@ public class Shots {
         seedApps();
         int w = 1233, h = 2673;
         String which = System.getProperty("shots.screens", "settings");
-        // Moonglass palette to draw in: 0 Selenite (default), 1 Moonstone, 2 Holo
-        int pal = Integer.parseInt(System.getProperty("shots.palette", "0"));
-        LauncherApp.I.prefs.setPalette(pal);
-        Aurora.use(pal);
+        // Duskfall has one palette (PAL is ignored now)
         for (String s : which.split(",")) {
             try {
                 HomeActivity a = Robolectric.buildActivity(HomeActivity.class).setup().get();
@@ -245,6 +242,18 @@ public class Shots {
         long[] ids = new long[l.size()];
         for (int i = 0; i < ids.length; i++) ids[i] = l.get(i).id;
         a.openReader(ids, 0);
+    }
+    static void open_search(HomeActivity a) { a.surface.openSearchWith("cal"); }
+    static void open_widgets(HomeActivity a) { a.pushPane(new WidgetPicker(a)); }
+    static void open_cards(HomeActivity a) { a.surface.addPrismWidget("clock"); a.surface.addPrismWidget("note"); a.surface.addPrismWidget("feed"); }
+    static void open_confirm(HomeActivity a) {
+        Prompts.confirm(a, "Reset Home?", "Icons and widgets return to their defaults. Your apps are not affected.", "Reset",
+                new Runnable() { public void run() { } }).show();
+    }
+    static void open_prompt(HomeActivity a) {
+        Prompts.text(a, "Add a feed", "Website or feed address", "", "Add", new Prompts.TextCallback() {
+            public void onText(String t) { }
+        }).show();
     }
     static void open_sheet(HomeActivity a) {
         Sheet sh = new Sheet(a, "Text & Theme");

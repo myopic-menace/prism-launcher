@@ -287,14 +287,14 @@ final class NoteText {
             }
             float s = ts * 0.74f;
             r.set(cx - s / 2f, cy - s / 2f, cx + s / 2f, cy + s / 2f);
-            // Moonglass checkbox: a rounded square (9 of 26), white 6% inside a white-55% edge; done, it
-            // fills with the palette gradient (diagonal) and takes a dark ink tick
-            float rad = s * 0.346f;
+            // Duskfall checkbox: a rounded square with 7dp corners (of about 26), white 6% inside a
+            // white-55% edge; done, it fills with the gradient (diagonal) and takes a dark ink tick
+            float rad = s * 0.27f;
             if (m == DONE) {
                 p.setStyle(Paint.Style.FILL);
                 p.setColor(0xFFFFFFFF);
                 p.setShader(new android.graphics.LinearGradient(r.left, r.top, r.right, r.bottom, Aurora.colors(),
-                        new float[]{0f, 0.5f, 1f}, android.graphics.Shader.TileMode.CLAMP));
+                        new float[]{0f, 0.55f, 1f}, android.graphics.Shader.TileMode.CLAMP));
                 c.drawRoundRect(r, rad, rad, p);
                 p.setShader(null);
                 p.setStyle(Paint.Style.STROKE);

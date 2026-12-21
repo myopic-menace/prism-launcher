@@ -12,7 +12,14 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** Bottom sheet with a grabber, title and a scrolling body. */
+/**
+ * Duskfall sheets and dialogs (section 10). By default an anchored, full-width bottom sheet with a
+ * handle (22dp top corners), for quick actions, editing and settings; it scrolls above the
+ * keyboard and can be dragged down by its handle. {@link #centered} makes a centred dialog for
+ * confirmations and destructive choices (14dp corners, no handle, no drag). Both sit over the
+ * screen dimmed and blurred by 5dp, have no X button, close with Back or a tap outside, and keep
+ * Cancel visible where they ask for something.
+ */
 public class Sheet extends Pane {
     private final View scrim;
     private final LinearLayout card;
@@ -42,11 +49,24 @@ public class Sheet extends Pane {
         }
     }
 
+    /** True for a centred dialog (a confirmation or a destructive choice). */
+    private final boolean center;
+
     public Sheet(Context c, String title) {
+        this(c, title, false);
+    }
+
+    /** A centred dialog: for confirmations, consequential decisions and destructive actions. */
+    static Sheet centered(Context c, String title) {
+        return new Sheet(c, title, true);
+    }
+
+    Sheet(Context c, String title, boolean center) {
         super(c, SHEET);
+        this.center = center;
         slop = ViewConfiguration.get(c).getScaledTouchSlop();
         scrim = new View(c);
-        scrim.setBackgroundColor(pal.disc ? 0x8002040E : 0x66000000);
+        scrim.setBackgroundColor(pal.disc ? pal.scrim : 0x66000000);
         scrim.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -57,11 +77,10 @@ public class Sheet extends Pane {
 
         card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
-        float r = Util.dpf(c, Aurora.R_SHEET);
+        float r = Util.dpf(c, center ? Aurora.R_CARD : Aurora.R_SHEET);
         if (pal.night) {
-            // frosted glass, like every other panel, dense enough to read on
-            // Northlight: blue frosted glass over the blurred screen below; otherwise frosted glass, dense enough to read on
-            if (pal.disc) card.setBackground(Aurora.panel(c, r, true));
+            // Duskfall: the raised surface with the sheet's dense fill, square at the bottom edge
+            if (pal.disc) card.setBackground(Aurora.panel(c, r, !center));
             else card.setBackground(new GlassDrawable(0xF0161A22, pal.cardStroke, Util.dpf(c, 0.8f), r).frosted().squareBottom());
         } else {
             GradientDrawable bg = new GradientDrawable();
@@ -71,7 +90,11 @@ public class Sheet extends Pane {
             card.setBackground(bg);
         }
         card.setClickable(true);
-        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(-1, -2, center ? Gravity.CENTER : Gravity.BOTTOM);
+        if (center) {
+            clp.leftMargin = clp.rightMargin = Util.dp(c, Aurora.PAD_DP + 4);
+            card.setPadding(0, Util.dp(c, 10), 0, Util.dp(c, 12));
+        }
         addView(card, clp);
 
         View grab = new View(c);
@@ -79,10 +102,11 @@ public class Sheet extends Pane {
         LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(Util.dp(c, pal.disc ? 44 : 36), Util.dp(c, 5));
         glp.gravity = Gravity.CENTER_HORIZONTAL;
         glp.topMargin = Util.dp(c, 10);
-        card.addView(grab, glp);
+        grab.setContentDescription("Drag down to close");
+        if (!center) card.addView(grab, glp);
 
         if (pal.disc) {
-            // Moonglass: the sheet's title in the card-title style (Bai Jamjuree 600, 19sp, white)
+            // Duskfall: the sheet's title as a card heading (Jost 500, capitals, tracked 0.16em)
             titleView = Aurora.heading(c, title == null ? "" : title);
         } else {
             titleView = Ui.text(c, title == null ? "" : title, 17f, pal.text, Ui.semibold());
@@ -99,7 +123,7 @@ public class Sheet extends Pane {
         body.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(body, new FrameLayout.LayoutParams(-1, -2));
         card.addView(scroll, new LinearLayout.LayoutParams(-1, -2));
-        card.setPadding(0, 0, 0, Util.dp(c, 12));
+        if (!center) card.setPadding(0, 0, 0, Util.dp(c, 12));
         setVisibility(INVISIBLE);
     }
 
@@ -114,8 +138,8 @@ public class Sheet extends Pane {
         int i = layer.indexOfChild(this);
         View under = i > 0 ? layer.getChildAt(i - 1) : null;
         if (under == null) return;
-        // Moonglass: the screen under a sheet is blurred by about 38dp, so the glass reads as frosted
-        float r = Util.dpf(getContext(), 38f);
+        // Duskfall: the screen under a sheet or dialog is dimmed and blurred by 5dp
+        float r = Util.dpf(getContext(), 5f);
         under.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP));
         frosted = under;
     }
@@ -153,12 +177,23 @@ public class Sheet extends Pane {
 
     @Override
     protected void applyInsets() {
+        if (center) {
+            // a dialog stays clear of the keyboard and the system bars
+            setPadding(insetLeft, insetTop, insetRight, Math.max(insetBottom, insetIme));
+            return;
+        }
         card.setPadding(insetLeft, 0, insetRight, Math.max(insetBottom, insetIme) + Util.dp(getContext(), 12));
     }
 
     @Override
     protected void setShowProgress(float p) {
         scrim.setAlpha(Util.clamp(p, 0f, 1f));
+        if (center) {
+            // a dialog fades in and rises the last 24dp; with less motion it is simply there
+            card.setAlpha(Util.clamp(p, 0f, 1f));
+            card.setTranslationY((1f - p) * Util.dpf(getContext(), Moon.RISE_DP));
+            return;
+        }
         card.setTranslationY((1f - p) * (card.getHeight() > 0 ? card.getHeight() : getHeight()));
     }
 
@@ -172,7 +207,7 @@ public class Sheet extends Pane {
                 startTy = card.getTranslationY();
                 break;
             case MotionEvent.ACTION_MOVE:
-                if (!dragging && inCard(e) && e.getRawY() - downY > slop && scroll.getScrollY() == 0) {
+                if (!center && !dragging && inCard(e) && e.getRawY() - downY > slop && scroll.getScrollY() == 0) {
                     dragging = true;
                     downY = e.getRawY() - 0;
                     vt = VelocityTracker.obtain();

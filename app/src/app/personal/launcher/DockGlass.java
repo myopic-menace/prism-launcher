@@ -29,10 +29,11 @@ final class DockGlass {
         if (style == Prefs.DOCK_HIDDEN) return null;
         float f = Util.clamp(p.dockStrength() / 60f, 0f, 1.67f);
         float stroke = Util.dpf(c, 0.8f), rad = Util.dpf(c, 32f);
-        if (style == Prefs.DOCK_PANEL) {
-            // Moonglass: the standard's nav glass (Frosted Satin, 21% edge, inner line, 40dp corners); the wallpaper shows through
-            return new GlassDrawable(a(Aurora.GLASS_TOP, f), a(Aurora.EDGE, f), Util.dpf(c, 1f), Util.dpf(c, Aurora.R_NAV))
-                    .moonglass(a(Aurora.GLASS_BOTTOM, f), Util.dpf(c, Aurora.INNER_DP)).frosted();
+        if (style == Prefs.DOCK_PANEL || (style == Prefs.DOCK_MATCH && p.glassLook() == IconStore.LOOK_DUSKFALL && IconStore.layered())) {
+            // Duskfall: a raised navigation surface, 14dp corners, #0A0E18 (nothing is blurred behind
+            // it on Home); the strength setting still scales it
+            return new GlassDrawable(a(Aurora.GLASS_SOLID, f), a(Aurora.EDGE, f), Util.dpf(c, 1f), Util.dpf(c, Aurora.R_NAV))
+                    .moonglass(a(Aurora.GLASS_SOLID, f), Util.dpf(c, Aurora.INNER_DP)).frosted();
         }
         int look = style == Prefs.DOCK_CLASSIC || !IconStore.layered() ? IconStore.LOOK_SMOKED : p.glassLook();
         switch (look) {

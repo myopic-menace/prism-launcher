@@ -86,8 +86,8 @@ public final class Gfx {
 
     /** A filled accent shape: the gradient left to right, or the flat accent. */
     public static android.graphics.drawable.Drawable accentFill(Context c, Pal p, float radiusPx) {
-        // Moonglass: the main button and the current choice are filled with the palette gradient (ink
-        // text on it); on Prism's own screens the shimmer crosses it, on Home it stays still
+        // Duskfall: primary actions and active markers take the gradient, with ink text on it; on
+        // Prism's own screens the primary button also has its soft accent shadow
         if (p.disc) return Aurora.fill(radiusPx);
         if (p.night) return Aurora.thickDrawable(radiusPx);
         if (!gradientOn()) return round(p.accent, radiusPx);
@@ -96,8 +96,9 @@ public final class Gfx {
         return g;
     }
 
+    /** The primary button's fill: Duskfall buttons have 12dp corners. */
     public static android.graphics.drawable.Drawable accentPill(Context c, Pal p) {
-        return accentFill(c, p, Util.dpf(c, 100));
+        return accentFill(c, p, Util.dpf(c, p.night ? Aurora.R_BTN : 100));
     }
 
     /** A horizontal accent shader between two x positions, for things drawn by hand. */

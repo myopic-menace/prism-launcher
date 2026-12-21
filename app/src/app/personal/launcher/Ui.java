@@ -33,7 +33,7 @@ public final class Ui {
         }
     }
 
-    // weights of the interface font (Bai Jamjuree: see Fonts)
+    // weights of the interface font (Jost: see Fonts)
     public static Typeface semibold() {
         return Fonts.ui(600);
     }
@@ -43,7 +43,7 @@ public final class Ui {
     }
 
     public static Typeface bold() {
-        return Fonts.ui(600); // Moonglass: 400 to 600 for interface text
+        return Fonts.ui(600); // Duskfall: 500 to 600 for labels and actions
     }
 
     public static TextView text(Context c, CharSequence s, float sp, int color, Typeface tf) {
@@ -74,7 +74,7 @@ public final class Ui {
         return v;
     }
 
-    /** Moonglass press for any view: it dips to 96% and eases back in 0.3s; does not consume events. */
+    /** Duskfall press for any view: it grows to 104.5% over 0.16s and eases back; does not consume events. */
     public static void pressable(final View v) {
         Moon.press(v);
     }
@@ -119,7 +119,7 @@ public final class Ui {
         @Override
         protected void onDraw(Canvas canvas) {
             float cx = getWidth() / 2f, cy = getHeight() / 2f;
-            float sc = 1f - 0.04f * press; // Moonglass: a pressed control dips to 96%
+            float sc = 1f + (Moon.PRESS_SCALE - 1f) * press; // Duskfall: a pressed control grows to 104.5%
             canvas.save();
             canvas.scale(sc, sc, cx, cy);
             if (circleBg) {
@@ -142,7 +142,12 @@ public final class Ui {
             if (pressAnim != null) pressAnim.cancel();
             ValueAnimator va = ValueAnimator.ofFloat(press, to);
             pressAnim = va;
-            va.setDuration(Moon.PRESS_MS);
+            if (!Moon.motion()) {
+                press = 0f; // reduced motion: no scale
+                invalidate();
+                return;
+            }
+            va.setDuration(to > 0f ? Moon.PRESS_MS : 240);
             va.setInterpolator(Moon.FLOAT);
             va.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
                 @Override
@@ -214,7 +219,7 @@ public final class Ui {
         private android.graphics.Shader auroraShader;
         private float auroraW = -1;
 
-        /** Moonglass: the palette gradient fills the track when on, white 10% with a white 30% edge when off, white thumb. */
+        /** Duskfall: the original 54 x 32 switch: white knob, muted track when off, periwinkle to lilac when on. */
         public IosSwitch aurora() {
             aurora = true;
             return this;
@@ -231,13 +236,15 @@ public final class Ui {
                 invalidate();
                 return;
             }
-            ValueAnimator va = ValueAnimator.ofFloat(t, v ? 1f : 0f);
-            // Moonglass: the knob floats across in 0.38s, and a spark rings the switch as it turns on
-            va.setDuration(aurora ? 380 : 220);
-            if (aurora) {
-                va.setInterpolator(Moon.FLOAT);
-                if (v) Moon.spark(this, getHeight() / 2f);
+            if (aurora && !Moon.motion()) {
+                t = v ? 1f : 0f; // reduced motion: the final state at once
+                invalidate();
+                return;
             }
+            ValueAnimator va = ValueAnimator.ofFloat(t, v ? 1f : 0f);
+            // Duskfall: the knob glides across in 0.24s on the glide curve; no spark, no bounce
+            va.setDuration(aurora ? 240 : 220);
+            if (aurora) va.setInterpolator(Moon.FLOAT);
             va.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
                 @Override
                 public void onAnimationUpdate(ValueAnimator a) {
@@ -250,7 +257,7 @@ public final class Ui {
 
         @Override
         protected void onMeasure(int w, int h) {
-            setMeasuredDimension(Util.dp(getContext(), aurora ? 56 : 51), Util.dp(getContext(), aurora ? 32 : 31));
+            setMeasuredDimension(Util.dp(getContext(), aurora ? 54 : 51), Util.dp(getContext(), aurora ? 32 : 31));
         }
 
         @Override
@@ -294,22 +301,15 @@ public final class Ui {
 
         private void drawAurora(Canvas c, float w, float h) {
             Paint p = paint;
-            float half = Util.dpf(getContext(), 0.5f);
             p.setStyle(Paint.Style.FILL);
             p.setShader(null);
-            p.setColor(offColor);
+            p.setColor(Aurora.TRACK);
             c.drawRoundRect(track, h / 2f, h / 2f, p);
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(Util.dpf(getContext(), 1f));
-            p.setColor(Util.withAlpha(0xFFFFFFFF, Math.round(0x4D * (1f - t))));
-            track.inset(half, half);
-            c.drawRoundRect(track, h / 2f - half, h / 2f - half, p);
-            track.set(0, 0, w, h);
-            p.setStyle(Paint.Style.FILL);
             if (t > 0f) {
                 if (auroraShader == null || auroraW != w) {
                     auroraW = w;
-                    auroraShader = Aurora.thick(0, w);
+                    auroraShader = new android.graphics.LinearGradient(0, 0, w, 0, Aurora.A2, Aurora.A3,
+                            android.graphics.Shader.TileMode.CLAMP);
                 }
                 p.setColor(0xFFFFFFFF);
                 p.setShader(auroraShader);

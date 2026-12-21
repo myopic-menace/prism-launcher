@@ -71,19 +71,18 @@ final class GlassDrawable extends Drawable {
         return this;
     }
 
-    /** Moonglass glass in the current palette: the satin body at 55% to 66% over whatever is behind. */
+    /** Duskfall's raised surface over the backdrop (#050810 at 38%). */
     static GlassDrawable moon(android.content.Context c, float radiusDp) {
         return new GlassDrawable(Aurora.GLASS_TOP, Aurora.EDGE, Util.dpf(c, 1f), Util.dpf(c, radiusDp)).moonglass(Aurora.GLASS_BOTTOM, Util.dpf(c, Aurora.INNER_DP));
     }
 
     /**
-     * Moonglass glass for text that sits on Home, over the wallpaper: nothing can be blurred behind a
-     * widget there, so it takes the standard's no-blur glass, #111522 (90% at the top to 94% at the
-     * bottom), with the same sheen, edge and lines. White and muted text keep 4.5:1 or better even
-     * over a white wallpaper.
+     * Duskfall's raised surface for things on Home, over the wallpaper: nothing can be blurred
+     * behind them there, so they take the standard's no-blur fill, #0A0E18, with the same shading.
+     * White and secondary text keep 4.5:1 or better over any wallpaper.
      */
     static GlassDrawable home(android.content.Context c, float radiusDp) {
-        return new GlassDrawable(0xE6111522, Aurora.EDGE, Util.dpf(c, 1f), Util.dpf(c, radiusDp)).moonglass(0xF0111522,
+        return new GlassDrawable(Aurora.GLASS_SOLID, Aurora.EDGE, Util.dpf(c, 1f), Util.dpf(c, radiusDp)).moonglass(Aurora.GLASS_SOLID,
                 Util.dpf(c, Aurora.INNER_DP));
     }
 
@@ -201,44 +200,23 @@ final class GlassDrawable extends Drawable {
         c.drawRoundRect(r, rad, rad, glint);
     }
 
+    private Raised raised;
+
+    /**
+     * Duskfall's raised surface (see {@link Raised}) in this panel's fill: the shadow stack, the
+     * 145-degree sheen and the inset edges.
+     */
     private void drawMoon(Canvas c, Rect b, float rad) {
         int w = b.width(), h = b.height();
-        if (h != sheenH || w != sheenW) {
-            sheenH = h;
-            sheenW = w;
-            fill.setShader(new LinearGradient(0, b.top, 0, b.bottom, fill.getColor(), fillBottom, Shader.TileMode.CLAMP));
-            // 150 degrees: from the top left toward the bottom right, mostly downward
-            sheen.setShader(new LinearGradient(b.left, b.top, b.left + h * 0.5f, b.top + h * 0.866f,
-                    new int[]{0x21FFFFFF, 0x08FFFFFF, 0x08FFFFFF}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+        if (raised == null) {
+            raised = new Raised(radius, fill.getColor(), strokeW);
+            if (squareBottom) raised.squareBottom();
         }
-        c.drawRoundRect(r, rad, rad, fill);
-        c.drawRoundRect(r, rad, rad, sheen);
-        float one = Math.max(1f, innerInset / 6f);
-        // the line inside the top, between the corners
-        line.setStyle(Paint.Style.FILL);
-        line.setColor(Aurora.TOPLINE);
-        c.drawRect(b.left + rad, b.top + one, b.right - rad, b.top + 2 * one, line);
-        // the inner line, 6dp inside the edge
-        float in = innerInset;
-        if (w > 4 * in && h > 4 * in) {
-            ir.set(b.left + in, b.top + in, b.right - in, b.bottom - in);
-            if (squareBottom) ir.bottom = b.bottom + rad;
-            float irad = Math.max(rad - in, Math.min(rad, 4f * one));
-            line.setStyle(Paint.Style.STROKE);
-            line.setStrokeWidth(one);
-            line.setColor(Aurora.INNER);
-            c.drawRoundRect(ir, irad, irad, line);
-        }
-        c.drawRoundRect(r, rad, rad, stroke);
-        if (!frost || !LauncherApp.I.prefs.tilt()) return;
-        ensureShaders(w, h);
-        float lx = b.left + w * (0.5f - 0.42f * Tilt.I.x);
-        float ly = b.top + h * (0.18f - 0.30f * Tilt.I.y);
-        m.setTranslate(lx, ly);
-        spotShader.setLocalMatrix(m);
-        glintShader.setLocalMatrix(m);
-        c.drawRoundRect(r, rad, rad, spot);
-        c.drawRoundRect(r, rad, rad, glint);
+        raised.setCallback(getCallback());
+        raised.setBounds(b);
+        raised.draw(c);
+        // no tilt light here: Duskfall keeps one neutral sheen and allows no concentrated
+        // highlights or bright rims (the tilt setting still moves icon depth)
     }
 
     @Override
@@ -247,7 +225,8 @@ final class GlassDrawable extends Drawable {
         float rad = Math.min(radius, Math.min(b.width(), b.height()) / 2f);
         if (squareBottom) o.setRoundRect(b.left, b.top, b.right, b.bottom + Math.round(rad), rad);
         else o.setRoundRect(b, rad);
-        o.setAlpha(Math.max(0.2f, android.graphics.Color.alpha(fill.getColor()) / 255f));
+        // Duskfall surfaces draw their own shadows: no system elevation shadow on top
+        o.setAlpha(moon ? 0f : Math.max(0.2f, android.graphics.Color.alpha(fill.getColor()) / 255f));
     }
 
     @Override

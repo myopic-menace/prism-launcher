@@ -766,7 +766,7 @@ public class ReaderView extends Pane {
             TextView open = Ui.text(c, "Open in Browser", 16f, pal.onAccent, Ui.semibold());
             open.setGravity(Gravity.CENTER);
             // the palette fill, held still: the reading page stays calm (no shimmer here)
-            open.setBackground(aurora() || pal.disc ? Aurora.stillFill(Util.dpf(c, 100)) : Gfx.accentPill(c, pal));
+            open.setBackground(aurora() || pal.disc ? Aurora.stillFill(Util.dpf(c, Aurora.R_BTN)) : Gfx.accentPill(c, pal));
             open.setOnClickListener(new OnClickListener() {
                 @Override
                 public void onClick(View v) {
