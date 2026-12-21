@@ -12,7 +12,8 @@ import java.util.List;
 
 /** Grid of fixed cells. Child views carry their HomeItem in the tag. */
 public class CellLayout extends ViewGroup {
-    public final int cols, rows;
+    public int cols;
+    public final int rows;
     private boolean animateNext;
     private int hx = -1, hy = -1, hsx = 1, hsy = 1;
     private boolean hoverOk, hoverFolder;
@@ -29,6 +30,13 @@ public class CellLayout extends ViewGroup {
         setClipChildren(false);
         setClipToPadding(false);
         widgetInset = Util.dp(c, 5);
+    }
+
+    /** Changes the number of columns (the dock follows Home's). */
+    public void setCols(int n) {
+        if (n == cols) return;
+        cols = n;
+        requestLayout();
     }
 
     public int cellW() {

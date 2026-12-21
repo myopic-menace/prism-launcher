@@ -16,8 +16,10 @@ import java.util.List;
 
 /** Home screen layout: pages of a fixed grid plus a dock. Persisted as JSON. */
 public final class HomeModel {
-    public static final int DOCK_SLOTS = 4;
+    /** The columns a layout was made for when none were recorded: the only dock size before 5.2.2. */
+    private static final int DEFAULT_COLS = 4;
 
+    /** Columns on Home; the dock has as many slots. */
     public static int cols() {
         return LauncherApp.I.prefs.homeCols();
     }
@@ -169,7 +171,7 @@ public final class HomeModel {
     }
 
     public boolean isFree(int page, int cx, int cy, int sx, int sy, HomeItem ignore) {
-        int cols = page == HomeItem.DOCK ? DOCK_SLOTS : cols();
+        int cols = cols();
         int rows = page == HomeItem.DOCK ? 1 : rows();
         if (cx < 0 || cy < 0 || cx + sx > cols || cy + sy > rows) return false;
         if (page >= 0 && cy < reserved(page)) return false;
@@ -183,7 +185,7 @@ public final class HomeModel {
 
     /** First free spot on a page scanning row by row, or null. */
     public int[] findFree(int page, int sx, int sy, HomeItem ignore) {
-        int cols = page == HomeItem.DOCK ? DOCK_SLOTS : cols();
+        int cols = cols();
         int rows = page == HomeItem.DOCK ? 1 : rows();
         for (int y = 0; y + sy <= rows; y++) {
             for (int x = 0; x + sx <= cols; x++) {
@@ -254,7 +256,7 @@ public final class HomeModel {
 
     /** Free single cells on a page (or the dock), counting cells the moving items would leave. */
     public int freeCells(int page, List<HomeItem> moving) {
-        int cols = page == HomeItem.DOCK ? DOCK_SLOTS : cols();
+        int cols = cols();
         int rows = page == HomeItem.DOCK ? 1 : rows();
         int n = 0;
         for (int y = 0; y < rows; y++) {
@@ -499,6 +501,77 @@ public final class HomeModel {
         return a.cx < b.cx + b.sx && b.cx < a.cx + a.sx && a.cy < b.cy + b.sy && b.cy < a.cy + a.sy;
     }
 
+    /**
+     * Rearranges Home when the number of columns changed: blocks that ran the full width still do,
+     * and icons laid out one after another flow into the new rows. A page with gaps left between
+     * its icons keeps its cells. Does nothing while the columns are the ones the layout was made for.
+     */
+    public void regrid() {
+        int cols = cols(), old = LauncherApp.I.prefs.getInt("home_grid", DEFAULT_COLS);
+        if (cols == old) return;
+        LauncherApp.I.prefs.putInt("home_grid", cols);
+        for (int p = pageCount() - 1; p >= 0; p--) {
+            List<HomeItem> icons = new ArrayList<HomeItem>();
+            int width = old;
+            for (HomeItem i : items) {
+                if (i.page != p) continue;
+                width = Math.max(width, i.cx + i.sx);
+                if (!i.isBlock()) icons.add(i);
+            }
+            Collections.sort(icons, ORDER);
+            boolean flow = !icons.isEmpty() && unbroken(p, icons, width);
+            for (HomeItem i : items) {
+                if (i.page != p || !i.isBlock()) continue;
+                if (i.cx == 0 && i.sx == old) i.sx = cols;
+                i.sx = Math.min(i.sx, cols);
+                i.cx = Math.min(i.cx, cols - i.sx);
+            }
+            if (flow) flow(p, icons, cols);
+        }
+        reflow();
+    }
+
+    /** True when no cell is empty between the first of these icons and the last, reading row by row. */
+    private boolean unbroken(int page, List<HomeItem> icons, int width) {
+        HomeItem a = icons.get(0), b = icons.get(icons.size() - 1);
+        for (int n = a.cy * width + a.cx; n < b.cy * width + b.cx; n++) {
+            if (itemAt(page, n % width, n / width, null) == null) return false;
+        }
+        return true;
+    }
+
+    /** Places icons in order in a page's free cells, starting where the first one is. */
+    private void flow(int page, List<HomeItem> icons, int cols) {
+        int rows = rows(), n = icons.get(0).cy * cols + Math.min(icons.get(0).cx, cols - 1);
+        // out of the way first (below the grid, still in order); any left there go to another page
+        for (int k = 0; k < icons.size(); k++) {
+            icons.get(k).cx = 0;
+            icons.get(k).cy = rows + k;
+        }
+        for (HomeItem i : icons) {
+            while (n < rows * cols && !isFree(page, n % cols, n / cols, 1, 1, null)) n++;
+            if (n >= rows * cols) return;
+            i.cx = n % cols;
+            i.cy = n / cols;
+        }
+    }
+
+    /** Closes the dock up when it has fewer slots than it had; returns the icons it has no room for. */
+    private List<HomeItem> fitDock() {
+        List<HomeItem> dock = new ArrayList<HomeItem>();
+        boolean over = false;
+        for (HomeItem i : items) {
+            if (!i.isDock()) continue;
+            dock.add(i);
+            if (i.cx >= cols()) over = true;
+        }
+        if (!over) return new ArrayList<HomeItem>();
+        Collections.sort(dock, ORDER);
+        int n = Math.min(dock.size(), cols());
+        for (int k = 0; k < n; k++) dock.get(k).cx = k;
+        return new ArrayList<HomeItem>(dock.subList(n, dock.size()));
+    }
+
     /** Fits every item into the current grid; whatever no longer fits moves to the first page with room. */
     public void reflow() {
         int cols = cols(), rows = rows();
@@ -541,6 +614,7 @@ public final class HomeModel {
             }
             (ok ? keep : move).add(it);
         }
+        move.addAll(fitDock());
         items.removeAll(move);
         // big things first so small ones fill the gaps
         Collections.sort(move, new Comparator<HomeItem>() {
@@ -644,7 +718,7 @@ public final class HomeModel {
         int slot = 0;
         for (AppEntry e : dock) {
             if (e == null || findApp(e) != null) continue;
-            if (slot >= DOCK_SLOTS) break;
+            if (slot >= cols()) break;
             items.add(HomeItem.forApp(e, HomeItem.DOCK, slot++, 0));
         }
         AppEntry[] page = new AppEntry[]{

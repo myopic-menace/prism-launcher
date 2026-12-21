@@ -285,22 +285,21 @@ public final class Rows {
         public void select(int i) {
             selected = i;
             android.animation.ValueAnimator va = android.animation.ValueAnimator.ofFloat(anim, i);
-            // Duskfall: the underline stretches toward the choice for 240ms and settles for 240ms;
-            // a quick second tap retargets from wherever it is
+            // Duskfall: the underline slides to the choice, its length never changing; a quick
+            // second tap retargets from wherever it is
             if (pal.disc) {
-                fromL = curL;
-                fromR = curR;
+                fromX = lineX;
+                if (travel != null) travel.cancel();
                 if (!Moon.motion()) {
                     anim = i;
                     t = 1f;
                     invalidate();
                     return;
                 }
-                if (travel != null) travel.cancel();
                 android.animation.ValueAnimator tv = android.animation.ValueAnimator.ofFloat(0f, 1f);
                 travel = tv;
-                tv.setDuration(Moon.SLIDE_MS);
-                tv.setInterpolator(new android.view.animation.LinearInterpolator());
+                tv.setDuration(Moon.TAB_MS);
+                tv.setInterpolator(Moon.FLOAT);
                 t = 0f;
                 anim = i;
                 tv.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
@@ -369,16 +368,16 @@ public final class Rows {
             }
         }
 
-        /** Travel: 0 to 1 over 480ms; the underline's edges it started from and where they are now. */
-        private float t = 1f, fromL = -1, fromR = -1, curL = -1, curR = -1;
+        /** Travel, 0 to 1; the underline's centre where it started from and where it is now. */
+        private float t = 1f, fromX = -1, lineX = -1;
         private android.animation.ValueAnimator travel;
         private android.graphics.Shader lineShader;
         private float lineL = -1, lineR = -1;
 
         /**
          * Duskfall's Day / Week / Month control: the choices as text (the chosen one in the content
-         * colour, the others secondary) over a 3dp gradient underline that travels to the choice,
-         * its leading edge first. No pill, no chosen tile, nothing shifts.
+         * colour, the others secondary) over a 3dp gradient underline that slides to the choice
+         * at a constant length. No pill, no chosen tile, nothing shifts.
          */
         private void drawOpen(Canvas c) {
             Context ctx = getContext();
@@ -397,21 +396,9 @@ public final class Rows {
                 paint.setColor(on ? Aurora.TITLE : Aurora.SUB);
                 c.drawText(labels[i], sw * (i + 0.5f), base, paint);
             }
-            // the underline: as wide as the chosen word (at least 20dp), 3dp tall, under the text
-            paint.setTypeface(Fonts.jost(500));
-            float tw = Math.max(Util.dpf(ctx, 20f), paint.measureText(labels[sel]));
-            float toL = sw * (sel + 0.5f) - tw / 2f, toR = toL + tw;
-            if (fromL < 0 || t >= 1f) {
-                curL = toL;
-                curR = toR;
-            } else {
-                // the edge nearest the destination leads (0 to 240ms), the other follows (240 to 480ms)
-                float lead = Moon.FLOAT.getInterpolation(Math.min(1f, t * 2f));
-                float follow = Moon.FLOAT.getInterpolation(Math.max(0f, t * 2f - 1f));
-                boolean right = toL > fromL;
-                curL = fromL + (toL - fromL) * (right ? follow : lead);
-                curR = fromR + (toR - fromR) * (right ? lead : follow);
-            }
+            // the underline: 28dp for every choice, 3dp tall, under the text
+            float toX = sw * (sel + 0.5f), half = Util.dpf(ctx, 14f);
+            lineX = fromX < 0 || t >= 1f ? toX : fromX + (toX - fromX) * t;
             float lh = Util.dpf(ctx, 3f), y = h - Util.dpf(ctx, 8f);
             if (lineShader == null || lineL != 0 || lineR != w) {
                 lineL = 0;
@@ -420,7 +407,7 @@ public final class Rows {
             }
             paint.setShader(lineShader);
             paint.setColor(0xFFFFFFFF);
-            rf.set(curL, y, Math.max(curL + lh, curR), y + lh);
+            rf.set(lineX - half, y, lineX + half, y + lh);
             c.drawRoundRect(rf, lh / 2f, lh / 2f, paint);
             paint.setShader(null);
         }

@@ -118,6 +118,9 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         scroll.setClipToPadding(false);
         list = new LinearLayout(c);
         list.setOrientation(LinearLayout.VERTICAL);
+        // a few apps sit in the middle of the room there is, within reach; more than fit scroll as usual
+        scroll.setFillViewport(true);
+        list.setGravity(Gravity.CENTER_VERTICAL);
         scroll.addView(list, new FrameLayout.LayoutParams(-1, -2));
         body.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
 
@@ -540,6 +543,8 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         if (modeSep != null) modeSep.setVisibility(GONE);
         if ((!cats && chipCat >= 0) || mode == Prefs.DRAWER_ALPHA) chipCat = -1;
         boolean searching = query.length() > 0;
+        // search results stay at the top, so they don't move about as you type
+        list.setGravity(searching ? Gravity.TOP : Gravity.CENTER_VERTICAL);
         if (apps.isEmpty()) {
             chipScroll.setVisibility(GONE);
             TextView t = Ui.text(c, searching ? "No apps match “" + field.getText().toString().trim() + "”" : "No apps", 15f, pal.text2, null);
