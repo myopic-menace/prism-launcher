@@ -46,7 +46,9 @@ final class FolderView extends FrameLayout {
 
         card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Gfx.stroked(pal.night ? 0xEB151B28 : 0xF2FFFFFF, pal.night ? 0x38FFFFFF : pal.cardStroke, Util.dpf(c, 0.8f), Util.dpf(c, 32f)));
+        // Duskfall: the raised surface with the sheet's dense fill, as menus and sheets have
+        card.setBackground(pal.night ? Aurora.panel(c, Util.dpf(c, Aurora.R_CARD), false)
+                : Gfx.stroked(0xF2FFFFFF, pal.cardStroke, Util.dpf(c, 0.8f), Util.dpf(c, Aurora.R_CARD)));
         card.setClickable(true);
         card.setPadding(Util.dp(c, 8), Util.dp(c, 6), Util.dp(c, 8), Util.dp(c, 10));
 
@@ -54,6 +56,7 @@ final class FolderView extends FrameLayout {
         title.setGravity(Gravity.CENTER);
         title.setPadding(Util.dp(c, 12), Util.dp(c, 14), Util.dp(c, 12), Util.dp(c, 8));
         title.setClickable(true);
+        describeTitle();
         title.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -73,6 +76,10 @@ final class FolderView extends FrameLayout {
         rebuild();
     }
 
+    private void describeTitle() {
+        title.setContentDescription((folder.title == null ? "Folder" : folder.title) + ". Tap to rename");
+    }
+
     private void rename() {
         final Context c = getContext();
         Prompts.text(c, "Rename Folder", "Name", folder.title, "Save", new Prompts.TextCallback() {
@@ -81,6 +88,7 @@ final class FolderView extends FrameLayout {
                 if (t.length() == 0) return;
                 folder.title = t;
                 title.setText(t);
+                describeTitle();
                 s.model.save();
                 s.refreshFolderIcon(folder);
             }

@@ -1,12 +1,10 @@
 package app.personal.launcher;
 
 import android.content.Context;
-import android.graphics.Outline;
 import android.graphics.Rect;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -59,26 +57,24 @@ public class MenuOverlay extends FrameLayout {
         card.setBackground(pal.night
                 ? new GlassDrawable(Aurora.SHEET_FILL, Aurora.EDGE, Util.dpf(c, 1f), Util.dpf(c, Aurora.R_CARD))
                         .moonglass(Aurora.SHEET_FILL, Util.dpf(c, Aurora.INNER_DP)).frosted()
-                : Gfx.stroked(pal.surface, pal.cardStroke, Util.dpf(c, 0.7f), Util.dpf(c, 18f)));
-        card.setElevation(Util.dpf(c, 20f));
-        card.setClipToOutline(true);
-        card.setOutlineProvider(new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View v, Outline o) {
-                o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), Util.dpf(v.getContext(), 18f));
-            }
-        });
+                : Gfx.stroked(pal.surface, pal.cardStroke, Util.dpf(c, 0.7f), Util.dpf(c, Aurora.R_CARD)));
+        // wide and tall enough for its longest label at the phone's text size
+        int rowH = Util.dp(c, 48);
+        float widest = 0;
+        List<View> rows = new ArrayList<View>();
         for (int i = 0; i < entries.size(); i++) {
             final Entry e = entries.get(i);
-            if (i > 0) card.addView(Rows.divider(c, pal, 0));
+            if (i > 0) card.addView(Rows.divider(c, pal, 18, 18));
             LinearLayout row = new LinearLayout(c);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(Util.dp(c, 18), 0, Util.dp(c, 16), 0);
-            TextView t = Ui.ellipsized(c, e.label, 16f, e.destructive ? Rows.RED : pal.text, null, 1);
+            row.setPadding(Util.dp(c, 18), 0, Util.dp(c, 18), 0);
+            TextView t = Ui.ellipsized(c, e.label, 16f, e.destructive ? pal.danger : pal.text, null, 1);
+            widest = Math.max(widest, t.getPaint().measureText(e.label) + (e.plain || e.glyph == 0 ? 0 : Util.dp(c, 36)));
+            rowH = Math.max(rowH, t.getLineHeight() + Util.dp(c, 18));
             row.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
             if (!e.plain && e.glyph != 0) {
-                Ui.IconButton g = new Ui.IconButton(c, e.glyph, e.destructive ? Rows.RED : pal.text, 20f);
+                Ui.IconButton g = new Ui.IconButton(c, e.glyph, e.destructive ? pal.danger : pal.text, 20f);
                 g.setClickable(false);
                 LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(Util.dp(c, 24), Util.dp(c, 24));
                 glp.leftMargin = Util.dp(c, 12);
@@ -93,10 +89,14 @@ public class MenuOverlay extends FrameLayout {
                     if (e.action != null) e.action.run();
                 }
             });
-            card.addView(row, new LinearLayout.LayoutParams(-1, Util.dp(c, 48)));
+            card.addView(row);
+            rows.add(row);
         }
-        int cardW = Util.dp(c, 238);
-        int cardH = Util.dp(c, 48) * entries.size() + Math.max(0, entries.size() - 1);
+        for (View r : rows) r.setLayoutParams(new LinearLayout.LayoutParams(-1, rowH));
+        int cardW = Math.max(Util.dp(c, 238), Math.min((int) Math.ceil(widest) + Util.dp(c, 38),
+                c.getResources().getDisplayMetrics().widthPixels - Util.dp(c, 28)));
+        // the lines between the rows take room too, or the last row is cut short
+        int cardH = rowH * entries.size() + Util.dp(c, 1f) * Math.max(0, entries.size() - 1);
         int screenW = c.getResources().getDisplayMetrics().widthPixels;
         int screenH = c.getResources().getDisplayMetrics().heightPixels;
         int margin = Util.dp(c, 14);

@@ -242,8 +242,8 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
         });
         up.add(mute);
         addGroup(up);
-        body.addView(Rows.footer(c, pal, "Feeds refresh in the background at this interval. Android may delay "
-                + "background work to save battery. Saved articles are never removed. Articles containing a muted word are hidden and never notify."));
+        addFooter("Feeds refresh in the background at this interval. Android may delay "
+                + "background work to save battery. Saved articles are never removed. Articles containing a muted word are hidden and never notify.");
 
         if (!feeds.isEmpty()) {
             body.addView(Rows.sectionHeader(c, pal, feeds.size() == 1 ? "1 subscription" : feeds.size() + " subscriptions"));
@@ -269,7 +269,7 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
                     cg.add(r);
                 }
                 addGroup(cg);
-                body.addView(Rows.footer(c, pal, "Deleting a category keeps its feeds; they just become uncategorised."));
+                addFooter("Deleting a category keeps its feeds; they just become uncategorised.");
             }
         }
 
@@ -388,12 +388,49 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
         s.row(Glyphs.TRASH, "Delete Category", "Feeds are kept", true, new Runnable() {
             @Override
             public void run() {
-                db.renameCategory(cat, null);
-                String scope = LauncherApp.I.prefs.getString("feed_scope", "");
-                if (scope.equals("c:" + cat)) LauncherApp.I.prefs.putString("feed_scope", "");
+                deleteCategory(cat);
             }
         });
         s.show();
+    }
+
+    /** Takes a category apart, with Undo; its feeds stay. */
+    static void deleteCategory(final String cat) {
+        final FeedDb db = LauncherApp.I.feedDb;
+        final Prefs prefs = LauncherApp.I.prefs;
+        final String scope = prefs.getString("feed_scope", "");
+        final boolean on = scope.equals("c:" + cat);
+        LauncherApp.I.io.execute(new Runnable() {
+            @Override
+            public void run() {
+                final List<Feed> in = new ArrayList<Feed>();
+                for (Feed f : db.feeds()) if (cat.equals(f.category)) in.add(f);
+                if (on) prefs.putString("feed_scope", "");
+                db.renameCategory(cat, null);
+                LauncherApp.I.main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (HomeActivity.I == null) return;
+                        HomeActivity.I.toast("Deleted " + cat, "Undo", new Runnable() {
+                            @Override
+                            public void run() {
+                                LauncherApp.I.io.execute(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        if (on) prefs.putString("feed_scope", scope);
+                                        for (Feed f : in) {
+                                            Feed now = db.feed(f.id);
+                                            // left alone if it was given another category meanwhile
+                                            if (now != null && now.category == null) db.renameFeed(f.id, now.title, cat);
+                                        }
+                                    }
+                                });
+                            }
+                        }, null);
+                    }
+                });
+            }
+        });
     }
 
     private View feedRow(final Feed f) {
@@ -439,15 +476,20 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
         Util.tick(this);
     }
 
-    private void showFeed(final Feed f) {
-        final Context c = getContext();
+    private void showFeed(Feed f) {
+        showFeed(getContext(), f);
+    }
+
+    /** One feed's settings; also opened from its chip on the feed page. */
+    static void showFeed(final Context c, final Feed f) {
+        final Pal pal = HomeActivity.I.panePal;
         final FeedDb db = LauncherApp.I.feedDb;
         Sheet s = new Sheet(c, f.displayTitle());
         Rows.SwitchRow sw = new Rows.SwitchRow(c, pal, Glyphs.BELL, "Notifications", "Alert me about new articles", f.notify,
                 new Ui.IosSwitch.Listener() {
                     @Override
                     public void onChanged(boolean on) {
-                        if (on && getContext().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                        if (on && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                             HomeActivity.I.requestPerms(new String[]{Manifest.permission.POST_NOTIFICATIONS});
                         }
                         db.setNotify(f.id, on);
@@ -476,7 +518,7 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
         s.row(Glyphs.LIST, "Category", f.category == null || f.category.length() == 0 ? "None" : f.category, false, new Runnable() {
             @Override
             public void run() {
-                showCategory(f);
+                showCategory(c, f);
             }
         });
         s.row(Glyphs.CHECKALL, "Mark All as Read", null, false, new Runnable() {
@@ -502,7 +544,7 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
         s.row(Glyphs.TRASH, "Unsubscribe", null, true, new Runnable() {
             @Override
             public void run() {
-                Prompts.confirm(c, "Unsubscribe?", "“" + f.displayTitle() + "” and its articles will be removed from this device.",
+                Prompts.confirm(c, "Unsubscribe from " + f.displayTitle() + "?", "Its articles go too, except the ones you saved.",
                         "Unsubscribe", new Runnable() {
                             @Override
                             public void run() {
@@ -519,8 +561,7 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
         s.show();
     }
 
-    private void showCategory(final Feed f) {
-        final Context c = getContext();
+    private static void showCategory(final Context c, final Feed f) {
         final FeedDb db = LauncherApp.I.feedDb;
         Sheet s = new Sheet(c, "Category");
         for (final String cat : db.categories()) {
@@ -576,16 +617,20 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
                 Prompts.focus(f);
             }
         };
-        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-1, Util.dp(c, 50));
-        flp.setMargins(Util.dp(c, 16), Util.dp(c, 4), Util.dp(c, 16), Util.dp(c, 6));
+        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-1, Util.dp(c, Aurora.BTN_DP));
+        flp.setMargins(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 4), Util.dp(c, Aurora.PAD_DP), Util.dp(c, 10));
         s.body.addView(f, flp);
-        final TextView msg = Ui.text(c, "Paste a feed link, or just a website – the feed is found for you.", 13f, pal.text3, null);
-        msg.setPadding(Util.dp(c, 22), 0, Util.dp(c, 22), Util.dp(c, 10));
+        final TextView msg = Ui.text(c, "Paste a feed link, or just a website. The feed is found for you.", 13f, pal.text3, null);
+        msg.setPadding(Util.dp(c, Aurora.PAD_DP), 0, Util.dp(c, Aurora.PAD_DP), Util.dp(c, 14));
+        msg.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
         s.body.addView(msg, new LinearLayout.LayoutParams(-1, -2));
         final TextView go = Prompts.primaryButton(c, pal, "Add");
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, Util.dp(c, 50));
-        blp.setMargins(Util.dp(c, 16), 0, Util.dp(c, 16), Util.dp(c, 8));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, Util.dp(c, Aurora.BTN_DP));
+        blp.setMargins(Util.dp(c, Aurora.PAD_DP), 0, Util.dp(c, Aurora.PAD_DP), Util.dp(c, 4));
         s.body.addView(go, blp);
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, Util.dp(c, 48));
+        cl.setMargins(Util.dp(c, Aurora.PAD_DP), 0, Util.dp(c, Aurora.PAD_DP), 0);
+        s.body.addView(Prompts.cancel(c, pal, s), cl);
         final boolean[] busy = {false};
         final Runnable submit = new Runnable() {
             @Override
@@ -602,6 +647,7 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
                         try {
                             final FeedFetcher.Found found = FeedFetcher.discover(input);
                             final FeedDb db = LauncherApp.I.feedDb;
+                            final boolean had = db.feedByUrl(found.feedUrl) != null;
                             long id = db.addFeed(found.feedUrl, found.result.title, found.result.siteUrl, null, found.result.iconUrl);
                             Feed nf = db.feed(id);
                             if (nf != null) FeedSync.refreshFeed(getContext(), nf, false);
@@ -610,7 +656,8 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
                                 @Override
                                 public void run() {
                                     s.dismiss();
-                                    Util.toast(getContext(), "Added " + (found.result.title != null ? found.result.title : Util.host(found.feedUrl)));
+                                    Util.toast(getContext(), (had ? "You already follow " : "Added ")
+                                            + (found.result.title != null ? found.result.title : Util.host(found.feedUrl)));
                                 }
                             });
                         } catch (final Exception e) {
@@ -657,6 +704,7 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
                     Feed nf = db.feed(id);
                     if (nf != null) FeedSync.refreshFeed(getContext(), nf, false);
                     db.changed();
+                    Util.toast(getContext(), "Added " + (nf != null ? nf.displayTitle() : Util.host(found.feedUrl)));
                 } catch (final Exception e) {
                     LauncherApp.I.main.post(new Runnable() {
                         @Override
@@ -672,15 +720,21 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
     // ---------------------------------------------------------------- OPML
 
     @Override
-    public boolean onResult(final int req, int res, final Intent data) {
+    public boolean onResult(int req, int res, Intent data) {
+        return fileChosen(getContext(), req, res, data);
+    }
+
+    /** Imports or exports feeds once a file is chosen; also when Android closed Prism behind its file picker. */
+    static boolean fileChosen(Context c, final int req, int res, Intent data) {
         if (req != REQ_IMPORT && req != REQ_EXPORT) return false;
         if (res != android.app.Activity.RESULT_OK || data == null || data.getData() == null) return true;
         final Uri uri = data.getData();
-        final Context app = getContext().getApplicationContext();
+        final Context app = c.getApplicationContext();
         LauncherApp.I.net.execute(new Runnable() {
             @Override
             public void run() {
                 String message;
+                boolean refresh = false;
                 try {
                     FeedDb db = LauncherApp.I.feedDb;
                     if (req == REQ_IMPORT) {
@@ -699,7 +753,7 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
                         }
                         db.changed();
                         message = added == 0 ? "No new feeds found in that file" : "Imported " + added + (added == 1 ? " feed" : " feeds");
-                        if (added > 0) FeedSync.refreshAll(app, false);
+                        refresh = added > 0;
                     } else {
                         OutputStream out = app.getContentResolver().openOutputStream(uri, "wt");
                         try {
@@ -720,6 +774,8 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
                         Util.toast(app, m);
                     }
                 });
+                // said first: reading every new feed can take a while
+                if (refresh) FeedSync.refreshAll(app, false);
             }
         });
         return true;

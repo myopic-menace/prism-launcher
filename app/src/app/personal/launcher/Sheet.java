@@ -12,6 +12,10 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.WeakHashMap;
+
 /**
  * Duskfall sheets and dialogs (section 10). By default an anchored, full-width bottom sheet with a
  * handle (22dp top corners), for quick actions, editing and settings; it scrolls above the
@@ -67,6 +71,7 @@ public class Sheet extends Pane {
         slop = ViewConfiguration.get(c).getScaledTouchSlop();
         scrim = new View(c);
         scrim.setBackgroundColor(pal.disc ? pal.scrim : 0x66000000);
+        scrim.setContentDescription("Close");
         scrim.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -117,6 +122,7 @@ public class Sheet extends Pane {
         tlp.bottomMargin = Util.dp(c, 8);
         card.addView(titleView, tlp);
         titleView.setVisibility(title == null ? GONE : VISIBLE);
+        Rows.heading(titleView);
 
         scroll = new CappedScroll(c);
         body = new LinearLayout(c);
@@ -127,34 +133,104 @@ public class Sheet extends Pane {
         setVisibility(INVISIBLE);
     }
 
-    /** The layer under this sheet, blurred while it is open so the glass reads as frosted. */
-    private View frosted;
+    /** The layers under this sheet, blurred while it is open so the glass reads as frosted. */
+    private final List<View> frosted = new ArrayList<View>();
+
+    /**
+     * How many open sheets blur each layer. Counted, because one sheet often opens as another
+     * closes: the first one going away must not clear the screen behind the second.
+     */
+    private static final WeakHashMap<View, Integer> blurs = new WeakHashMap<View, Integer>();
+
+    private void frost(View v) {
+        frosted.add(v);
+        Integer n = blurs.get(v);
+        blurs.put(v, n == null ? 1 : n + 1);
+        if (n != null) return;
+        float r = Util.dpf(getContext(), 5f);
+        v.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP));
+    }
 
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         if (!pal.disc || !(getParent() instanceof android.view.ViewGroup)) return;
+        // Duskfall: the screen under a sheet or dialog is dimmed and blurred by 5dp. That is the
+        // nearest full screen (Home when nothing else is open), and any sheet still open on the way.
         android.view.ViewGroup layer = (android.view.ViewGroup) getParent();
-        int i = layer.indexOfChild(this);
-        View under = i > 0 ? layer.getChildAt(i - 1) : null;
-        if (under == null) return;
-        // Duskfall: the screen under a sheet or dialog is dimmed and blurred by 5dp
-        float r = Util.dpf(getContext(), 5f);
-        under.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP));
-        frosted = under;
+        for (int i = layer.indexOfChild(this) - 1; i >= 0; i--) {
+            View under = layer.getChildAt(i);
+            boolean leaving = under instanceof Pane && ((Pane) under).isClosing();
+            if (!leaving) frost(under);
+            if (!(under instanceof Sheet)) {
+                if (leaving) continue;
+                return;
+            }
+        }
+        if (HomeActivity.I != null && HomeActivity.I.surface != null) frost(HomeActivity.I.surface);
     }
 
     @Override
     protected void onDetachedFromWindow() {
-        if (frosted != null) {
-            frosted.setRenderEffect(null);
-            frosted = null;
+        for (View v : frosted) {
+            Integer n = blurs.get(v);
+            if (n != null && n > 1) {
+                blurs.put(v, n - 1);
+            } else {
+                blurs.remove(v);
+                v.setRenderEffect(null);
+            }
         }
+        frosted.clear();
         super.onDetachedFromWindow();
+    }
+
+    private Runnable after;
+
+    /** Runs once the sheet is gone, however it was closed. */
+    Sheet then(Runnable r) {
+        after = r;
+        return this;
+    }
+
+    @Override
+    public void onHidden() {
+        super.onHidden();
+        Runnable r = after;
+        after = null;
+        if (r != null) r.run();
+    }
+
+    /** The choices added with {@link #row}, and each one's icon (0 for none). */
+    private final List<LinearLayout> choices = new ArrayList<LinearLayout>();
+    private final List<Integer> icons = new ArrayList<Integer>();
+
+    /** When only some choices have an icon (a check mark on the current one), all the names still line up. */
+    private void alignChoices() {
+        boolean some = false, bare = false;
+        for (int g : icons) {
+            if (g != 0) some = true;
+            else bare = true;
+        }
+        if (!some || !bare) return;
+        for (int i = 0; i < choices.size(); i++) {
+            LinearLayout r = choices.get(i);
+            if (icons.get(i) == 0) {
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Util.dp(getContext(), 28), 1);
+                lp.rightMargin = Util.dp(getContext(), 14);
+                r.addView(new View(getContext()), 0, lp);
+            } else if (icons.get(i) == Glyphs.CHECK) {
+                r.setStateDescription("Selected");
+            }
+        }
+        icons.clear();
+        choices.clear();
     }
 
     public Sheet row(int glyph, String title, String sub, boolean destructive, final Runnable action) {
         LinearLayout r = Rows.row(getContext(), pal, glyph, title, sub, destructive);
+        choices.add(r);
+        icons.add(glyph);
         r.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -172,6 +248,7 @@ public class Sheet extends Pane {
     }
 
     public void show() {
+        alignChoices();
         HomeActivity.I.pushPane(this);
     }
 
@@ -203,13 +280,14 @@ public class Sheet extends Pane {
             case MotionEvent.ACTION_DOWN:
                 downY = e.getRawY();
                 dragging = false;
-                if (settle != null) settle.cancel();
-                startTy = card.getTranslationY();
                 break;
             case MotionEvent.ACTION_MOVE:
                 if (!center && !dragging && inCard(e) && e.getRawY() - downY > slop && scroll.getScrollY() == 0) {
                     dragging = true;
-                    downY = e.getRawY() - 0;
+                    // take the card from wherever it is, even still springing back from the last drag
+                    if (settle != null) settle.cancel();
+                    startTy = card.getTranslationY();
+                    downY = e.getRawY();
                     vt = VelocityTracker.obtain();
                     return true;
                 }
@@ -230,9 +308,9 @@ public class Sheet extends Pane {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_MOVE:
                 if (dragging) {
-                    float dy = Math.max(0f, e.getRawY() - downY);
-                    card.setTranslationY(startTy + dy);
-                    scrim.setAlpha(1f - Util.clamp(dy / Math.max(1, card.getHeight()), 0f, 1f));
+                    float ty = Math.max(0f, startTy + e.getRawY() - downY);
+                    card.setTranslationY(ty);
+                    scrim.setAlpha(1f - Util.clamp(ty / Math.max(1, card.getHeight()), 0f, 1f));
                 }
                 return true;
             case MotionEvent.ACTION_UP:

@@ -15,7 +15,8 @@ import android.widget.TextView;
 public final class Rows {
     private Rows() {}
 
-    public static final int RED = 0xFFFF453A;
+    /** Side padding inside a raised card: every row, setting and divider lines up on it. */
+    static final int IN_DP = 18;
 
     public interface Choice {
         void onChoice(int index);
@@ -77,7 +78,7 @@ public final class Rows {
         r.setGravity(Gravity.CENTER_VERTICAL);
         // Duskfall: 58dp rows inside a raised card, a 22dp single-colour line icon, titles in Jost 400
         r.setMinimumHeight(Util.dp(c, p.disc ? (sub == null ? Aurora.ROW_DP : 68) : (sub == null ? 52 : 60)));
-        r.setPadding(Util.dp(c, p.disc ? 18 : 16), Util.dp(c, p.disc ? 10 : 8), Util.dp(c, p.disc ? 18 : 16), Util.dp(c, p.disc ? 10 : 8));
+        r.setPadding(Util.dp(c, p.disc ? IN_DP : 16), Util.dp(c, p.disc ? 12 : 8), Util.dp(c, p.disc ? IN_DP : 16), Util.dp(c, p.disc ? 12 : 8));
         if (glyph != 0) {
             // Duskfall: single-colour line icons with no tile behind them, everywhere
             int bg = p.disc || p.night ? SKY_TILE : destructive ? Util.withAlpha(p.danger, 0x2E) : p.accentSoft;
@@ -89,11 +90,13 @@ public final class Rows {
         }
         LinearLayout col = new LinearLayout(c);
         col.setOrientation(LinearLayout.VERTICAL);
-        TextView t = Ui.ellipsized(c, title, p.disc ? 15f : 16f, destructive ? p.danger : p.text, p.disc ? Fonts.jost(400) : Ui.medium(), 1);
+        // with large text a line holds few words, so rows grow rather than cut the text off
+        boolean big = Ui.bigText(c);
+        TextView t = Ui.ellipsized(c, title, p.disc ? 15f : 16f, destructive ? p.danger : p.text, p.disc ? Fonts.jost(400) : Ui.medium(), big ? 2 : 1);
         t.setTag("title");
         col.addView(t);
         if (sub != null) {
-            TextView s = Ui.ellipsized(c, sub, 13f, p.text2, null, 2);
+            TextView s = Ui.ellipsized(c, sub, 13f, p.text2, null, big ? 6 : 2);
             s.setTag("sub");
             LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2);
             sl.topMargin = Util.dp(c, 2);
@@ -121,7 +124,7 @@ public final class Rows {
         } else {
             lp = new LinearLayout.LayoutParams(old != null ? old.width : -2, old != null ? old.height : -2);
         }
-        lp.leftMargin = Util.dp(row.getContext(), 10);
+        lp.leftMargin = Util.dp(row.getContext(), 14);
         row.addView(v, lp);
     }
 
@@ -140,12 +143,15 @@ public final class Rows {
         if (p.disc) {
             // Duskfall: an uppercase heading, Jost 500 12sp tracked 0.16em, in the secondary colour
             TextView v = Aurora.label(c, t, 12f);
-            v.setPadding(Util.dp(c, Aurora.PAD_DP + 4), Util.dp(c, 8), Util.dp(c, Aurora.PAD_DP), Util.dp(c, 12));
+            // on the same left edge as the page title and the cards
+            v.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 8), Util.dp(c, Aurora.PAD_DP), Util.dp(c, 12));
+            heading(v);
             return v;
         }
         TextView v = Ui.text(c, t.toUpperCase(), 12.5f, p.text3, Ui.semibold());
         v.setLetterSpacing(0.04f);
         v.setPadding(Util.dp(c, 32), Util.dp(c, 22), Util.dp(c, 16), Util.dp(c, 8));
+        heading(v);
         return v;
     }
 
@@ -167,17 +173,43 @@ public final class Rows {
 
     public static View footer(Context c, Pal p, String t) {
         TextView v = Ui.text(c, t, p.disc ? 13f : 12.5f, p.text3, null);
-        v.setPadding(Util.dp(c, p.disc ? Aurora.PAD_DP : 32), Util.dp(c, 8), Util.dp(c, 24), Util.dp(c, 4));
+        v.setPadding(Util.dp(c, p.disc ? Aurora.PAD_DP : 32), Util.dp(c, 8), Util.dp(c, p.disc ? Aurora.PAD_DP : 24), Util.dp(c, 4));
         v.setLineSpacing(0, 1.1f);
         return v;
     }
 
+    /**
+     * Adds the note that explains the card above it: close under that card, with the usual gap
+     * after it instead of before it, so it reads as that card's note and not the next one's title.
+     */
+    static void addFooter(LinearLayout list, Pal p, String t) {
+        Context c = list.getContext();
+        View above = list.getChildCount() == 0 ? null : list.getChildAt(list.getChildCount() - 1);
+        if (above instanceof Group) {
+            LinearLayout.LayoutParams al = (LinearLayout.LayoutParams) above.getLayoutParams();
+            al.bottomMargin = Util.dp(c, 6);
+            above.setLayoutParams(al);
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = Util.dp(c, Aurora.GAP_DP - 4);
+        list.addView(footer(c, p, t), lp);
+    }
+
+    /** Tells screen readers this text heads a section, so they can jump between sections. */
+    static void heading(View v) {
+        v.setAccessibilityHeading(true);
+    }
+
     public static View divider(Context c, Pal p, int leftDp) {
+        return divider(c, p, leftDp, p.disc ? IN_DP : 0);
+    }
+
+    static View divider(Context c, Pal p, int leftDp, int rightDp) {
         View d = new View(c);
         d.setBackgroundColor(p.divider);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Math.max(1, Util.dp(c, p.disc ? 1f : 0.5f)));
         lp.leftMargin = Util.dp(c, leftDp);
-        if (p.disc) lp.rightMargin = Util.dp(c, 16);
+        lp.rightMargin = Util.dp(c, rightDp);
         d.setLayoutParams(lp);
         return d;
     }
@@ -213,7 +245,7 @@ public final class Rows {
         }
 
         public Group add(View v, boolean withIcon) {
-            if (getChildCount() > 0) addView(divider(getContext(), pal, pal.disc ? 16 : withIcon ? dividerLeft : 16));
+            if (getChildCount() > 0) addView(divider(getContext(), pal, pal.disc ? IN_DP : withIcon ? dividerLeft : 16));
             addView(v, new LinearLayout.LayoutParams(-1, -2));
             return this;
         }
@@ -238,6 +270,97 @@ public final class Rows {
         return lp;
     }
 
+    /**
+     * A control drawn as one view that holds a value (a slider, a row of choices), described to
+     * screen readers the way Android's own slider is: its name, its value, and up or down to change it.
+     */
+    abstract static class Adjustable extends View {
+        Adjustable(Context c) {
+            super(c);
+            setFocusable(true);
+        }
+
+        /** What it sets ("Icon size"); null leaves the view's own description. */
+        abstract CharSequence spokenName();
+
+        abstract CharSequence spokenValue();
+
+        /** Moves one step up (+1) or down (-1); false when already at that end. */
+        abstract boolean step(int dir);
+
+        @Override
+        public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo i) {
+            super.onInitializeAccessibilityNodeInfo(i);
+            i.setClassName("android.widget.SeekBar");
+            if (spokenName() != null) i.setContentDescription(spokenName());
+            i.setStateDescription(spokenValue());
+            i.setClickable(false);
+            i.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD);
+            i.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD);
+        }
+
+        @Override
+        public boolean performAccessibilityAction(int action, android.os.Bundle args) {
+            int dir = action == android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD ? 1
+                    : action == android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD ? -1 : 0;
+            if (dir == 0) return super.performAccessibilityAction(action, args);
+            if (!step(dir)) return false;
+            setStateDescription(spokenValue()); // says the new value
+            return true;
+        }
+    }
+
+    /**
+     * The touch of a slider that lives in a scrolling page: a drag along it moves it, a tap sets it,
+     * and a finger that goes up or down scrolls the page and leaves the value alone.
+     */
+    abstract static class SlideTouch {
+        private final View v;
+        private final int slop;
+        private float x0, y0;
+        private boolean dragging;
+
+        SlideTouch(View v) {
+            this.v = v;
+            slop = android.view.ViewConfiguration.get(v.getContext()).getScaledTouchSlop();
+        }
+
+        abstract void start();
+
+        abstract void at(float x);
+
+        abstract void done(boolean cancelled);
+
+        boolean on(MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    x0 = e.getX();
+                    y0 = e.getY();
+                    dragging = false;
+                    start();
+                    break;
+                case MotionEvent.ACTION_MOVE:
+                    float dx = Math.abs(e.getX() - x0), dy = Math.abs(e.getY() - y0);
+                    if (!dragging && dx > slop && dx > dy) {
+                        dragging = true;
+                        if (v.getParent() != null) v.getParent().requestDisallowInterceptTouchEvent(true);
+                    }
+                    if (dragging) at(e.getX());
+                    break;
+                case MotionEvent.ACTION_UP:
+                    if (!dragging) at(e.getX());
+                    done(false);
+                    break;
+                case MotionEvent.ACTION_CANCEL:
+                    if (dragging) done(true);
+                    break;
+                default:
+                    break;
+            }
+            return true;
+        }
+    }
+
     public static final class SwitchRow extends LinearLayout {
         public final Ui.IosSwitch sw;
         public final View row;
@@ -256,14 +379,41 @@ public final class Rows {
                 @Override
                 public void onClick(View v) {
                     sw.performClick();
+                    row.setStateDescription(sw.isChecked() ? "On" : "Off");
+                }
+            });
+            // screen readers hear one switch, named by the row, not a row and a nameless switch beside it
+            sw.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            r.setAccessibilityDelegate(new AccessibilityDelegate() {
+                @Override
+                public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo i) {
+                    super.onInitializeAccessibilityNodeInfo(host, i);
+                    i.setClassName("android.widget.Switch");
+                    i.setCheckable(true);
+                    i.setChecked(sw.isChecked());
+                    i.setStateDescription(sw.isChecked() ? "On" : "Off");
                 }
             });
             addView(r, new LinearLayout.LayoutParams(-1, -2));
         }
     }
 
+    /** A setting with a few choices: its name over a row of them. */
+    static LinearLayout segRow(Context c, Pal p, String label, String[] opts, int sel, Choice ch) {
+        LinearLayout r = new LinearLayout(c);
+        r.setOrientation(LinearLayout.VERTICAL);
+        r.setPadding(Util.dp(c, p.disc ? IN_DP : 16), Util.dp(c, p.disc ? 14 : 12), Util.dp(c, p.disc ? IN_DP : 16), Util.dp(c, p.disc ? 6 : 12));
+        r.addView(Ui.text(c, label, p.disc ? 15f : 16f, p.text, p.disc ? Fonts.jost(400) : Ui.medium()));
+        Segmented sg = new Segmented(c, p, opts, sel, ch);
+        sg.name = label;
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = Util.dp(c, p.disc ? 2 : 10);
+        r.addView(sg, lp);
+        return r;
+    }
+
     /** iOS segmented control. */
-    public static final class Segmented extends View {
+    public static final class Segmented extends Adjustable {
         private final String[] labels;
         private int selected;
         private float anim; // fractional selected position
@@ -271,6 +421,8 @@ public final class Rows {
         private final Pal pal;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rf = new RectF();
+        /** What is being chosen ("Columns"), for screen readers. */
+        String name;
 
         public Segmented(Context c, Pal p, String[] labels, int selected, Choice l) {
             super(c);
@@ -280,6 +432,25 @@ public final class Rows {
             this.listener = l;
             this.pal = p;
             setClickable(true);
+        }
+
+        @Override
+        CharSequence spokenName() {
+            return name;
+        }
+
+        @Override
+        CharSequence spokenValue() {
+            return labels[selected] + ", " + (selected + 1) + " of " + labels.length;
+        }
+
+        @Override
+        boolean step(int dir) {
+            int i = selected + dir;
+            if (i < 0 || i >= labels.length) return false;
+            select(i);
+            listener.onChoice(i);
+            return true;
         }
 
         public void select(int i) {
@@ -326,7 +497,24 @@ public final class Rows {
 
         @Override
         protected void onMeasure(int w, int h) {
-            setMeasuredDimension(MeasureSpec.getSize(w), Util.dp(getContext(), pal.disc ? 48 : 34));
+            int width = MeasureSpec.getSize(w), height = Util.dp(getContext(), pal.disc ? 48 : 34);
+            if (pal.disc) {
+                textPx = fit(width);
+                height = Math.max(height, Math.round(textPx * 1.25f + Util.dpf(getContext(), 29f)));
+            }
+            setMeasuredDimension(width, height);
+        }
+
+        private float textPx;
+
+        /** 15sp, or whatever keeps the longest choice inside its share of the width. */
+        private float fit(int width) {
+            float full = Ui.spPx(getContext(), 15f, 40f), room = width / (float) labels.length - Util.dpf(getContext(), 6f);
+            paint.setTypeface(Fonts.jost(500));
+            paint.setTextSize(full);
+            float widest = 0;
+            for (String l : labels) widest = Math.max(widest, paint.measureText(l));
+            return widest > room && room > 0 ? full * room / widest : full;
         }
 
         @Override
@@ -387,8 +575,8 @@ public final class Rows {
             paint.setStyle(Paint.Style.FILL);
             float sw = w / labels.length;
             paint.setTextAlign(Paint.Align.CENTER);
-            paint.setTextSize(Util.dpf(ctx, 15f));
-            float base = h / 2f + Util.dpf(ctx, 2f);
+            paint.setTextSize(textPx);
+            float base = h / 2f + textPx * 0.133f;
             int sel = Math.round(anim);
             for (int i = 0; i < labels.length; i++) {
                 boolean on = i == sel;
@@ -414,7 +602,7 @@ public final class Rows {
     }
 
     /** iOS-style slider over integer steps. */
-    public static final class Slider extends View {
+    public static final class Slider extends Adjustable {
         public interface Listener {
             void onValue(int v, boolean user);
 
@@ -425,9 +613,11 @@ public final class Rows {
         private float shX0 = -1, shX1 = -1;
         private String shSig;
         private final int min, max;
-        private int value;
+        private int value, startValue;
         private final Pal pal;
         private Listener listener;
+        /** What it sets and in what unit, for screen readers. */
+        String name, unit = "";
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rf = new RectF();
 
@@ -438,6 +628,32 @@ public final class Rows {
             this.value = value;
             this.pal = p;
             setClickable(true);
+        }
+
+        @Override
+        CharSequence spokenName() {
+            return name;
+        }
+
+        @Override
+        CharSequence spokenValue() {
+            return value + unit;
+        }
+
+        @Override
+        boolean step(int dir) {
+            int by = Math.max(1, (max - min) / 20), v = Util.clampi(value + dir * by, min, max);
+            if (v == value) return false;
+            put(v);
+            if (listener != null) listener.onStop(v);
+            return true;
+        }
+
+        private void put(int v) {
+            if (v == value) return;
+            value = v;
+            invalidate();
+            if (listener != null) listener.onValue(v, true);
         }
 
         public void setListener(Listener l) {
@@ -455,22 +671,30 @@ public final class Rows {
             return min + Math.round(t * (max - min));
         }
 
-        @Override
-        public boolean onTouchEvent(MotionEvent e) {
-            int a = e.getActionMasked();
-            if (a == MotionEvent.ACTION_DOWN) getParent().requestDisallowInterceptTouchEvent(true);
-            if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_MOVE) {
-                int v = valueAt(e.getX());
-                if (v != value) {
-                    value = v;
-                    Util.tick(this);
-                    invalidate();
-                    if (listener != null) listener.onValue(v, true);
-                }
-            } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+        private final SlideTouch touch = new SlideTouch(this) {
+            @Override
+            void start() {
+                startValue = value;
+            }
+
+            @Override
+            void at(float x) {
+                int v = valueAt(x);
+                if (v == value) return;
+                Util.tick(Slider.this);
+                put(v);
+            }
+
+            @Override
+            void done(boolean cancelled) {
+                if (cancelled) put(startValue);
                 if (listener != null) listener.onStop(value);
             }
-            return true;
+        };
+
+        @Override
+        public boolean onTouchEvent(MotionEvent e) {
+            return touch.on(e);
         }
 
         @Override
@@ -522,7 +746,7 @@ public final class Rows {
             final Slider.Listener l) {
         LinearLayout r = new LinearLayout(c);
         r.setOrientation(LinearLayout.VERTICAL);
-        r.setPadding(Util.dp(c, p.disc ? 18 : 16), Util.dp(c, 12), Util.dp(c, p.disc ? 18 : 16), Util.dp(c, 6));
+        r.setPadding(Util.dp(c, p.disc ? IN_DP : 16), Util.dp(c, p.disc ? 14 : 12), Util.dp(c, p.disc ? IN_DP : 16), Util.dp(c, 6));
         LinearLayout top = new LinearLayout(c);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.addView(Ui.text(c, title, p.disc ? 15f : 16f, p.text, p.disc ? Fonts.jost(400) : Ui.medium()), new LinearLayout.LayoutParams(0, -2, 1f));
@@ -531,6 +755,8 @@ public final class Rows {
         top.addView(val);
         r.addView(top, new LinearLayout.LayoutParams(-1, -2));
         Slider sl = new Slider(c, p, min, max, value);
+        sl.name = title;
+        sl.unit = unit;
         sl.setListener(new Slider.Listener() {
             @Override
             public void onValue(int v, boolean user) {
@@ -543,8 +769,15 @@ public final class Rows {
                 l.onStop(v);
             }
         });
-        r.addView(sl, new LinearLayout.LayoutParams(-1, Util.dp(c, p.disc ? 44 : 34)));
+        r.addView(sl, trackLp(c, p.disc ? 44 : 34));
         return r;
+    }
+
+    /** A slider's own ends are set in to leave room for its thumb; this lines the track up with the text over it. */
+    static LinearLayout.LayoutParams trackLp(Context c, int hDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Util.dp(c, hDp));
+        lp.leftMargin = lp.rightMargin = -Util.dp(c, 14);
+        return lp;
     }
 
     public static View pad(Context c, int hDp) {

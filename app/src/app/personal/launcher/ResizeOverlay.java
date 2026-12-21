@@ -106,7 +106,7 @@ final class ResizeOverlay extends View {
     @Override
     protected void onDraw(Canvas c) {
         RectF r = rect();
-        float rad = Util.dpf(getContext(), 22f);
+        float rad = Util.dpf(getContext(), Aurora.R_CARD);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(Util.dpf(getContext(), 2f));
         paint.setColor(0xF2FFFFFF);

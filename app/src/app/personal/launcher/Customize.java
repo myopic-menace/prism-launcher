@@ -192,6 +192,7 @@ final class Customize {
             String spec = icons.getString(k);
             if (spec.startsWith("file:")) {
                 File f = new File(dir(c), spec.substring(5));
+                if (!f.isFile()) continue; // one lost picture mustn't stop the whole backup
                 byte[] data = new byte[(int) f.length()];
                 java.io.FileInputStream in = new java.io.FileInputStream(f);
                 try {

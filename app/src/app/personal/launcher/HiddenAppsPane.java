@@ -26,7 +26,7 @@ public class HiddenAppsPane extends ListPane {
                     pal.text2, null);
             t.setGravity(Gravity.CENTER);
             t.setLineSpacing(0, 1.15f);
-            t.setPadding(Util.dp(c, 32), Util.dp(c, 60), Util.dp(c, 32), 0);
+            t.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 60), Util.dp(c, Aurora.PAD_DP), 0);
             body.addView(t, new LinearLayout.LayoutParams(-1, -2));
             return;
         }
@@ -35,14 +35,15 @@ public class HiddenAppsPane extends ListPane {
             LinearLayout row = new LinearLayout(c);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(Util.dp(c, 14), Util.dp(c, 8), Util.dp(c, 14), Util.dp(c, 8));
+            row.setMinimumHeight(Util.dp(c, Aurora.ROW_DP));
+            row.setPadding(Util.dp(c, Rows.IN_DP), Util.dp(c, 8), Util.dp(c, Rows.IN_DP), Util.dp(c, 8));
             ImageView iv = new ImageView(c);
             Bitmap b = LauncherApp.I.icons.get(e);
             iv.setImageBitmap(b);
             LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(Util.dp(c, 44), Util.dp(c, 44));
             ilp.rightMargin = Util.dp(c, 14);
             row.addView(iv, ilp);
-            TextView name = Ui.ellipsized(c, e.label, 16f, pal.text, Ui.medium(), 1);
+            TextView name = Ui.ellipsized(c, e.label, 15f, pal.text, Fonts.jost(400), 1);
             row.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
             // tap the row to open the app without unhiding it
             row.setClickable(true);
@@ -56,7 +57,8 @@ public class HiddenAppsPane extends ListPane {
             });
             TextView add = Ui.text(c, "Add to Home", 14f, pal.text, Ui.medium());
             add.setGravity(Gravity.CENTER);
-            add.setBackground(Gfx.pill(c, pal.field));
+            add.setBackground(Aurora.chipOff(c));
+            add.setMinHeight(Util.dp(c, 44));
             add.setPadding(Util.dp(c, 14), Util.dp(c, 8), Util.dp(c, 14), Util.dp(c, 8));
             add.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -71,7 +73,8 @@ public class HiddenAppsPane extends ListPane {
             row.addView(add, alp);
             TextView btn = Ui.text(c, "Unhide", 14f, pal.onAccent, Ui.semibold());
             btn.setGravity(Gravity.CENTER);
-            btn.setBackground(Gfx.pill(c, pal.accent));
+            btn.setBackground(Gfx.round(pal.accent, Util.dpf(c, Aurora.R_BTN)));
+            btn.setMinHeight(Util.dp(c, 44));
             btn.setPadding(Util.dp(c, 16), Util.dp(c, 8), Util.dp(c, 16), Util.dp(c, 8));
             btn.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -86,6 +89,6 @@ public class HiddenAppsPane extends ListPane {
             g.add(row, false);
         }
         addGroup(g);
-        body.addView(Rows.footer(c, pal, "Hidden apps stay out of the drawer’s list. Tap one here to open it, find it in search, or keep it on Home."));
+        addFooter("Hidden apps stay out of the drawer’s list. Tap one here to open it, find it in search, or keep it on Home.");
     }
 }

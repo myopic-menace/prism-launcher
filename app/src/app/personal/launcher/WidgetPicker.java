@@ -55,7 +55,7 @@ public class WidgetPicker extends ListPane {
         int sx = note ? 2 : clock ? HomeModel.cols() : Math.min(4, HomeModel.cols()), sy = 2;
         LinearLayout r = new LinearLayout(c);
         r.setOrientation(LinearLayout.VERTICAL);
-        r.setPadding(Util.dp(c, 14), Util.dp(c, 12), Util.dp(c, 14), Util.dp(c, 12));
+        r.setPadding(Util.dp(c, Rows.IN_DP), Util.dp(c, 14), Util.dp(c, Rows.IN_DP), Util.dp(c, 14));
         // the card itself, as it will look on Home, with fictional content (Duskfall section 13: a
         // picker never shows your notes or headlines)
         PreviewBox box = new PreviewBox(c, sx * cell[0], sy * cell[1]);
@@ -72,10 +72,11 @@ public class WidgetPicker extends ListPane {
         bottom.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout col = new LinearLayout(c);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.addView(Ui.ellipsized(c, title, 15f, pal.text, Fonts.jost(400), 1));
+        boolean big = Ui.bigText(c);
+        col.addView(Ui.ellipsized(c, title, 15f, pal.text, Fonts.jost(400), big ? 2 : 1));
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2);
         sl.topMargin = Util.dp(c, 2);
-        col.addView(Ui.ellipsized(c, sub, 13f, pal.text2, null, 2), sl);
+        col.addView(Ui.ellipsized(c, sub, 13f, pal.text2, null, big ? 5 : 2), sl);
         bottom.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
         bottom.addView(gridSize(c, sx, sy));
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
@@ -138,7 +139,7 @@ public class WidgetPicker extends ListPane {
         final Context c = getContext();
         prismSection();
         final View loading = Ui.text(c, "Loading widgets…", 14f, pal.text3, null);
-        loading.setPadding(Util.dp(c, 24), Util.dp(c, 18), 0, 0);
+        loading.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 18), Util.dp(c, Aurora.PAD_DP), 0);
         body.addView(loading);
         LauncherApp.I.io.execute(new Runnable() {
             @Override
@@ -196,8 +197,9 @@ public class WidgetPicker extends ListPane {
                         if (HomeActivity.I == null || !isAttachedToWindow()) return;
                         body.removeView(loading);
                         if (sorted.isEmpty()) {
-                            body.addView(Ui.text(c, "No widgets are available.", 15f, pal.text2, null),
-                                    new LinearLayout.LayoutParams(-2, -2));
+                            View none = Ui.text(c, "Your apps don’t offer any widgets.", 15f, pal.text2, null);
+                            none.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 18), Util.dp(c, Aurora.PAD_DP), 0);
+                            body.addView(none, new LinearLayout.LayoutParams(-1, -2));
                             return;
                         }
                         for (Group g : sorted) {
@@ -271,7 +273,7 @@ public class WidgetPicker extends ListPane {
         int[] cell = cellPx();
         LinearLayout row = new LinearLayout(c);
         row.setOrientation(LinearLayout.VERTICAL);
-        row.setPadding(Util.dp(c, 14), Util.dp(c, 12), Util.dp(c, 14), Util.dp(c, 12));
+        row.setPadding(Util.dp(c, Rows.IN_DP), Util.dp(c, 14), Util.dp(c, Rows.IN_DP), Util.dp(c, 14));
 
         // the preview: the widget drawn at its real size on Home, scaled to fit
         final PreviewBox box = new PreviewBox(c, sp[0] * cell[0], sp[1] * cell[1]);

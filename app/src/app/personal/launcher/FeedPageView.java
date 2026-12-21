@@ -68,8 +68,15 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
         LinearLayout head = new LinearLayout(c);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setPadding(Util.dp(c, 20), Util.dp(c, 6), Util.dp(c, 8), 0);
+        head.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 6), Util.dp(c, 8), 0);
         title = pal.disc ? Aurora.title(c, "Feed", 24f) : Ui.text(c, "Feed", 32f, pal.text, Ui.bold());
+        title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        Rows.heading(title);
+        // what you search for shows here, in smaller letters: the row keeps its height
+        title.setTextSize(pal.disc ? 24f : 32f);
+        title.setMinHeight(title.getLineHeight());
         countV = Ui.text(c, "", 12.5f, pal.accent, Ui.medium());
         LinearLayout titleCol = new LinearLayout(c);
         titleCol.setOrientation(LinearLayout.VERTICAL);
@@ -84,9 +91,9 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
         markBtn.setContentDescription("Mark all as read");
         manageBtn = new Ui.IconButton(c, Glyphs.SLIDERS, pal.accent, 24f);
         manageBtn.setContentDescription("Manage feeds");
-        head.addView(searchBtn, new LinearLayout.LayoutParams(Util.dp(c, 44), Util.dp(c, 44)));
-        head.addView(markBtn, new LinearLayout.LayoutParams(Util.dp(c, 44), Util.dp(c, 44)));
-        head.addView(manageBtn, new LinearLayout.LayoutParams(Util.dp(c, 44), Util.dp(c, 44)));
+        head.addView(searchBtn, new LinearLayout.LayoutParams(Util.dp(c, 48), Util.dp(c, 48)));
+        head.addView(markBtn, new LinearLayout.LayoutParams(Util.dp(c, 48), Util.dp(c, 48)));
+        head.addView(manageBtn, new LinearLayout.LayoutParams(Util.dp(c, 48), Util.dp(c, 48)));
         column.addView(head, new LinearLayout.LayoutParams(-1, -2));
 
         segmented = new Rows.Segmented(c, pal, FILTERS, LauncherApp.I.prefs.getInt("feed_filter", 0), new Rows.Choice() {
@@ -97,9 +104,10 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
                 load();
             }
         });
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, Util.dp(c, 34));
-        slp.leftMargin = Util.dp(c, 16);
-        slp.rightMargin = Util.dp(c, 16);
+        segmented.name = "Show";
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
+        slp.leftMargin = Util.dp(c, Aurora.PAD_DP);
+        slp.rightMargin = Util.dp(c, Aurora.PAD_DP);
         slp.topMargin = Util.dp(c, 10);
         column.addView(segmented, slp);
 
@@ -108,7 +116,8 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
         chipScroll.setOverScrollMode(OVER_SCROLL_IF_CONTENT_SCROLLS);
         chips = new LinearLayout(c);
         chips.setOrientation(LinearLayout.HORIZONTAL);
-        chips.setPadding(Util.dp(c, 12), Util.dp(c, 4), Util.dp(c, 12), Util.dp(c, 4));
+        // the last chip already has 8dp after it
+        chips.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 4), Util.dp(c, Aurora.PAD_DP - 8), Util.dp(c, 4));
         chipScroll.addView(chips, new FrameLayout.LayoutParams(-2, -2));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, -2);
         clp.topMargin = Util.dp(c, 6);
@@ -467,6 +476,7 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
             // (an active marker) with dark ink on it
             t.setMinHeight(Util.dp(c, 44));
             t.setGravity(Gravity.CENTER_VERTICAL);
+            t.setSelected(selected);
             if (!muted) t.setTypeface(Fonts.bai(selected ? 600 : 500));
             t.setBackground(selected ? Aurora.stillFill(Util.dpf(c, Aurora.R_BTN)) : Aurora.chipOff(c));
         } else t.setBackground(selected ? Gfx.accentPill(c, pal) : Gfx.pill(c, pal.field));
@@ -604,7 +614,8 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
         s.row(Glyphs.SLIDERS, "Feed Settings", "Rename, category, notifications, mute", false, new Runnable() {
             @Override
             public void run() {
-                act.openFeedManager();
+                Feed f = LauncherApp.I.feedDb.feed(feedId);
+                if (f != null) FeedManagerView.showFeed(getContext(), f);
             }
         });
         s.row(Glyphs.TRASH, "Unsubscribe", "Removes the feed and its articles; saved ones are kept", true, new Runnable() {
@@ -642,12 +653,7 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
         s.row(Glyphs.TRASH, "Delete Category", "Feeds are kept", true, new Runnable() {
             @Override
             public void run() {
-                LauncherApp.I.io.execute(new Runnable() {
-                    @Override
-                    public void run() {
-                        LauncherApp.I.feedDb.renameCategory(cat, null);
-                    }
-                });
+                FeedManagerView.deleteCategory(cat);
             }
         });
         s.show();
@@ -659,11 +665,18 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
         refresh(false);
     }
 
+    /** The check now running is a background one, with nothing on screen to show for it. */
+    private boolean quiet;
+
     /** @param auto a background check on arrival: only speaks up when there is something new. */
     private void refresh(final boolean auto) {
         if (spin != null) return;
+        quiet = auto;
         startSpin(!auto);
-        if (!auto) FeedDb.clearKept();
+        if (!auto) {
+            FeedDb.clearKept();
+            LauncherApp.I.images.retryFailed();
+        }
         FeedSync.runner.execute(new Runnable() {
             @Override
             public void run() {
@@ -672,7 +685,7 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
                     @Override
                     public void run() {
                         stopSpin();
-                        if (!auto || n > 0) Util.toast(getContext(), FeedSync.summary(n));
+                        if (!quiet || n > 0) Util.toast(getContext(), FeedSync.summary(n));
                     }
                 });
             }
@@ -694,7 +707,11 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
         });
         spin.start();
         // a quiet check on arrival doesn't put a spinner over the first article
-        if (showIndicator) pullIndicator.animate().alpha(1f).translationY(Util.dpf(getContext(), 14f)).setDuration(160).start();
+        if (showIndicator) showSpinner();
+    }
+
+    private void showSpinner() {
+        pullIndicator.animate().alpha(1f).translationY(Util.dpf(getContext(), 14f)).setDuration(160).start();
     }
 
     private void stopSpin() {
@@ -756,6 +773,12 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
                     list.animate().translationY(Util.dpf(getContext(), 56f)).setDuration(220)
                             .setInterpolator(new android.view.animation.DecelerateInterpolator(2f)).start();
                     refresh();
+                } else if (pulling && e.getActionMasked() == MotionEvent.ACTION_UP && pull > Util.dpf(getContext(), 90f) && quiet) {
+                    // pulled while a background check was already running: that one now shows itself and answers
+                    quiet = false;
+                    Util.confirm(this);
+                    LauncherApp.I.images.retryFailed();
+                    showSpinner();
                 } else if (spin == null) {
                     pullIndicator.animate().alpha(0f).translationY(0f).setDuration(180).start();
                     settleList();
@@ -953,7 +976,7 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
             textCol = new LinearLayout(c);
             textCol.setOrientation(VERTICAL);
             metaV = Ui.ellipsized(c, "", hero ? 12f : 11.5f, pal.text3, Ui.medium(), 1);
-            titleV = Ui.ellipsized(c, "", hero ? 18f : (pal.disc ? 15.5f : 14.5f), pal.text, Ui.semibold(), hero ? 3 : 2);
+            titleV = Ui.ellipsized(c, "", hero ? 18f : (pal.disc ? 15.5f : 14.5f), pal.text, Ui.semibold(), (hero ? 3 : 2) + (Ui.bigText(c) ? 2 : 0));
             titleV.setLineSpacing(0, 1.08f);
             summaryV = Ui.ellipsized(c, "", 13.5f, pal.text2, null, 2);
             if (hero) {
@@ -984,10 +1007,11 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
                 }
             });
             if (hero) {
-                addView(thumb, new LinearLayout.LayoutParams(-1, Util.dp(c, 150)));
-                LinearLayout.LayoutParams tcl = new LinearLayout.LayoutParams(-1, -2);
-                tcl.topMargin = Util.dp(c, 12);
-                addView(textCol, tcl);
+                // the space between belongs to the picture, so it goes too when there is none to show
+                LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(-1, Util.dp(c, 150));
+                il.bottomMargin = Util.dp(c, 12);
+                addView(thumb, il);
+                addView(textCol, new LinearLayout.LayoutParams(-1, -2));
             } else {
                 addView(textCol, new LinearLayout.LayoutParams(0, -2, 1f));
                 int ts = Util.dp(c, pal.disc ? 64 : 60);

@@ -130,6 +130,12 @@ public final class FeedParser {
         return sb.toString();
     }
 
+    /** Plain text as HTML: a blank line starts a new paragraph, a single line break stays one. */
+    static String paragraphs(String text) {
+        String t = escape(text.replace("\r\n", "\n").trim());
+        return "<p>" + t.replaceAll("\n[ \t]*\n\\s*", "</p><p>").replace("\n", "<br>") + "</p>";
+    }
+
     private static String escape(String s) {
         return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
     }
@@ -287,7 +293,7 @@ public final class FeedParser {
             if (a.guid == null) a.guid = "json-" + i;
             String html = str(it, "content_html");
             String text = str(it, "content_text");
-            a.content = html != null ? html : (text != null ? "<p>" + escape(text) + "</p>" : null);
+            a.content = html != null ? html : (text != null ? paragraphs(text) : null);
             String summary = str(it, "summary");
             a.title = decode(str(it, "title"));
             a.summary = plain(summary != null ? summary : a.content, 320);

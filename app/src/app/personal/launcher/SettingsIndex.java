@@ -66,6 +66,7 @@ public final class SettingsIndex {
         s("About phone", "about phone device info version build model", "android.settings.DEVICE_INFO_SETTINGS");
         s("Wallpaper", "wallpaper background", "android.intent.action.SET_WALLPAPER");
         s("Settings", "settings system", "android.settings.SETTINGS");
+        s("Default home app", "default home app launcher", "android.settings.HOME_SETTINGS");
         own("Launcher settings", "launcher settings prism home screen", Glyphs.SLIDERS);
         own("Icon style", "icon style glass themed material you original", Glyphs.GRID);
         own("Hidden apps", "hidden apps unhide", Glyphs.EYEOFF);
@@ -75,6 +76,7 @@ public final class SettingsIndex {
         String[][] mine = {
             {"Colours & Gradient", "colors colours gradient presets hue look glass duskfall skyglass floating glass aurora neon chrome shimmer tilt shimmer floor reflection category hues dock style dock strength"},
             {"Notification badges", "notification badges dots counts"}, {"Icon labels", "icon labels names text"},
+            {"Icon size", "icon size bigger smaller"}, {"Label size", "label size text bigger smaller"},
             {"New lines go to", "quick note new lines top bottom jot"},
             {"Note in notifications", "quick note notification shade jot bar"},
             {"Add Quick Settings tiles", "quick note tile quick settings shade"},
@@ -83,6 +85,7 @@ public final class SettingsIndex {
             {"Folders", "folders"}, {"Double-tap Home", "double tap home gesture assistant"},
             {"Categories", "categories chips drawer groups"}, {"Search at the bottom", "search bottom drawer bar"},
             {"Private space", "private space hidden profile"}, {"Web suggestions", "web suggestions autocomplete"},
+            {"Folders to search", "folders to search files documents"},
             {"Show images", "feed images pictures"}, {"Settle-in", "settle in animation unlock"},
             {"Wallpaper parallax", "wallpaper parallax scroll"},
             {"Charging glow", "charging glow plug in"}, {"Drawer wave", "drawer wave animation"}, {"Glyph lift", "glyph lift launch open animation"},
@@ -93,13 +96,21 @@ public final class SettingsIndex {
         for (String[] m : mine) own(m[0], m[1].toLowerCase(Locale.ROOT), Glyphs.SLIDERS);
     }
 
+    /** Whether a word in {@code text} begins with {@code q}: "cal" is a calendar, not the end of "locale". */
+    static boolean startsWord(String text, String q) {
+        for (int i = text.indexOf(q); i >= 0; i = text.indexOf(q, i + 1)) {
+            if (i == 0 || !Character.isLetterOrDigit(text.charAt(i - 1))) return true;
+        }
+        return false;
+    }
+
     public static List<Entry> match(String q) {
         String ql = q.toLowerCase(Locale.ROOT);
         List<Entry> first = new ArrayList<Entry>(), rest = new ArrayList<Entry>();
         for (Entry e : ALL) {
             String t = e.title.toLowerCase(Locale.ROOT);
             if (t.startsWith(ql)) first.add(e);
-            else if (t.contains(ql) || e.keywords.contains(ql)) rest.add(e);
+            else if (startsWord(t, ql) || startsWord(e.keywords, ql)) rest.add(e);
         }
         first.addAll(rest);
         return first.size() > 5 ? new ArrayList<Entry>(first.subList(0, 5)) : first;

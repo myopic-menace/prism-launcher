@@ -195,8 +195,9 @@ final class PrismCards {
             }
             String label = Notes.label(id);
             if (!label.toUpperCase().contentEquals(title.getText())) title.setText(label.toUpperCase());
-            setContentDescription(Notes.name(id).length() > 0 ? label + " note" : "Quick note");
             shown = NoteText.normalize(Notes.get(id));
+            String called = Notes.name(id).length() > 0 ? label + " note" : "Quick note";
+            setContentDescription(shown.trim().length() == 0 ? called + ", empty" : called + ". " + shown.trim());
             if (shown.trim().length() == 0) {
                 shown = "";
                 body.setText("Tap to write a note");
@@ -317,7 +318,7 @@ final class PrismCards {
     static void edit(Context c, final String id) {
         final Pal pal = HomeActivity.I.panePal;
         final NoteEdit f = new NoteEdit(c);
-        f.setBackground(Gfx.round(pal.field, Util.dpf(c, 16f)));
+        f.setBackground(Gfx.round(pal.field, Util.dpf(c, Aurora.R_BTN)));
         f.setTextColor(pal.text);
         f.setHintTextColor(pal.text3);
         f.setHint("Write anything…");
@@ -420,11 +421,11 @@ final class PrismCards {
                 return true;
             }
         });
-        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(-1, Util.dp(c, 42));
-        nlp.setMargins(Util.dp(c, 16), Util.dp(c, 4), Util.dp(c, 16), Util.dp(c, 6));
+        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(-1, Util.dp(c, 48));
+        nlp.setMargins(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 4), Util.dp(c, Aurora.PAD_DP), Util.dp(c, 10));
         s.body.addView(name, nlp);
         LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-1, -2);
-        flp.setMargins(Util.dp(c, 16), Util.dp(c, 4), Util.dp(c, 16), Util.dp(c, 4));
+        flp.setMargins(Util.dp(c, Aurora.PAD_DP), 0, Util.dp(c, Aurora.PAD_DP), Util.dp(c, 10));
         s.body.addView(f, flp);
 
         LinearLayout tools = new LinearLayout(c);
@@ -451,17 +452,17 @@ final class PrismCards {
                     Notes.set(id, f.getText().toString());
                 }
             });
-            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(Util.dp(c, 42), Util.dp(c, 42));
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(Util.dp(c, 48), Util.dp(c, 48));
             bp.rightMargin = Util.dp(c, 10);
             tools.addView(b, bp);
         }
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-1, -2);
-        tl.setMargins(Util.dp(c, 16), Util.dp(c, 4), Util.dp(c, 16), Util.dp(c, 8));
+        tl.setMargins(Util.dp(c, Aurora.PAD_DP), 0, Util.dp(c, Aurora.PAD_DP), Util.dp(c, 14));
         s.body.addView(tools, tl);
 
         TextView done = Prompts.primaryButton(c, pal, "Done");
-        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-1, Util.dp(c, 50));
-        dl.setMargins(Util.dp(c, 16), 0, Util.dp(c, 16), Util.dp(c, 8));
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-1, Util.dp(c, Aurora.BTN_DP));
+        dl.setMargins(Util.dp(c, Aurora.PAD_DP), 0, Util.dp(c, Aurora.PAD_DP), Util.dp(c, 8));
         s.body.addView(done, dl);
         done.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -510,8 +511,11 @@ final class PrismCards {
         @Override
         protected void onSizeChanged(int w, int h, int ow, int oh) {
             super.onSizeChanged(w, h, ow, oh);
-            int avail = h - getPaddingTop() - getPaddingBottom() - Util.dp(getContext(), 24);
-            int n = Math.max(1, avail / Util.dp(getContext(), 46));
+            Context c = getContext();
+            // larger text makes the heading (12sp) and each headline (14.5sp over 11sp) taller; only whole ones show
+            float head = Util.dpf(c, 24f) + 1.45f * (Ui.spPx(c, 12f, 99f) - Util.dpf(c, 12f));
+            float row = Util.dpf(c, 46f) + 1.45f * (Ui.spPx(c, 14.5f, 99f) + Ui.spPx(c, 11f, 99f) - Util.dpf(c, 25.5f));
+            int n = Math.max(1, (int) ((h - getPaddingTop() - getPaddingBottom() - head) / row));
             if (n != fit) {
                 fit = n;
                 load();

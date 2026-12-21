@@ -148,6 +148,7 @@ public class ReaderView extends Pane {
     }
 
     private boolean dropCapPending;
+    private int lastType = -1; // the block above the one being added, for the gap between them
 
     public ReaderView(Context c, long[] ids, int index) {
         super(c, PUSH);
@@ -181,7 +182,7 @@ public class ReaderView extends Pane {
         fullBtn = new Ui.IconButton(c, Glyphs.PAGE, pal.accent, 22f);
         fullBtn.setContentDescription("Load full article");
         textBtn = new Ui.IconButton(c, Glyphs.TEXT, pal.accent, 24f);
-        textBtn.setContentDescription("Text size");
+        textBtn.setContentDescription("Text and theme");
         moreBtn = new Ui.IconButton(c, Glyphs.MORE, pal.accent, 22f);
         moreBtn.setContentDescription("More");
         bar.addView(fullBtn, new LinearLayout.LayoutParams(Util.dp(c, 44), Util.dp(c, 48)));
@@ -191,7 +192,7 @@ public class ReaderView extends Pane {
         // Skyglass (Reader B): the controls float in a glass bar at the bottom, in thumb reach,
         // and the page runs to the top with only the reading progress above it
         FrameLayout.LayoutParams barLp = new FrameLayout.LayoutParams(-1, Util.dp(c, 60), Gravity.BOTTOM);
-        barLp.leftMargin = barLp.rightMargin = Util.dp(c, 16);
+        barLp.leftMargin = barLp.rightMargin = Util.dp(c, Aurora.PAD_DP);
         addView(bar, barLp);
         bar.setElevation(Util.dpf(c, 8f));
         // reading progress: a hairline at the top that fills as you scroll
@@ -247,12 +248,13 @@ public class ReaderView extends Pane {
         Context c = getContext();
         column.setPadding(insetLeft, insetTop, insetRight, 0);
         FrameLayout.LayoutParams blp = (FrameLayout.LayoutParams) bar.getLayoutParams();
-        blp.bottomMargin = insetBottom + Util.dp(c, 12);
-        blp.leftMargin = insetLeft + Util.dp(c, 16);
-        blp.rightMargin = insetRight + Util.dp(c, 16);
+        // where the dock and the drawer's bar are: 20dp in from the sides, 14dp up
+        blp.bottomMargin = insetBottom + Util.dp(c, 14);
+        blp.leftMargin = insetLeft + Util.dp(c, Aurora.PAD_DP);
+        blp.rightMargin = insetRight + Util.dp(c, Aurora.PAD_DP);
         bar.setLayoutParams(blp);
         // room to read the last lines above the floating bar
-        scroll.setPadding(0, Util.dp(c, 8), 0, insetBottom + Util.dp(c, 12 + 60 + 28));
+        scroll.setPadding(0, Util.dp(c, 8), 0, insetBottom + Util.dp(c, 14 + 60 + 28));
     }
 
     @Override
@@ -287,9 +289,11 @@ public class ReaderView extends Pane {
                             showMessage("This article is no longer available.");
                             return;
                         }
-                        saveBtn.set(Glyphs.BOOKMARK, a.saved);
+                        showSaved(a.saved);
+                        boolean more = shortText(prep) && a.link != null;
+                        fetching = more;
                         render();
-                        if (shortText(prep) && a.link != null) loadFull(false);
+                        if (more) loadFull(false);
                     }
                 });
             }
@@ -329,6 +333,9 @@ public class ReaderView extends Pane {
         return s.subSequence(0, e);
     }
 
+    /** The full article is on its way; a line under the short text says so. */
+    private boolean fetching;
+
     private void loadFull(final boolean manual) {
         if (article == null || article.link == null || fullLoaded) {
             if (manual) Util.toast(getContext(), "Already showing the full article");
@@ -363,8 +370,10 @@ public class ReaderView extends Pane {
                     LauncherApp.I.main.post(new Runnable() {
                         @Override
                         public void run() {
-                            if (destroyed || !better) return;
-                            prepared = prep;
+                            fetching = false;
+                            if (destroyed) return;
+                            if (better) prepared = prep;
+                            fullBtn.setContentDescription("Full article shown");
                             render();
                         }
                     });
@@ -374,8 +383,11 @@ public class ReaderView extends Pane {
                         @Override
                         public void run() {
                             fullLoaded = false;
+                            fetching = false;
+                            if (destroyed) return;
                             fullBtn.setColor(accent());
-                            if (!destroyed && manual) Util.toast(getContext(), msg);
+                            render(); // takes the "loading" line away again
+                            if (manual) Util.toast(getContext(), msg);
                         }
                     });
                 }
@@ -409,9 +421,19 @@ public class ReaderView extends Pane {
         if (article == null) return;
         final Context c = getContext();
         final Article a = article;
-        int keep = scroll.getScrollY();
+        // the paragraph at the top of the screen stays there when only its size or face changes
+        final int keep = scroll.getScrollY();
+        final int kids = body.getChildCount();
+        int first = -1;
+        float into = 0f;
+        for (int i = 0; keep > 0 && first < 0 && i < kids; i++) {
+            View v = body.getChildAt(i);
+            if (v.getHeight() == 0 || v.getBottom() <= keep) continue;
+            first = i;
+            into = (keep - v.getTop()) / (float) v.getHeight();
+        }
         body.removeAllViews();
-        int pad = Util.dp(c, 22);
+        int pad = Util.dp(c, Aurora.PAD_DP);
         float sp = textSp();
 
         TextView meta;
@@ -464,11 +486,13 @@ public class ReaderView extends Pane {
 
         int count = 0;
         dropCapPending = LauncherApp.I.prefs.getBool("reader_dropcap", true);
+        lastType = -1;
         if (prepared != null) {
             for (Prepared p : prepared) {
                 View v = blockView(p, pad, sp);
                 if (v != null) {
                     body.addView(v);
+                    lastType = p.b.type;
                     count++;
                 }
             }
@@ -481,13 +505,27 @@ public class ReaderView extends Pane {
             lp.setMargins(pad, Util.dp(c, 16), pad, 0);
             body.addView(t, lp);
         }
+        if (fetching) {
+            TextView t = Ui.text(c, "Loading the full article…", 13.5f, tx3, null);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.setMargins(pad, Util.dp(c, 16), pad, 0);
+            body.addView(t, lp);
+        }
         addFooter(pad);
-        final int restore = keep;
-        scroll.post(new Runnable() {
+        final int at = first;
+        final float part = into;
+        scroll.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
             @Override
-            public void run() {
-                scroll.scrollTo(0, restore);
+            public boolean onPreDraw() {
+                scroll.getViewTreeObserver().removeOnPreDrawListener(this);
+                int y = keep;
+                if (at >= 0 && body.getChildCount() == kids) {
+                    View v = body.getChildAt(at);
+                    y = v.getTop() + Math.round(part * v.getHeight());
+                }
+                scroll.scrollTo(0, y);
                 updateProgress();
+                return true;
             }
         });
     }
@@ -507,7 +545,7 @@ public class ReaderView extends Pane {
             }
         });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.setMargins(Util.dp(c, 16), Util.dp(c, 14), Util.dp(c, 16), Util.dp(c, 6));
+        lp.setMargins(pad, Util.dp(c, 14), pad, Util.dp(c, 6));
         body.addView(iv, lp);
         iv.setTag(url);
         int w = c.getResources().getDisplayMetrics().widthPixels;
@@ -533,7 +571,7 @@ public class ReaderView extends Pane {
         iv.setMinimumHeight(0);
         iv.setBackground(null);
         float d = getResources().getDisplayMetrics().density;
-        int avail = body.getWidth() - Util.dp(getContext(), 32);
+        int avail = body.getWidth() - 2 * Util.dp(getContext(), Aurora.PAD_DP);
         int natural = Math.round(b.getWidth() * Math.min(d, 2f));
         if (avail > 0 && natural < avail * 0.8f) {
             android.view.ViewGroup.LayoutParams lp = iv.getLayoutParams();
@@ -551,6 +589,22 @@ public class ReaderView extends Pane {
                 updateProgress();
             }
         });
+    }
+
+    /**
+     * The gap above a block. A line of text ends without its line spacing, so a gap under about
+     * 10dp reads as no gap at all; a block sits close to its own heading and clear of anything else.
+     */
+    private int gapAbove(int type) {
+        int dp;
+        if (lastType < 0) dp = type == HtmlBlocks.H ? 18 : 12;
+        else if (type == HtmlBlocks.H) dp = lastType == HtmlBlocks.HR ? 6 : 30;
+        else if (lastType == HtmlBlocks.H) dp = 10;
+        else if (lastType == HtmlBlocks.HR) dp = 4;
+        else if (type == HtmlBlocks.LI && lastType == HtmlBlocks.LI) dp = 13;
+        else if (lastType == HtmlBlocks.IMG) dp = 14;
+        else dp = 20;
+        return Util.dp(getContext(), dp);
     }
 
     private View blockView(Prepared p, int pad, float sp) {
@@ -573,7 +627,7 @@ public class ReaderView extends Pane {
                     }
                 });
                 holder.addView(iv, new FrameLayout.LayoutParams(-1, -2));
-                holder.setPadding(Util.dp(c, 16), Util.dp(c, 12), Util.dp(c, 16), Util.dp(c, 6));
+                holder.setPadding(pad, gapAbove(b.type), pad, Util.dp(c, 6));
                 final String url = b.url;
                 final FrameLayout box = holder;
                 iv.setTag(url);
@@ -592,7 +646,7 @@ public class ReaderView extends Pane {
                 View d = new View(c);
                 d.setBackgroundColor(Util.withAlpha(tx, 0x24));
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Math.max(1, Util.dp(c, 1)));
-                lp.setMargins(pad, Util.dp(c, 18), pad, Util.dp(c, 18));
+                lp.setMargins(pad, Util.dp(c, 24), pad, Util.dp(c, 18));
                 d.setLayoutParams(lp);
                 return d;
             }
@@ -600,7 +654,7 @@ public class ReaderView extends Pane {
                 float scale = b.level <= 1 ? 1.45f : (b.level == 2 ? 1.3f : (b.level == 3 ? 1.15f : 1.05f));
                 TextView t = textView(p.text, sp * scale, boldFace());
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-                lp.setMargins(pad, Util.dp(c, 22), pad, Util.dp(c, 4));
+                lp.setMargins(pad, gapAbove(b.type), pad, 0);
                 t.setLayoutParams(lp);
                 return t;
             }
@@ -621,7 +675,7 @@ public class ReaderView extends Pane {
                 tl.leftMargin = Util.dp(c, 14);
                 q.addView(t, tl);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-                lp.setMargins(pad + Util.dp(c, 4) * Math.max(0, b.depth - 1), Util.dp(c, 12), pad, Util.dp(c, 6));
+                lp.setMargins(pad + Util.dp(c, 4) * Math.max(0, b.depth - 1), gapAbove(b.type), pad, 0);
                 q.setLayoutParams(lp);
                 return q;
             }
@@ -636,7 +690,7 @@ public class ReaderView extends Pane {
                 tl.leftMargin = Util.dp(c, 8);
                 r.addView(t, tl);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-                lp.setMargins(pad + Util.dp(c, 14) * Math.max(0, b.depth - 1), Util.dp(c, 6), pad, 0);
+                lp.setMargins(pad + Util.dp(c, 14) * Math.max(0, b.depth - 1), gapAbove(b.type), pad, 0);
                 r.setLayoutParams(lp);
                 return r;
             }
@@ -645,7 +699,7 @@ public class ReaderView extends Pane {
                 t.setBackground(Gfx.round(Util.withAlpha(tx, 0x14), Util.dpf(c, 10f)));
                 t.setPadding(Util.dp(c, 12), Util.dp(c, 10), Util.dp(c, 12), Util.dp(c, 10));
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-                lp.setMargins(Util.dp(c, 14), Util.dp(c, 12), Util.dp(c, 14), Util.dp(c, 6));
+                lp.setMargins(pad, gapAbove(b.type), pad, 0);
                 t.setLayoutParams(lp);
                 return t;
             }
@@ -656,7 +710,7 @@ public class ReaderView extends Pane {
                     addDropCap(t, p.text);
                 }
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-                lp.setMargins(pad, Util.dp(c, 12), pad, 0);
+                lp.setMargins(pad, gapAbove(b.type), pad, 0);
                 t.setLayoutParams(lp);
                 return t;
             }
@@ -761,7 +815,7 @@ public class ReaderView extends Pane {
         final Context c = getContext();
         LinearLayout f = new LinearLayout(c);
         f.setOrientation(LinearLayout.VERTICAL);
-        f.setPadding(Util.dp(c, 16), Util.dp(c, 28), Util.dp(c, 16), Util.dp(c, 16));
+        f.setPadding(pad, Util.dp(c, 28), pad, Util.dp(c, 16));
         if (article.link != null) {
             TextView open = Ui.text(c, "Open in Browser", 16f, pal.onAccent, Ui.semibold());
             open.setGravity(Gravity.CENTER);
@@ -774,13 +828,13 @@ public class ReaderView extends Pane {
                 }
             });
             Ui.pressable(open);
-            f.addView(open, new LinearLayout.LayoutParams(-1, Util.dp(c, 50)));
+            f.addView(open, new LinearLayout.LayoutParams(-1, Util.dp(c, Aurora.BTN_DP)));
         }
         LinearLayout nav = new LinearLayout(c);
         nav.setOrientation(LinearLayout.HORIZONTAL);
-        if (index > 0) nav.addView(navButton("Previous", index - 1), new LinearLayout.LayoutParams(0, Util.dp(c, 46), 1f));
+        if (index > 0) nav.addView(navButton("Previous", index - 1), new LinearLayout.LayoutParams(0, Util.dp(c, 48), 1f));
         if (index > 0 && index < ids.length - 1) nav.addView(Ui.space(c, 10, 1));
-        if (index < ids.length - 1) nav.addView(navButton("Next", index + 1), new LinearLayout.LayoutParams(0, Util.dp(c, 46), 1f));
+        if (index < ids.length - 1) nav.addView(navButton("Next", index + 1), new LinearLayout.LayoutParams(0, Util.dp(c, 48), 1f));
         if (nav.getChildCount() > 0) {
             LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(-1, -2);
             nl.topMargin = Util.dp(c, 12);
@@ -793,7 +847,7 @@ public class ReaderView extends Pane {
         Context c = getContext();
         TextView t = Ui.text(c, label, 15f, accent(), Ui.semibold());
         t.setGravity(Gravity.CENTER);
-        t.setBackground(Gfx.pill(c, lightTheme == !pal.night ? pal.accentSoft : Util.withAlpha(accent(), 0x2E)));
+        t.setBackground(Gfx.round(lightTheme == !pal.night ? pal.accentSoft : Util.withAlpha(accent(), 0x2E), Util.dpf(c, Aurora.R_BTN)));
         t.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -806,12 +860,17 @@ public class ReaderView extends Pane {
 
     // ---------------------------------------------------------------- actions
 
+    private void showSaved(boolean saved) {
+        saveBtn.set(Glyphs.BOOKMARK, saved);
+        saveBtn.setContentDescription(saved ? "Saved. Tap to remove" : "Save");
+    }
+
     private void toggleSaved() {
         if (article == null) return;
         article.saved = !article.saved;
         final boolean s = article.saved;
         final long id = article.id;
-        saveBtn.set(Glyphs.BOOKMARK, s);
+        showSaved(s);
         Util.confirm(saveBtn);
         LauncherApp.I.io.execute(new Runnable() {
             @Override
@@ -835,9 +894,8 @@ public class ReaderView extends Pane {
                 render();
             }
         });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Util.dp(c, 34));
-        lp.setMargins(Util.dp(c, 20), Util.dp(c, 4), Util.dp(c, 20), Util.dp(c, 12));
-        s.body.addView(seg, lp);
+        seg.name = "Text size";
+        s.body.addView(seg, segLp(c));
         Rows.Segmented font = new Rows.Segmented(c, pal, new String[]{"Sans", "Serif"},
                 LauncherApp.I.prefs.getInt("reader_font", 0), new Rows.Choice() {
             @Override
@@ -846,7 +904,8 @@ public class ReaderView extends Pane {
                 restyle();
             }
         });
-        s.body.addView(font, lp2(c));
+        font.name = "Font";
+        s.body.addView(font, segLp(c));
         Rows.Segmented theme = new Rows.Segmented(c, pal, new String[]{"Auto", "Paper", "Sepia", "Dark"},
                 LauncherApp.I.prefs.getInt("reader_theme", 0), new Rows.Choice() {
             @Override
@@ -855,7 +914,8 @@ public class ReaderView extends Pane {
                 restyle();
             }
         });
-        s.body.addView(theme, lp2(c));
+        theme.name = "Page colour";
+        s.body.addView(theme, segLp(c));
         Rows.Group g = new Rows.Group(c, pal);
         g.add(new Rows.SwitchRow(c, pal, Glyphs.TEXT, "Drop cap", "A large first letter to open each article",
                 LauncherApp.I.prefs.getBool("reader_dropcap", true), new Ui.IosSwitch.Listener() {
@@ -869,9 +929,9 @@ public class ReaderView extends Pane {
         s.show();
     }
 
-    private LinearLayout.LayoutParams lp2(Context c) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Util.dp(c, 34));
-        lp.setMargins(Util.dp(c, 20), Util.dp(c, 4), Util.dp(c, 20), Util.dp(c, 12));
+    private LinearLayout.LayoutParams segLp(Context c) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(Util.dp(c, Aurora.PAD_DP), 0, Util.dp(c, Aurora.PAD_DP), Util.dp(c, 12));
         return lp;
     }
 

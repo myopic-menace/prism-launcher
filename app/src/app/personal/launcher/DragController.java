@@ -46,6 +46,7 @@ final class DragController {
     private Proxy proxy;
     private View removeZone;
     private TextView removeLabel;
+    private Ui.IconButton removeGlyph;
     private float offX, offY; // finger offset from proxy centre
     private int lastKey = -1;
     private int edgeDir;
@@ -101,7 +102,7 @@ final class DragController {
             b.eraseColor(0);
             Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
             p.setColor(0x80202838);
-            float r = Util.dpf(v.getContext(), 22f);
+            float r = Util.dpf(v.getContext(), Aurora.R_CARD);
             c.drawRoundRect(new android.graphics.RectF(0, 0, w, h), r, r, p);
         }
         return b;
@@ -152,22 +153,21 @@ final class DragController {
 
     private void showRemoveZone() {
         Context c = s.getContext();
-        Pal pal = HomeActivity.I.pal;
         LinearLayout z = new LinearLayout(c);
         z.setOrientation(LinearLayout.HORIZONTAL);
         z.setGravity(Gravity.CENTER);
-        z.setBackground(Gfx.pill(c, 0x66000000));
+        z.setBackground(GlassDrawable.home(c, Aurora.R_BTN).frosted());
         removeLabel = Ui.text(c, item.isStack() ? "Remove stack" : (item.isBlock() ? "Remove widget" : "Remove from Home"), 14f,
-                0xFFFFFFFF, Ui.semibold());
-        Ui.IconButton g = new Ui.IconButton(c, Glyphs.TRASH, 0xFFFFFFFF, 18f);
-        g.setClickable(false);
-        z.addView(g, new LinearLayout.LayoutParams(Util.dp(c, 20), Util.dp(c, 20)));
+                Aurora.TEXT, Ui.semibold());
+        removeGlyph = new Ui.IconButton(c, Glyphs.TRASH, Aurora.TEXT, 18f);
+        removeGlyph.setClickable(false);
+        z.addView(removeGlyph, new LinearLayout.LayoutParams(Util.dp(c, 20), Util.dp(c, 20)));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
         lp.leftMargin = Util.dp(c, 8);
         z.addView(removeLabel, lp);
         z.setPadding(Util.dp(c, 18), 0, Util.dp(c, 20), 0);
-        FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(-2, Util.dp(c, 44), Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        flp.topMargin = HomeActivity.I.insetTop + Util.dp(c, 10);
+        FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(-2, Util.dp(c, 40), Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        flp.topMargin = HomeActivity.I.insetTop + Util.dp(c, 4);
         s.dragLayer.addView(z, flp);
         z.setAlpha(0f);
         z.setTranslationY(-Util.dpf(c, 20f));
@@ -198,7 +198,11 @@ final class DragController {
         if (rem != overRemove) {
             overRemove = rem;
             if (removeZone != null) {
-                removeZone.setBackground(Gfx.pill(s.getContext(), rem ? Rows.RED : 0x66000000));
+                // about to be removed: the pill fills with the danger colour, its words turn dark on it
+                removeZone.setBackground(rem ? Gfx.round(HomeActivity.I.pal.danger, Util.dpf(s.getContext(), Aurora.R_BTN))
+                        : GlassDrawable.home(s.getContext(), Aurora.R_BTN).frosted());
+                removeLabel.setTextColor(rem ? Aurora.INK : Aurora.TEXT);
+                removeGlyph.setColor(rem ? Aurora.INK : Aurora.TEXT);
             }
             Util.tick(proxy);
         }
@@ -219,7 +223,8 @@ final class DragController {
     private Target resolve(float rawX, float rawY) {
         Target t = new Target();
         Context c = s.getContext();
-        if (rawY < HomeActivity.I.insetTop + Util.dp(c, 70)) {
+        // the pill and a little under it, so the first row of Home stays free to drop on
+        if (rawY < HomeActivity.I.insetTop + Util.dp(c, 52)) {
             t.remove = true;
             return t;
         }
@@ -269,7 +274,7 @@ final class DragController {
                 if (!dock && item.type == HomeItem.APP && LauncherApp.I.prefs.folders()) {
                     int cw = layout.cellW(), ch = layout.cellH();
                     float icx = layout.getPaddingLeft() + occ.cx * cw + cw / 2f;
-                    float icy = layout.getPaddingTop() + occ.cy * ch + AppIconView.iconCenterY(c, ch, true);
+                    float icy = layout.getPaddingTop() + occ.cy * ch + AppIconView.iconCenterY(c, ch, LauncherApp.I.prefs.labels());
                     float dx = px - icx, dy = py - icy;
                     float lim = Math.min(cw, ch) * 0.34f;
                     if (dx * dx + dy * dy <= lim * lim) t.folder = true;
@@ -332,7 +337,7 @@ final class DragController {
                         fv.getLocationOnScreen(loc);
                         s.dragLayer.getLocationOnScreen(dl);
                         px.animate().x(loc[0] - dl[0] + fv.getWidth() / 2f - px.getWidth() / 2f)
-                                .y(loc[1] - dl[1] + AppIconView.iconCenterY(fv.getContext(), fv.getHeight(), true) - px.getHeight() / 2f);
+                                .y(loc[1] - dl[1] + AppIconView.iconCenterY(fv.getContext(), fv.getHeight(), LauncherApp.I.prefs.labels() && !fo.isDock()) - px.getHeight() / 2f);
                     }
                     px.animate().scaleX(0.5f).scaleY(0.5f).alpha(0f).setDuration(220).withEndAction(new Runnable() {
                         @Override

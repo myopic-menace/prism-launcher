@@ -19,6 +19,7 @@ final class Hud extends FrameLayout {
     private boolean showing;
     private int bottomInset;
     private boolean overPane;
+    private final android.view.accessibility.AccessibilityManager access;
     private String queued;
     private final Runnable timeout = new Runnable() {
         @Override
@@ -29,6 +30,7 @@ final class Hud extends FrameLayout {
 
     Hud(Context c) {
         super(c);
+        access = (android.view.accessibility.AccessibilityManager) c.getSystemService(Context.ACCESSIBILITY_SERVICE);
         setClipChildren(false);
         pill = new LinearLayout(c);
         pill.setOrientation(LinearLayout.HORIZONTAL);
@@ -40,6 +42,8 @@ final class Hud extends FrameLayout {
         pill.setElevation(Util.dpf(c, 10f));
         msg = Ui.ellipsized(c, "", 14.5f, Aurora.TEXT, Ui.medium(), 2);
         msg.setPadding(0, Util.dp(c, 12), Util.dp(c, 12), Util.dp(c, 12));
+        // read aloud by a screen reader when it appears
+        msg.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
         pill.addView(msg, new LinearLayout.LayoutParams(0, -2, 1f));
         action = Ui.text(c, "", 14.5f, Aurora.ACCENT, Ui.semibold());
         action.setGravity(Gravity.CENTER);
@@ -90,10 +94,14 @@ final class Hud extends FrameLayout {
         place();
     }
 
+    /** Clear of whatever sits at the bottom of the screen now: the dock and search pill, or the drawer's bar. */
     private void place() {
         Context c = getContext();
+        HomeActivity a = HomeActivity.I;
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) pill.getLayoutParams();
-        lp.bottomMargin = bottomInset + Util.dp(c, overPane ? 28 : 118);
+        int up = overPane || a == null || a.surface == null ? Util.dp(c, 28) : a.surface.toastClearance();
+        if (lp.bottomMargin == bottomInset + up && lp.leftMargin == Util.dp(c, 20)) return;
+        lp.bottomMargin = bottomInset + up;
         lp.leftMargin = Util.dp(c, 20);
         lp.rightMargin = Util.dp(c, 20);
         pill.setLayoutParams(lp);
@@ -117,6 +125,8 @@ final class Hud extends FrameLayout {
         removeCallbacks(timeout);
         if (prev != null) prev.run();
 
+        if (!showing) place();
+        pill.setVisibility(VISIBLE);
         msg.setText(text);
         boolean hasAction = actionLabel != null && act != null;
         action.setVisibility(hasAction ? VISIBLE : GONE);
@@ -129,7 +139,6 @@ final class Hud extends FrameLayout {
 
         pill.animate().cancel();
         if (!showing) {
-            pill.setVisibility(VISIBLE);
             pill.setAlpha(0f);
             // Moonglass toast: slides up 30dp and fades in, no scaling
             pill.setTranslationY(Util.dpf(getContext(), 30f));
@@ -141,7 +150,13 @@ final class Hud extends FrameLayout {
         action.setClickable(true);
         pill.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(Moon.SLIDE_MS)
                 .setInterpolator(Moon.FLOAT).start();
-        postDelayed(timeout, hasAction ? 4500 : Math.min(4000, 1900 + text.length() * 25));
+        int ms = hasAction ? 4500 : Math.min(4000, 1900 + text.length() * 25);
+        // longer for anyone who asked Android for more time to read or act
+        if (access != null) {
+            ms = access.getRecommendedTimeoutMillis(ms, android.view.accessibility.AccessibilityManager.FLAG_CONTENT_TEXT
+                    | (hasAction ? android.view.accessibility.AccessibilityManager.FLAG_CONTENT_CONTROLS : 0));
+        }
+        postDelayed(timeout, ms);
     }
 
     /** Ends the current message now, committing whatever it was offering to undo. */

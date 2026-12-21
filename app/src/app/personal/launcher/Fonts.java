@@ -93,8 +93,9 @@ final class Fonts {
     }
 
     /**
-     * Sets every text in this tree in Jost at the weight it already had, leaving the reader's serif
-     * alone. Prism's own screens call it as they lay out, so rows added later follow.
+     * Sets every text in this tree in Jost at the weight it already had, leaving the reader's serif,
+     * italic quotes and fixed-width code alone. Prism's own screens call it as they lay out, so rows
+     * added later follow.
      */
     static void applyBody(android.view.View v) {
         if (v instanceof android.widget.TextView) {
@@ -112,6 +113,7 @@ final class Fonts {
 
     private static boolean isOurs(Typeface t) {
         if (t == null) return false;
+        if (t == Typeface.MONOSPACE || t.isItalic()) return true; // set on purpose
         for (Typeface s : JOST) if (s == t) return true;
         for (Typeface s : SERIF) if (s == t) return true;
         return false;

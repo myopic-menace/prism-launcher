@@ -529,7 +529,7 @@ final class Answers {
                         try {
                             HomeActivity.I.startActivity(i);
                         } catch (Exception e) {
-                            HomeActivity.I.toast(proton ? "Proton Calendar can't take new events from other apps yet" : "No calendar app can add events",
+                            HomeActivity.I.toast(proton ? "Proton Calendar can’t take new events from other apps yet" : "No calendar app can add events",
                                     null, null, null);
                         }
                     }

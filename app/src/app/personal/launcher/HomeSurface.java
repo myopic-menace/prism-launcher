@@ -215,9 +215,9 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
             top = pl.bottomMargin + pl.height;
         }
         FrameLayout.LayoutParams plp = (FrameLayout.LayoutParams) dots.getLayoutParams();
-        plp.bottomMargin = top + Util.dp(c, 2);
+        plp.bottomMargin = top + Util.dp(c, 6);
         dots.setLayoutParams(plp);
-        pageBottom = plp.bottomMargin + Util.dp(c, 22);
+        pageBottom = plp.bottomMargin + Util.dp(c, 24);
         if (editing) {
             // the edit bar sits above the dock; without the search pill there, the pages make room
             int barTop = dlp.bottomMargin + dlp.height + Util.dp(c, EDIT_GAP + EDIT_BAR_DP);
@@ -247,7 +247,29 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
 
     private void padPage(CellLayout l) {
         Context c = getContext();
-        l.setPadding(insetLeft + Util.dp(c, 10), insetTop + Util.dp(c, 14), insetRight + Util.dp(c, 10), pageBottom);
+        // a widget is inset 5dp in its cells, so its edges line up with the search pill and the dock at 20dp
+        l.setPadding(insetLeft + Util.dp(c, PAGE_SIDE_DP), insetTop + Util.dp(c, 14), insetRight + Util.dp(c, PAGE_SIDE_DP), pageBottom);
+    }
+
+    private static final int PAGE_SIDE_DP = Aurora.PAD_DP - 5;
+
+    /**
+     * How far above the bottom inset (or the keyboard) a message floats, in pixels: just over the
+     * search pill or dock on Home, over the drawer's bar when that is open, low down elsewhere.
+     */
+    int toastClearance() {
+        Context c = getContext();
+        if (drawerP > 0.5f) return drawer.bottomBarHeight() + Util.dp(c, 12);
+        if (searchP > 0.5f || pager.position() < 0.5f) return Util.dp(c, 28);
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) dockBox.getLayoutParams();
+        int top = lp.bottomMargin + lp.height;
+        if (editing) {
+            top += Util.dp(c, EDIT_GAP + EDIT_BAR_DP);
+        } else if (pill.getVisibility() == VISIBLE) {
+            lp = (FrameLayout.LayoutParams) pill.getLayoutParams();
+            top = lp.bottomMargin + lp.height;
+        }
+        return top - insetBottom + Util.dp(c, 12);
     }
 
     CellLayout currentPageLayout() {
@@ -266,7 +288,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
 
     /** Icons are drawn a little smaller where a cell is too narrow for them (six columns, or big icons). */
     private float fitScale(boolean dock) {
-        int side = dock ? 2 * Util.dp(getContext(), Aurora.PAD_DP + 8) : 2 * Util.dp(getContext(), 10);
+        int side = dock ? 2 * Util.dp(getContext(), Aurora.PAD_DP + 8) : 2 * Util.dp(getContext(), PAGE_SIDE_DP);
         int w = getWidth() > 0 ? getWidth() : getResources().getDisplayMetrics().widthPixels;
         float cell = (w - insetLeft - insetRight - side) / (float) HomeModel.cols();
         return Math.min(1f, cell * 0.86f / LauncherApp.I.icons.sizePx);
@@ -431,17 +453,22 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
 
     void removeItem(final HomeItem it) {
         final String before = model.snapshot();
+        final List<String> notes = notesOf(it);
+        boolean written = false;
+        for (String n : notes) if (Notes.get(n).trim().length() > 0) written = true;
         model.remove(it);
         syncHome(true);
         String what;
-        if (it.type == HomeItem.WIDGET || it.type == HomeItem.CARD) what = "Widget removed";
+        // a note is only its widget: once Undo has passed, what was written goes with it
+        if (it.type == HomeItem.CARD && written) what = "Note and its text removed";
+        else if (it.isStack() && written) what = "Smart Stack and its notes removed";
+        else if (it.type == HomeItem.WIDGET || it.type == HomeItem.CARD) what = "Widget removed";
         else if (it.isStack()) what = "Smart Stack removed";
         else if (it.isFolder()) what = "Removed " + (it.title == null ? "folder" : it.title);
         else {
             AppEntry e = LauncherApp.I.apps.find(it.pkg, it.cls, it.serial);
             what = "Removed " + (e != null ? e.label : "app") + " from Home";
         }
-        final List<String> notes = notesOf(it);
         offerUndo(what, before, it.isBlock() ? new Runnable() {
             @Override
             public void run() {
@@ -482,11 +509,21 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         if (it.isStack()) for (HomeItem k : it.kids) if (k.type == HomeItem.WIDGET && k.widgetId >= 0) act.deleteWidget(k.widgetId);
     }
 
+    /** Back to the default layout; the old one can be put back until the message goes away. */
     public void resetHome() {
-        for (HomeItem i : new ArrayList<HomeItem>(model.items)) deleteWidgetsOf(i);
+        // a widget still waiting on an earlier Undo is let go first
+        if (act.hud != null) act.hud.commit();
+        final String before = model.snapshot();
+        final List<HomeItem> old = new ArrayList<HomeItem>(model.items);
         model.reset();
         model.seed(getContext(), LauncherApp.I.apps);
         syncHome(true);
+        offerUndo("Home was reset", before, new Runnable() {
+            @Override
+            public void run() {
+                for (HomeItem i : old) deleteWidgetsOf(i);
+            }
+        });
     }
 
     void resumeAurora() {
@@ -770,7 +807,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                             try {
                                 la.startShortcut(si, null, null);
                             } catch (Exception ex) {
-                                Util.toast(getContext(), "Can't open shortcut");
+                                Util.toast(getContext(), "Can’t open shortcut");
                             }
                         }
                     }, true));
@@ -893,8 +930,10 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
             es.add(new MenuOverlay.Entry(Glyphs.CLOSE, "Remove Folder", true, new Runnable() {
                 @Override
                 public void run() {
+                    String before = model.snapshot();
                     model.dissolve(folder);
                     syncHome(true);
+                    offerUndo("Folder removed. Its apps are on Home", before, null);
                 }
             }));
         } else if (it.type == HomeItem.APP) {
@@ -1096,6 +1135,9 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         editBar.setBackground(GlassDrawable.home(c, Aurora.R_CARD).frosted());
         editBar.setClickable(true); // taps on the bar don't fall through to Home
         editCount = Ui.text(c, "", 14f, 0xFFFFFFFF, Ui.semibold());
+        // the bar keeps its height, so its text stops growing where it would no longer fit
+        editCount.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.spPx(c, 14f, 17f));
+        editCount.setMaxLines(2);
         editBar.addView(editCount, new LinearLayout.LayoutParams(0, -2, 1f));
         editMove = editButton(c, pal, Glyphs.PAGE, "Move", new Runnable() {
             @Override
@@ -1136,6 +1178,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         ib.setClickable(false);
         col.addView(ib, new LinearLayout.LayoutParams(Util.dp(c, 24), Util.dp(c, 24)));
         TextView t = Ui.text(c, label, 11f, 0xE6FFFFFF, Ui.medium());
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.spPx(c, 11f, 14f));
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-2, -2);
         tl.topMargin = Util.dp(c, 3);
         col.addView(t, tl);
@@ -1218,11 +1261,10 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
     private void groupPicked() {
         List<HomeItem> sel = pickedInOrder();
         if (sel.size() < 2) return;
-        String before = model.snapshot();
+        final String before = model.snapshot();
         final HomeItem folder = model.groupIntoFolder(sel);
         exitEdit();
         syncHome(true);
-        offerUndo("Made a folder of " + folder.kids.size() + " apps", before, null);
         Prompts.text(getContext(), "Name Folder", "Name", folder.title, "Save", new Prompts.TextCallback() {
             @Override
             public void onText(String t) {
@@ -1230,6 +1272,12 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                 folder.title = t;
                 model.save();
                 refreshFolderIcon(folder);
+            }
+        }).then(new Runnable() {
+            @Override
+            public void run() {
+                // after naming it, so the message isn't under the keyboard and the name counts too
+                if (model.items.contains(folder)) offerUndo("Made a folder of " + folder.kids.size() + " apps", before, null);
             }
         }).show();
     }
@@ -1307,7 +1355,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         }
         ResizeOverlay ro = new ResizeOverlay(getContext(), this, (CellLayout) v.getParent(), it, info);
         if (!ro.canResize()) {
-            Util.toast(getContext(), "This widget can't be resized");
+            Util.toast(getContext(), "This widget can’t be resized");
             return;
         }
         resizer = ro;
@@ -1368,11 +1416,18 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                 android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(anchor.getWidth(), anchor.getHeight(),
                         android.graphics.Bitmap.Config.ARGB_8888);
                 anchor.draw(new android.graphics.Canvas(b));
-                menu.focus(b, new android.graphics.RectF(r), Util.dpf(getContext(), 22f));
+                menu.focus(b, new android.graphics.RectF(r), cornerOf(anchor));
             } catch (Throwable ignored) {
                 // some widgets can't be drawn off-screen; the menu still works without the lift
             }
         }
+    }
+
+    /** The corner a lifted widget is drawn with: a system widget's own, or a Prism card's. */
+    private float cornerOf(View v) {
+        Object it = v.getTag();
+        boolean system = it instanceof HomeItem && ((HomeItem) it).type == HomeItem.WIDGET;
+        return Util.dpf(getContext(), system ? 22f : Aurora.R_CARD);
     }
 
     void dismissMenu() {
@@ -1893,13 +1948,15 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
 
     // ------------------------------------------------------------------ gestures
 
+    /** Whether a touch is on something that may want an up or down swipe itself (a widget, a stack). */
     private boolean hitWidget(float rx, float ry) {
         CellLayout l = currentPageLayout();
         if (l == null) return false;
         int[] loc = new int[2];
         for (View v : l.itemViews()) {
             HomeItem it = l.itemOf(v);
-            if (it == null || !it.isBlock()) continue;
+            // the clock, a note and the headlines card don't scroll: a swipe there is a swipe on Home
+            if (it == null || !it.isBlock() || it.type == HomeItem.CARD) continue;
             v.getLocationOnScreen(loc);
             if (rx >= loc[0] && rx <= loc[0] + v.getWidth() && ry >= loc[1] && ry <= loc[1] + v.getHeight()) return true;
         }

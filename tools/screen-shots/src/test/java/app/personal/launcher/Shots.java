@@ -122,8 +122,23 @@ public class Shots {
         Canvas c = new Canvas(b);
         v.draw(c); // a first frame, as a phone draws many: views settle what they set up while drawing
         c.drawColor(0xFF000000, android.graphics.PorterDuff.Mode.SRC);
+        scrollClips(v, 1);
         v.draw(c);
+        scrollClips(v, -1);
         return b;
+    }
+
+    /**
+     * Drawing to a bitmap applies a view's clip bounds after its scroll offset (a phone applies them
+     * before), so a scrolled list would be cut off. Moves each clip along with its scroll for the picture.
+     */
+    static void scrollClips(View v, int dir) {
+        Rect r = v.getClipBounds();
+        if (r != null && (v.getScrollX() != 0 || v.getScrollY() != 0)) {
+            r.offset(dir * v.getScrollX(), dir * v.getScrollY());
+            v.setClipBounds(r);
+        }
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) scrollClips(((ViewGroup) v).getChildAt(i), dir);
     }
 
     static boolean seeded;
@@ -222,20 +237,37 @@ public class Shots {
         seedFeed();
         seedApps();
         int w = 1233, h = 2673;
+        float font = Float.parseFloat(System.getProperty("shots.font", "1"));
+        if (font != 1f) RuntimeEnvironment.setFontScale(font);
         String which = System.getProperty("shots.screens", "settings");
         // Duskfall has one palette (PAL is ignored now)
         for (String s : which.split(",")) {
             try {
                 HomeActivity a = Robolectric.buildActivity(HomeActivity.class).setup().get();
+                bars(a);
                 idle();
+                shotRoot = null;
                 if (!s.equals("home")) Shots.class.getDeclaredMethod("open_" + s, HomeActivity.class).invoke(null, a);
                 idle();
-                save(shot(a.getWindow().getDecorView(), w, h), s);
+                save(shot(shotRoot != null ? shotRoot : a.getWindow().getDecorView(), w, h), s);
             } catch (Throwable t) {
                 System.out.println("SHOT FAIL " + s + ": " + t);
                 t.printStackTrace(System.out);
             }
         }
+    }
+
+    /** Another window's root to draw instead of Home (the quick note box is its own activity). */
+    static View shotRoot;
+
+    /** The phone's status bar and gesture bar (Robolectric has none), so what sits against them is drawn where it will be. */
+    static void bars(HomeActivity a) throws Exception {
+        a.insetTop = Util.dp(a, 44);
+        a.insetBottom = Util.dp(a, 24);
+        a.hud.setInsets(a.insetBottom);
+        Method m = HomeActivity.class.getDeclaredMethod("dispatchInsets");
+        m.setAccessible(true);
+        m.invoke(a);
     }
 
     static void open_settings(HomeActivity a) { a.openSettings(); }
@@ -403,5 +435,226 @@ public class Shots {
         sh.row(Glyphs.PAGE, "Serif", null, false, null);
         sh.row(Glyphs.BOOKMARK, "Save for Later", null, false, null);
         sh.show();
+    }
+
+    // --------------------------------------------------------------- Home with things on it
+
+    /** Home as someone uses it: the clock, a widget row, a folder, single apps and a full dock. */
+    static void fillHome(HomeActivity a) {
+        HomeModel m = a.surface.model;
+        m.items.clear();
+        java.util.List<AppEntry> l = LauncherApp.I.apps.all();
+        m.addClockCard();
+        HomeItem note = HomeItem.card("note:" + Notes.MAIN);
+        note.sx = 2; note.sy = 2;
+        m.addBlock(note);
+        Notes.set(Notes.idOf(note.provider), "Milk\n[ ] Post the parcel\n[x] Call the dentist\nBook for the flight");
+        HomeItem st = new HomeItem();
+        st.type = HomeItem.STACK;
+        st.kids.add(HomeItem.card(PrismCards.FEED));
+        st.kids.add(HomeItem.card("note:shop"));
+        st.sx = 2; st.sy = 2;
+        m.addBlock(st);
+        for (int i = 0; i < 4; i++) m.items.add(HomeItem.forApp(l.get(i), HomeItem.DOCK, i, 0));
+        java.util.List<HomeItem> g = new java.util.ArrayList<HomeItem>();
+        for (int i = 4; i < 11; i++) g.add(m.addApp(l.get(i)));
+        HomeItem f = m.groupIntoFolder(g);
+        f.title = "Everyday";
+        for (int i = 11; i < 16; i++) m.addApp(l.get(i));
+        m.save();
+        a.surface.syncHome(false);
+        a.surface.pager.snapTo(1, 0);
+    }
+    static HomeItem first(HomeActivity a, int type) {
+        for (HomeItem i : a.surface.model.items) if (i.type == type && !i.isDock()) return i;
+        return null;
+    }
+    static void later(HomeActivity a, Runnable r) { a.surface.postDelayed(r, 700); }
+
+    static void open_homefull(HomeActivity a) { LauncherApp.I.prefs.putBool("labels", false); fillHome(a); a.surface.refreshLabels(); }
+    static void open_homelabels(HomeActivity a) { LauncherApp.I.prefs.putBool("labels", true); fillHome(a); a.surface.refreshLabels(); }
+    static void open_folder(final HomeActivity a) {
+        fillHome(a);
+        later(a, new Runnable() { public void run() { HomeItem f = first(a, HomeItem.FOLDER); a.surface.openFolder(f, a.surface.viewOf(f)); } });
+    }
+    static void open_appmenu(final HomeActivity a) {
+        fillHome(a);
+        later(a, new Runnable() { public void run() { HomeItem f = first(a, HomeItem.APP); a.surface.onItemLongPress(a.surface.viewOf(f), f); } });
+    }
+    static void open_stackmenu(final HomeActivity a) {
+        fillHome(a);
+        later(a, new Runnable() { public void run() { HomeItem f = first(a, HomeItem.STACK); a.surface.onItemLongPress(a.surface.viewOf(f), f); } });
+    }
+    static void open_edit(final HomeActivity a) {
+        android.animation.ValueAnimator.setDurationScale(0f);
+        fillHome(a);
+        later(a, new Runnable() { public void run() { a.surface.enterEdit(first(a, HomeItem.APP)); } });
+    }
+    static void open_resize(final HomeActivity a) {
+        fillHome(a);
+        later(a, new Runnable() { public void run() { a.surface.startResize(first(a, HomeItem.STACK)); } });
+    }
+    static void drag(final HomeActivity a, final boolean remove) {
+        fillHome(a);
+        later(a, new Runnable() { public void run() {
+            HomeItem f = first(a, HomeItem.APP), over = first(a, HomeItem.FOLDER);
+            View v = a.surface.viewOf(f), o = a.surface.viewOf(over);
+            int[] at = new int[2], to = new int[2];
+            v.getLocationOnScreen(at);
+            o.getLocationOnScreen(to);
+            a.surface.drag.arm(v, f);
+            a.surface.drag.begin(at[0] + v.getWidth() / 2f, at[1] + v.getHeight() / 2f);
+            if (remove) a.surface.drag.move(Util.dpf(a, 205), a.insetTop + Util.dpf(a, 30));
+            else a.surface.drag.move(to[0] + o.getWidth() / 2f, to[1] + o.getHeight() / 2f);
+        } });
+    }
+    static void open_dragfolder(HomeActivity a) { drag(a, false); }
+    static void open_dragremove(HomeActivity a) { drag(a, true); }
+    static void open_homemenu(final HomeActivity a) throws Exception { fillHome(a); call(a.surface, "showHomeMenu"); }
+    static void open_stackedit(HomeActivity a) { fillHome(a); a.pushPane(new StackEditor(a, a.surface, first(a, HomeItem.STACK))); }
+    static void open_noteedit(HomeActivity a) { fillHome(a); PrismCards.edit(a, Notes.MAIN); }
+    static void open_undo(final HomeActivity a) {
+        fillHome(a);
+        later(a, new Runnable() { public void run() { a.surface.removeItem(first(a, HomeItem.APP)); } });
+    }
+
+    // --------------------------------------------------------------- the rest of Settings
+
+    static void call(Object o, String method) throws Exception {
+        Method m = o.getClass().getDeclaredMethod(method);
+        m.setAccessible(true);
+        m.invoke(o);
+    }
+    static void open_searchset(HomeActivity a) { a.openSettingsAt("Search"); }
+    static void open_noteset(HomeActivity a) { a.openSettingsAt("Quick Note"); }
+    static void open_feedset(HomeActivity a) { a.openSettingsAt("Feed"); }
+    static void open_motion(HomeActivity a) { a.openSettingsAt("Motion"); }
+    static void open_general(HomeActivity a) { a.openSettingsAt("General"); }
+    static void open_badges(HomeActivity a) throws Exception { a.openSettingsAt("Icons"); call(a.topPane(), "showBadges"); }
+    static void open_engines(HomeActivity a) throws Exception { a.openSettingsAt("Search"); tap(a.topPane(), "Search engine"); }
+    static void open_hiddenapps(HomeActivity a) { a.pushPane(new HiddenAppsPane(a)); }
+    static void open_apppicker(HomeActivity a) {
+        a.pushPane(new AppPickerPane(a, "Double-tap opens", new AppPickerPane.Picked() { public void onPicked(AppEntry e) { } }));
+    }
+    static void open_customize(HomeActivity a) { CustomizeSheet.show(a, LauncherApp.I.apps.all().get(2)); }
+    static void open_glyphstyles(HomeActivity a) { CustomizeSheet.glyphStyles(a, LauncherApp.I.apps.all().get(2)); }
+    static void open_coloursend(final HomeActivity a) { a.pushPane(new ColoursPane(a)); end(a); }
+    static void open_homesetend(final HomeActivity a) { a.openSettingsAt("Home screen"); end(a); }
+    static void open_generalend(final HomeActivity a) { a.openSettingsAt("General"); end(a); }
+    static void end(final HomeActivity a) {
+        later(a, new Runnable() { public void run() { View v = scroller(a.topPane()); if (v != null) v.scrollTo(0, 1000000); } });
+    }
+    static View scroller(View v) {
+        if (v instanceof android.widget.ScrollView) return v;
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) {
+            View f = scroller(((ViewGroup) v).getChildAt(i));
+            if (f != null) return f;
+        }
+        return null;
+    }
+    static boolean tapDesc(View v, String desc) {
+        if (v.getContentDescription() != null && desc.contentEquals(v.getContentDescription())) { v.performClick(); return true; }
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) if (tapDesc(((ViewGroup) v).getChildAt(i), desc)) return true;
+        return false;
+    }
+
+    // --------------------------------------------------------------- the feed, the reader, search
+
+    static void open_feedman(HomeActivity a) { a.openFeedManager(); }
+    static void open_feedone(final HomeActivity a) {
+        a.openFeedManager();
+        later(a, new Runnable() { public void run() {
+            try {
+                Method m = FeedManagerView.class.getDeclaredMethod("showFeed", Feed.class);
+                m.setAccessible(true);
+                m.invoke(a.topPane(), LauncherApp.I.feedDb.feeds().get(0));
+            } catch (Exception e) { throw new RuntimeException(e); }
+        } });
+    }
+    static void open_refresh(final HomeActivity a) {
+        a.openFeedManager();
+        later(a, new Runnable() { public void run() {
+            try { call(a.topPane(), "showIntervals"); } catch (Exception e) { throw new RuntimeException(e); }
+        } });
+    }
+    static void open_addfeed(final HomeActivity a) {
+        a.openFeedManager();
+        later(a, new Runnable() { public void run() { ((FeedManagerView) a.topPane()).showAdd(""); } });
+    }
+    static void open_feedempty(final HomeActivity a) throws Exception {
+        a.surface.showFeed();
+        later(a, new Runnable() { public void run() {
+            try {
+                Method m = FeedPageView.class.getDeclaredMethod("setQuery", String.class);
+                m.setAccessible(true);
+                m.invoke(a.surface.feedPage, "zebra crossing");
+            } catch (Exception e) { throw new RuntimeException(e); }
+        } });
+    }
+    static void open_feedmenu(final HomeActivity a) {
+        a.surface.showFeed();
+        later(a, new Runnable() { public void run() {
+            try {
+                Method m = FeedPageView.class.getDeclaredMethod("showArticleMenu", Article.class);
+                m.setAccessible(true);
+                m.invoke(a.surface.feedPage, LauncherApp.I.feedDb.articles(FeedDb.ALL, 0, null, null, 5).get(0));
+            } catch (Exception e) { throw new RuntimeException(e); }
+        } });
+    }
+    static void open_readerend(final HomeActivity a) { open_reader(a); end(a); }
+    /** An article with every kind of block, for the gaps between them. */
+    static void open_readerkinds(HomeActivity a) {
+        java.util.List<Article> l = LauncherApp.I.feedDb.articles(FeedDb.ALL, 0, null, null, 50);
+        Article x = new Article();
+        x.guid = "kinds"; x.link = "https://example.com/kinds"; x.title = "Every kind of block";
+        x.author = "Sam Lee"; x.published = System.currentTimeMillis() - 60_000L;
+        x.content = "<p>A short opening paragraph that runs over two lines on a phone.</p><h2>A heading</h2>"
+                + "<p>The text under it, long enough to take up two lines of the screen.</p><p>Then a list:</p>"
+                + "<ul><li>One thing that is long enough to need a second line</li><li>Another thing</li><li>A third</li></ul>"
+                + "<blockquote><p>A quote from somebody, which also takes two lines or so.</p></blockquote>"
+                + "<p>After the quote.</p><pre>some code\nand more</pre><p>After the code.</p><hr><p>After the rule.</p>";
+        java.util.List<Article> one = new java.util.ArrayList<Article>();
+        one.add(x);
+        LauncherApp.I.feedDb.insertArticles(l.get(0).feedId, one);
+        for (Article y : LauncherApp.I.feedDb.articles(FeedDb.ALL, 0, null, null, 50)) {
+            if (x.title.equals(y.title)) { a.openReader(new long[]{y.id}, 0); return; }
+        }
+    }
+    static void open_readertheme(final HomeActivity a) {
+        open_reader(a);
+        later(a, new Runnable() { public void run() { if (!tapDesc(a.topPane(), "Text size")) tapDesc(a.topPane(), "Text and theme"); } });
+    }
+    static void open_searchempty(HomeActivity a) { a.surface.openSearch(); }
+    static void open_searchcalc(HomeActivity a) { a.surface.openSearchWith("12*4.5"); }
+    static void open_searchnone(HomeActivity a) { a.surface.openSearchWith("zzqx"); }
+    static void open_quicknote(HomeActivity a) {
+        fillHome(a);
+        shotRoot = Robolectric.buildActivity(QuickNoteActivity.class).setup().get().getWindow().getDecorView();
+    }
+
+    // --------------------------------------------------------------- the drawer's other states
+
+    static void priv(HomeActivity a, boolean locked) throws Exception {
+        java.util.List<AppEntry> l = new java.util.ArrayList<AppEntry>();
+        for (int i = 0; i < 6; i++) l.add(LauncherApp.I.apps.all().get(i + 8));
+        set(LauncherApp.I.apps, "privateUser", android.os.Process.myUserHandle());
+        set(LauncherApp.I.apps, "privateApps", l);
+        set(LauncherApp.I.apps, "privateLocked", locked);
+        a.surface.drawer.reload();
+        a.surface.openDrawer();
+        final View d = a.surface.drawer;
+        later(a, new Runnable() { public void run() { View v = scroller(d); if (v != null) v.scrollTo(0, 1000000); } });
+    }
+    static void open_private(HomeActivity a) throws Exception { priv(a, false); }
+    static void open_privatelocked(HomeActivity a) throws Exception { priv(a, true); }
+    static void open_drawersearch(final HomeActivity a) {
+        a.surface.openDrawer();
+        later(a, new Runnable() { public void run() {
+            try {
+                Field f = DrawerView.class.getDeclaredField("field");
+                f.setAccessible(true);
+                ((android.widget.EditText) f.get(a.surface.drawer)).setText("zzqx");
+            } catch (Exception e) { throw new RuntimeException(e); }
+        } });
     }
 }

@@ -69,7 +69,7 @@ final class StackEditor extends ListPane {
             g.add(r);
         }
         holder.addView(g, Rows.groupLp(c, pal));
-        holder.addView(Rows.footer(c, pal, "On Home, swipe up or down on the stack to flip through it. A widget with a list of its own, like a calendar, scrolls first; swipe along the stack’s right edge to flip past it."));
+        Rows.addFooter(holder, pal, "On Home, swipe up or down on the stack to flip through it. A widget with a list of its own, like a calendar, scrolls first; swipe along the stack’s right edge to flip past it.");
 
         holder.addView(Rows.sectionHeader(c, pal, "Add"));
         Rows.Group add = new Rows.Group(c, pal);
@@ -110,7 +110,6 @@ final class StackEditor extends ListPane {
         add.add(clk);
         holder.addView(add, Rows.groupLp(c, pal));
 
-        holder.addView(Rows.pad(c, 18));
         Rows.Group opt = new Rows.Group(c, pal);
         opt.add(new Rows.SwitchRow(c, pal, Glyphs.REFRESH, "Smart Rotate",
                 "Turns to new articles, or to a note you just added to from search", stack.smartRotate,
@@ -145,16 +144,47 @@ final class StackEditor extends ListPane {
         sh.row(Glyphs.TRASH, "Remove from Stack", null, true, new Runnable() {
             @Override
             public void run() {
-                stack.kids.remove(k);
-                if (k.type == HomeItem.WIDGET && k.widgetId >= 0) HomeActivity.I.deleteWidget(k.widgetId);
-                String nid = Notes.idOf(k.provider);
-                if (nid != null && !s.hasNote(nid)) Notes.set(nid, "");
-                stack.stackIndex = Util.clampi(stack.stackIndex, 0, Math.max(0, stack.kids.size() - 1));
-                s.stackChanged(stack);
-                rebuild();
+                remove(k);
             }
         });
         sh.show();
+    }
+
+    /** Takes a card out; its widget or note text is only let go of once Undo has passed. */
+    private void remove(final HomeItem k) {
+        final HomeActivity act = HomeActivity.I;
+        // whatever an earlier message offered to undo is final now
+        if (act.hud != null) act.hud.commit();
+        final int at = stack.kids.indexOf(k);
+        if (at < 0) return;
+        final int was = stack.stackIndex;
+        final String nid = Notes.idOf(k.provider);
+        stack.kids.remove(at);
+        stack.stackIndex = Util.clampi(was > at ? was - 1 : was, 0, Math.max(0, stack.kids.size() - 1));
+        s.stackChanged(stack);
+        rebuild();
+        final Runnable letGo = new Runnable() {
+            @Override
+            public void run() {
+                if (k.type == HomeItem.WIDGET && k.widgetId >= 0) act.deleteWidget(k.widgetId);
+                if (nid != null && !s.hasNote(nid)) Notes.forget(nid);
+            }
+        };
+        boolean written = nid != null && Notes.get(nid).trim().length() > 0;
+        act.toast(written ? "Note and its text removed" : "Removed from the stack", "Undo", new Runnable() {
+            @Override
+            public void run() {
+                if (!s.model.items.contains(stack)) {
+                    letGo.run();
+                    act.toast("Home has changed since, so this can’t be undone", null, null, null);
+                    return;
+                }
+                stack.kids.add(Math.min(at, stack.kids.size()), k);
+                stack.stackIndex = Util.clampi(was, 0, stack.kids.size() - 1);
+                s.stackChanged(stack);
+                refreshOpen();
+            }
+        }, letGo);
     }
 
     private void move(int from, int to) {

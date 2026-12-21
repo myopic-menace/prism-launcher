@@ -424,6 +424,18 @@ public class AppIconView extends View {
     private float pickX = -1, pickY, pickR;
     private String pickSig;
 
+    @Override
+    public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo n) {
+        super.onInitializeAccessibilityNodeInfo(n);
+        if (editing) {
+            n.setCheckable(true);
+            n.setChecked(picked);
+            return;
+        }
+        int badge = badgeCount();
+        if (badge > 0) n.setStateDescription(badge == 1 ? "1 notification" : badge + " notifications");
+    }
+
     public void setEditing(boolean on, boolean sel) {
         if (editing == on && picked == sel) return;
         editing = on;

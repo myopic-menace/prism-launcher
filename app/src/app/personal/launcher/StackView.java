@@ -65,7 +65,7 @@ final class StackView extends FrameLayout {
         setOutlineProvider(new ViewOutlineProvider() {
             @Override
             public void getOutline(View v, Outline o) {
-                o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), Util.dpf(v.getContext(), 22f));
+                o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), Util.dpf(v.getContext(), Aurora.R_CARD));
             }
         });
         spring = new Spring(0.38f, 0.86f, new Spring.Listener() {

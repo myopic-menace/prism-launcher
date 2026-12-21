@@ -52,6 +52,8 @@ final class ColoursPane extends ListPane {
 
     private void build() {
         final Context c = getContext();
+        // rebuilt after each choice: the rows of looks and presets stay where they were scrolled to
+        final int looksX = looksRow == null ? 0 : looksRow.getScrollX(), presetsX = presetsRow == null ? 0 : presetsRow.getScrollX();
         while (body.getChildCount() > 1) body.removeViewAt(1);
         previews.clear();
 
@@ -60,7 +62,7 @@ final class ColoursPane extends ListPane {
         LinearLayout icons = new LinearLayout(c);
         icons.setOrientation(LinearLayout.HORIZONTAL);
         icons.setGravity(Gravity.CENTER);
-        icons.setPadding(Util.dp(c, 8), Util.dp(c, 16), Util.dp(c, 8), Util.dp(c, 10));
+        icons.setPadding(Util.dp(c, 8), Util.dp(c, 18), Util.dp(c, 8), Util.dp(c, 10));
         for (int i = 0; i < sample.size(); i++) {
             ImageView iv = new ImageView(c);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Util.dp(c, 60), Util.dp(c, 60));
@@ -69,21 +71,24 @@ final class ColoursPane extends ListPane {
             icons.addView(iv, lp);
             previews.add(iv);
         }
-        pv.add(icons, false);
         swatch = new View(c);
-        LinearLayout swRow = new LinearLayout(c);
-        swRow.setPadding(Util.dp(c, 24), 0, Util.dp(c, 24), Util.dp(c, 16));
-        swRow.addView(swatch, new LinearLayout.LayoutParams(-1, Util.dp(c, 10)));
-        pv.add(swRow, false);
+        LinearLayout both = new LinearLayout(c); // the icons and the gradient are one preview, with no line between them
+        both.setOrientation(LinearLayout.VERTICAL);
+        both.addView(icons, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams sw = new LinearLayout.LayoutParams(-1, Util.dp(c, 8));
+        sw.setMargins(Util.dp(c, Rows.IN_DP), Util.dp(c, 6), Util.dp(c, Rows.IN_DP), Util.dp(c, 20));
+        both.addView(swatch, sw);
+        pv.add(both, false);
         addGroup(pv);
 
         // looks
         body.addView(Rows.sectionHeader(c, pal, "Look"));
-        HorizontalScrollView ls = new HorizontalScrollView(c);
+        final HorizontalScrollView ls = new HorizontalScrollView(c);
+        looksRow = ls;
         ls.setHorizontalScrollBarEnabled(false);
         LinearLayout lrow = new LinearLayout(c);
         lrow.setOrientation(LinearLayout.HORIZONTAL);
-        lrow.setPadding(Util.dp(c, 12), Util.dp(c, 4), Util.dp(c, 12), Util.dp(c, 4));
+        lrow.setPadding(Util.dp(c, Aurora.PAD_DP - 2), 0, Util.dp(c, Aurora.PAD_DP - 2), 0);
         final int[] order = IconStore.LOOK_ORDER;
         final ImageView[] lookViews = new ImageView[order.length];
         for (int i = 0; i < order.length; i++) {
@@ -93,7 +98,7 @@ final class ColoursPane extends ListPane {
             col.setOrientation(LinearLayout.VERTICAL);
             col.setGravity(Gravity.CENTER_HORIZONTAL);
             col.setPadding(Util.dp(c, 8), Util.dp(c, 8), Util.dp(c, 8), Util.dp(c, 8));
-            if (sel) col.setBackground(pal.disc ? Aurora.glass(c, 16f) : Gfx.round(pal.accentSoft, Util.dpf(c, 16f)));
+            if (sel) col.setBackground(pal.disc ? Aurora.glass(c, Aurora.R_BTN) : Gfx.round(pal.accentSoft, Util.dpf(c, 16f)));
             ImageView iv = new ImageView(c);
             lookViews[i] = iv;
             col.addView(iv, new LinearLayout.LayoutParams(Util.dp(c, 56), Util.dp(c, 56)));
@@ -115,7 +120,7 @@ final class ColoursPane extends ListPane {
             lrow.addView(col);
         }
         ls.addView(lrow);
-        body.addView(ls, new LinearLayout.LayoutParams(-1, -2));
+        body.addView(ls, stripLp(c));
         if (!sample.isEmpty()) {
             final AppEntry first = sample.get(0);
             final int lsz = Util.dp(c, 56);
@@ -136,16 +141,26 @@ final class ColoursPane extends ListPane {
 
         // presets
         body.addView(Rows.sectionHeader(c, pal, "Presets"));
-        HorizontalScrollView hs = new HorizontalScrollView(c);
+        final HorizontalScrollView hs = new HorizontalScrollView(c);
+        presetsRow = hs;
         hs.setHorizontalScrollBarEnabled(false);
         LinearLayout row = new LinearLayout(c);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(Util.dp(c, 12), Util.dp(c, 4), Util.dp(c, 12), Util.dp(c, 4));
+        row.setPadding(Util.dp(c, Aurora.PAD_DP - 6), 0, Util.dp(c, Aurora.PAD_DP - 6), 0);
         for (final Tint.Preset pr : Tint.PRESETS) {
             row.addView(presetChip(c, pr));
         }
         hs.addView(row);
-        body.addView(hs, new LinearLayout.LayoutParams(-1, -2));
+        body.addView(hs, stripLp(c));
+        if (looksX > 0 || presetsX > 0) {
+            body.post(new Runnable() {
+                @Override
+                public void run() {
+                    ls.scrollTo(looksX, 0);
+                    hs.scrollTo(presetsX, 0);
+                }
+            });
+        }
 
         // colours
         body.addView(Rows.sectionHeader(c, pal, "Colours"));
@@ -160,22 +175,14 @@ final class ColoursPane extends ListPane {
         Rows.Group gg = new Rows.Group(c, pal);
         gg.add(Rows.sliderRow(c, pal, "Strength", 0, 100, p.glyphStrength(), "%", setter("glyph_strength")), false);
         gg.add(Rows.sliderRow(c, pal, "Glow", 0, 100, p.glyphGlow(), "%", setter("glyph_glow")), false);
-        LinearLayout dir = new LinearLayout(c);
-        dir.setOrientation(LinearLayout.VERTICAL);
-        dir.setPadding(Util.dp(c, 16), Util.dp(c, 12), Util.dp(c, 16), Util.dp(c, 12));
-        dir.addView(Ui.text(c, "Direction", 16f, pal.text, Ui.medium()));
-        Rows.Segmented seg = new Rows.Segmented(c, pal, new String[]{"Diagonal", "Top–bottom", "Left–right"},
+        gg.add(Rows.segRow(c, pal, "Direction", new String[]{"Diagonal", "Top–bottom", "Left–right"},
                 p.glyphDirection(), new Rows.Choice() {
             @Override
             public void onChoice(int i) {
                 p.setGlyph("glyph_dir", i);
                 touched();
             }
-        });
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, Util.dp(c, 34));
-        slp.topMargin = Util.dp(c, 10);
-        dir.addView(seg, slp);
-        gg.add(dir, false);
+        }), false);
         addGroup(gg);
 
         // shine
@@ -193,27 +200,19 @@ final class ColoursPane extends ListPane {
                     }
                 }));
         addGroup(sg);
-        body.addView(Rows.footer(c, pal, "Shimmer sweeps a band of light across Home as you tilt the phone; it rests when you hold still. Reflections sit under Home and dock icons."));
+        addFooter("Shimmer sweeps a band of light across Home as you tilt the phone; it rests when you hold still. Reflections sit under Home and dock icons.");
 
         // dock
         body.addView(Rows.sectionHeader(c, pal, "Dock"));
         Rows.Group dg = new Rows.Group(c, pal);
-        LinearLayout dk = new LinearLayout(c);
-        dk.setOrientation(LinearLayout.VERTICAL);
-        dk.setPadding(Util.dp(c, 16), Util.dp(c, 12), Util.dp(c, 16), Util.dp(c, 12));
-        dk.addView(Ui.text(c, "Style", 16f, pal.text, Ui.medium()));
-        Rows.Segmented dseg = new Rows.Segmented(c, pal, new String[]{"Match look", "Classic", "Hidden", "Panel"},
+        dg.add(Rows.segRow(c, pal, "Style", new String[]{"Match look", "Classic", "Hidden", "Panel"},
                 p.dockStyle(), new Rows.Choice() {
             @Override
             public void onChoice(int i) {
                 p.putInt("dock_style", i);
                 if (HomeActivity.I.surface != null) HomeActivity.I.surface.applyDock();
             }
-        });
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, Util.dp(c, 34));
-        dlp.topMargin = Util.dp(c, 10);
-        dk.addView(dseg, dlp);
-        dg.add(dk, false);
+        }), false);
         dg.add(Rows.sliderRow(c, pal, "Strength", 0, 100, p.dockStrength(), "%", homeSetter("dock_strength", true)), false);
         addGroup(dg);
 
@@ -230,8 +229,16 @@ final class ColoursPane extends ListPane {
         });
         rg.add(reset);
         addGroup(rg);
-        body.addView(Rows.pad(c, 40));
         refreshPreview();
+    }
+
+    private HorizontalScrollView looksRow, presetsRow;
+
+    /** The scrolling rows of looks and presets keep the same gap below them as the cards do. */
+    private static LinearLayout.LayoutParams stripLp(Context c) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = Util.dp(c, Aurora.GAP_DP);
+        return lp;
     }
 
     private View presetChip(final Context c, final Tint.Preset pr) {
@@ -317,8 +324,8 @@ final class ColoursPane extends ListPane {
     private View hueRow(Context c, String title, final String key, float hue) {
         LinearLayout r = new LinearLayout(c);
         r.setOrientation(LinearLayout.VERTICAL);
-        r.setPadding(Util.dp(c, 16), Util.dp(c, 12), Util.dp(c, 16), Util.dp(c, 8));
-        r.addView(Ui.text(c, title, 16f, pal.text, Ui.medium()));
+        r.setPadding(Util.dp(c, Rows.IN_DP), Util.dp(c, 14), Util.dp(c, Rows.IN_DP), Util.dp(c, 6));
+        r.addView(Ui.text(c, title, 15f, pal.text, Fonts.jost(400)));
         HueBar bar = new HueBar(c, hue, new HueBar.Listener() {
             @Override
             public void onHue(int h) {
@@ -328,9 +335,8 @@ final class ColoursPane extends ListPane {
                 touched();
             }
         });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Util.dp(c, 36));
-        lp.topMargin = Util.dp(c, 8);
-        r.addView(bar, lp);
+        bar.name = title;
+        r.addView(bar, Rows.trackLp(c, 44));
         return r;
     }
 
@@ -380,7 +386,7 @@ final class ColoursPane extends ListPane {
     }
 
     /** A rainbow track with a thumb: picks a hue. */
-    static final class HueBar extends View {
+    static final class HueBar extends Rows.Adjustable {
         interface Listener {
             void onHue(int hue);
         }
@@ -391,6 +397,8 @@ final class ColoursPane extends ListPane {
         private float hue;
         private Shader rainbow;
         private int shaderW = -1;
+        private float startHue;
+        String name;
 
         HueBar(Context c, float hue, Listener l) {
             super(c);
@@ -426,21 +434,55 @@ final class ColoursPane extends ListPane {
             c.drawCircle(x, cy, r - Util.dpf(getContext(), 3f), paint);
         }
 
+        private void put(int h) {
+            if (h == Math.round(hue)) return;
+            hue = h;
+            invalidate();
+            listener.onHue(h);
+        }
+
+        private static final String[] HUES = {"Red", "Orange", "Yellow", "Lime", "Green", "Mint", "Cyan", "Azure", "Blue",
+            "Violet", "Magenta", "Pink"};
+
+        @Override
+        CharSequence spokenName() {
+            return name;
+        }
+
+        @Override
+        CharSequence spokenValue() {
+            return HUES[Math.round(hue / 30f) % 12];
+        }
+
+        @Override
+        boolean step(int dir) {
+            int h = Util.clampi(Math.round(hue) + dir * 15, 0, 359);
+            if (h == Math.round(hue)) return false;
+            put(h);
+            return true;
+        }
+
+        private final Rows.SlideTouch touch = new Rows.SlideTouch(this) {
+            @Override
+            void start() {
+                startHue = hue;
+            }
+
+            @Override
+            void at(float x) {
+                float pad = pad();
+                put(Math.round(Util.clamp((x - pad) / Math.max(1f, getWidth() - 2 * pad), 0f, 1f) * 359f));
+            }
+
+            @Override
+            void done(boolean cancelled) {
+                if (cancelled) put(Math.round(startHue));
+            }
+        };
+
         @Override
         public boolean onTouchEvent(MotionEvent e) {
-            int a = e.getActionMasked();
-            if (a == MotionEvent.ACTION_DOWN) getParent().requestDisallowInterceptTouchEvent(true);
-            if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_MOVE || a == MotionEvent.ACTION_UP) {
-                float pad = pad();
-                float t = Util.clamp((e.getX() - pad) / Math.max(1f, getWidth() - 2 * pad), 0f, 1f);
-                int h = Math.round(t * 359f);
-                if (h != Math.round(hue)) {
-                    hue = h;
-                    invalidate();
-                    listener.onHue(h);
-                }
-            }
-            return true;
+            return touch.on(e);
         }
     }
 }

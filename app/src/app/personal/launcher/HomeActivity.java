@@ -210,6 +210,17 @@ public class HomeActivity extends Activity {
             }
         }
 
+        if (sayWhenReady != null) {
+            final String said = sayWhenReady;
+            sayWhenReady = null;
+            LauncherApp.I.main.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    Util.toast(HomeActivity.this, said);
+                }
+            }, 700);
+        }
+
         watchBlurSupport();
         setBlur(0f);
         Torch.listen(this);
@@ -537,6 +548,7 @@ public class HomeActivity extends Activity {
         panes.add(p);
         if (p.style() == Pane.PUSH) Gfx.driftPaused = true;
         paneLayer.addView(p, new FrameLayout.LayoutParams(-1, -1));
+        readOnlyTop();
         p.onInsets(insetTop, insetBottom, insetLeft, insetRight, imeBottom);
         p.post(new Runnable() {
             @Override
@@ -557,6 +569,7 @@ public class HomeActivity extends Activity {
             public void run() {
                 paneLayer.removeView(p);
                 panes.remove(p);
+                readOnlyTop();
                 updateAurora();
                 updateSystemBars();
                 Pane top = topPane();
@@ -571,9 +584,17 @@ public class HomeActivity extends Activity {
         });
     }
 
+    /** A screen reader reads the top screen only, not what lies hidden or dimmed beneath it. */
+    private void readOnlyTop() {
+        Pane top = topPane();
+        for (Pane p : panes) p.setImportantForAccessibility(p == top ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        surface.setImportantForAccessibility(top == null ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+    }
+
     private void removeImmediately(Pane p) {
         panes.remove(p);
         paneLayer.removeView(p);
+        readOnlyTop();
         p.onHidden();
         updateAurora();
     }
@@ -701,6 +722,9 @@ public class HomeActivity extends Activity {
 
     private ImageCallback imageCb;
 
+    /** Shown by the next Home, when this one is about to be rebuilt. */
+    static String sayWhenReady;
+
     public void pickImage(ImageCallback cb) {
         imageCb = cb;
         Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
@@ -734,7 +758,7 @@ public class HomeActivity extends Activity {
                 NoteBar.set(this, true);
             } else {
                 LauncherApp.I.prefs.setNoteBar(false);
-                Util.toast(this, "Notifications are off for Prism, so the note can't be shown there");
+                Util.toast(this, "Notifications are off for Prism, so the note can’t be shown there");
             }
         }
         surface.search.refresh();
@@ -776,6 +800,10 @@ public class HomeActivity extends Activity {
                 return;
             case REQ_ICON:
                 if (res != RESULT_OK) imageCb = null;
+                if (res == RESULT_OK && imageCb == null) {
+                    // Android closed Prism while the picker was open, and what the picture was for went with it
+                    Util.toast(this, "Prism was closed meanwhile. Please choose the picture again");
+                }
                 if (res == RESULT_OK && data != null && data.getData() != null && imageCb != null) {
                     final Uri iu = data.getData();
                     final ImageCallback cb = imageCb;
@@ -805,14 +833,14 @@ public class HomeActivity extends Activity {
                                     if (in != null) in.close();
                                 }
                                 final android.graphics.Bitmap fb = bm;
-                                if (fb != null) {
-                                    LauncherApp.I.main.post(new Runnable() {
-                                        @Override
-                                        public void run() {
-                                            cb.onImage(fb);
-                                        }
-                                    });
-                                }
+                                // not a picture Android can read (null, with no error of its own)
+                                if (fb == null) throw new java.io.IOException("Not a picture");
+                                LauncherApp.I.main.post(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        cb.onImage(fb);
+                                    }
+                                });
                             } catch (Throwable ex) {
                                 // includes running out of memory on a huge image
                                 LauncherApp.I.main.post(new Runnable() {
@@ -833,6 +861,8 @@ public class HomeActivity extends Activity {
                 for (int i = panes.size() - 1; i >= 0; i--) {
                     if (panes.get(i).onResult(req, res, data)) return;
                 }
+                // the screen that asked is gone (Prism was closed behind the file picker): do it anyway
+                if (!SettingsView.fileChosen(this, req, res, data)) FeedManagerView.fileChosen(this, req, res, data);
         }
     }
 
