@@ -83,7 +83,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
 
         dockBox = new FrameLayout(a);
         dockBox.setBackground(DockGlass.make(a));
-        dockLayout = new CellLayout(a, HomeModel.DOCK_SLOTS, 1);
+        dockLayout = new CellLayout(a, HomeModel.cols(), 1);
         dockLayout.setPadding(Util.dp(a, 8), Util.dp(a, 6), Util.dp(a, 8), Util.dp(a, 6));
         dockBox.addView(dockLayout, new FrameLayout.LayoutParams(-1, -1));
         dots = new PageDots(a);
@@ -155,6 +155,8 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                 if (LauncherApp.I.prefs.getBool("home_seeded", false)) model.addClockCard();
             }
         }
+        // 5.2.2: a layout still arranged for another number of columns (the dock had four, always)
+        model.regrid();
         // onAppsChanged builds Home itself when the app list is already there
         if (LauncherApp.I.apps.isLoaded()) onAppsChanged();
         else syncHome(false);
@@ -262,6 +264,14 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         return views.get(it);
     }
 
+    /** Icons are drawn a little smaller where a cell is too narrow for them (six columns, or big icons). */
+    private float fitScale(boolean dock) {
+        int side = dock ? 2 * Util.dp(getContext(), Aurora.PAD_DP + 8) : 2 * Util.dp(getContext(), 10);
+        int w = getWidth() > 0 ? getWidth() : getResources().getDisplayMetrics().widthPixels;
+        float cell = (w - insetLeft - insetRight - side) / (float) HomeModel.cols();
+        return Math.min(1f, cell * 0.86f / LauncherApp.I.icons.sizePx);
+    }
+
     void syncHome(boolean animate) {
         AppRepo repo = LauncherApp.I.apps;
         int need = model.pageCount() + (tempPage ? 1 : 0);
@@ -287,7 +297,10 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                     if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
                     target.addItemView(v, it);
                 }
-                if (v instanceof AppIconView) ((AppIconView) v).setShowLabel(!it.isDock() && labels);
+                if (v instanceof AppIconView) {
+                    ((AppIconView) v).setShowLabel(!it.isDock() && labels);
+                    ((AppIconView) v).setArtScale(fitScale(it.isDock()));
+                }
                 if (v instanceof StackView) ((StackView) v).sync();
                 if (it.isFolder() && v instanceof AppIconView) ((AppIconView) v).bindFolder(it, !it.isDock() && labels);
                 if (v instanceof AppIconView) ((AppIconView) v).setEditing(editing, picked.contains(it));
@@ -485,8 +498,10 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
     /** Called when the icon style changes. */
     public void refreshIcons() {
         LauncherApp.I.icons.applySize();
-        for (View v : views.values()) {
+        for (Map.Entry<HomeItem, View> en : views.entrySet()) {
+            View v = en.getValue();
             if (v instanceof AppIconView) {
+                ((AppIconView) v).setArtScale(fitScale(en.getKey().isDock()));
                 ((AppIconView) v).refreshStyle();
                 ((AppIconView) v).refreshIcon();
             }
@@ -500,7 +515,9 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
     /** Called when the home grid size changes. */
     public void applyGrid() {
         closeResize();
+        model.regrid();
         model.reflow();
+        dockLayout.setCols(HomeModel.cols());
         for (CellLayout l : pageLayouts) l.removeAllViews();
         pageLayouts.clear();
         syncHome(false);

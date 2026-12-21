@@ -264,6 +264,115 @@ public class Shots {
             public void run() { tap(a.surface.drawer, "Hidden Apps"); }
         }, 300);
     }
+    /** A finger tap at a fraction of a view's width, sent through the window as a real touch is. */
+    static void touch(HomeActivity a, View v, float fx) {
+        int[] at = new int[2];
+        v.getLocationInWindow(at);
+        float x = at[0] + v.getWidth() * fx, y = at[1] + v.getHeight() / 2f;
+        long t = android.os.SystemClock.uptimeMillis();
+        View d = a.getWindow().getDecorView();
+        d.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, x, y, 0));
+        d.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 40, android.view.MotionEvent.ACTION_UP, x, y, 0));
+    }
+    static <T extends View> void all(View v, Class<T> k, java.util.List<T> out) {
+        if (k.isInstance(v)) out.add(k.cast(v));
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) all(((ViewGroup) v).getChildAt(i), k, out);
+    }
+
+    /** Home with a clock, two rows of apps and a full dock, then Settings > Home screen > Columns tapped. */
+    @Test
+    public void columns() throws Exception {
+        seedApps();
+        int w = 1233, h = 2673;
+        HomeActivity a = Robolectric.buildActivity(HomeActivity.class).setup().get();
+        idle();
+        java.util.List<AppEntry> apps = LauncherApp.I.apps.all();
+        HomeModel m = a.surface.model;
+        m.items.clear();
+        m.addClockCard();
+        for (int i = 0; i < 8; i++) m.items.add(HomeItem.forApp(apps.get(i), 0, i % 4, HomeModel.HEADER_ROWS + i / 4));
+        for (int i = 0; i < 4; i++) m.items.add(HomeItem.forApp(apps.get(8 + i), HomeItem.DOCK, i, 0));
+        a.surface.syncHome(false);
+        idle();
+        save(shot(a.getWindow().getDecorView(), w, h), "cols-4");
+        a.openSettingsAt("Home screen");
+        idle();
+        shot(a.getWindow().getDecorView(), w, h);
+        String four = m.snapshot();
+        for (int n : new int[]{5, 6, 4, 3}) {
+            java.util.List<Rows.Segmented> segs = new java.util.ArrayList<Rows.Segmented>();
+            all(a.getWindow().getDecorView(), Rows.Segmented.class, segs);
+            touch(a, segs.get(segs.size() - 2), (n - 2.5f) / 4f);
+            idle();
+            StringBuilder b = new StringBuilder();
+            for (HomeItem it : m.items) b.append(it.page + ":" + it.cx + "," + it.cy + "x" + it.sx + " ");
+            System.out.println("SHOT columns tapped " + n + " got " + LauncherApp.I.prefs.homeCols() + " | " + b);
+            org.junit.Assert.assertEquals(n, LauncherApp.I.prefs.homeCols());
+            org.junit.Assert.assertEquals(n, a.surface.dockLayout.cols);
+            org.junit.Assert.assertEquals("the clock keeps the full width", n, m.items.get(0).sx);
+            for (HomeItem it : m.items) {
+                org.junit.Assert.assertTrue("inside the grid", it.cx >= 0 && it.cx + it.sx <= n);
+                org.junit.Assert.assertSame("nothing shares a cell", it, m.itemAt(it.page, it.cx, it.cy, null));
+            }
+            org.junit.Assert.assertEquals("nothing lost", 13, m.items.size());
+            if (n == 4) org.junit.Assert.assertEquals("back as it was", four, m.snapshot());
+            save(shot(a.getWindow().getDecorView(), w, h), "cols-set-" + n);
+            while (a.topPane() != null) a.popPane(a.topPane());
+            idle();
+            save(shot(a.getWindow().getDecorView(), w, h), "cols-" + n);
+            a.openSettingsAt("Home screen");
+            idle();
+            shot(a.getWindow().getDecorView(), w, h);
+        }
+    }
+
+    /** The feed's tab underline, drawn at even steps on its way from Unread to Saved. */
+    @Test
+    public void underline() throws Exception {
+        seedFeed();
+        HomeActivity a = Robolectric.buildActivity(HomeActivity.class).setup().get();
+        a.surface.showFeed();
+        idle();
+        View d = a.getWindow().getDecorView();
+        shot(d, 1233, 2673);
+        java.util.List<Rows.Segmented> segs = new java.util.ArrayList<Rows.Segmented>();
+        all(d, Rows.Segmented.class, segs);
+        Rows.Segmented seg = segs.get(0);
+        seg.select(2);
+        Field tf = Rows.Segmented.class.getDeclaredField("travel");
+        tf.setAccessible(true);
+        int n = 9, w = seg.getWidth(), h = seg.getHeight();
+        Bitmap strip = Bitmap.createBitmap(w, h * n, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(strip);
+        c.drawColor(0xFF0A0E18);
+        for (int i = 0; i < n; i++) {
+            ((android.animation.ValueAnimator) tf.get(seg)).setCurrentFraction(i / (n - 1f));
+            c.save();
+            c.translate(0, i * h);
+            seg.draw(c);
+            c.restore();
+        }
+        save(strip, "underline");
+    }
+
+    /** A drawer that isn't full: 16 apps in five columns. */
+    static void open_drawerfew(HomeActivity a) {
+        java.util.Set<String> h = new java.util.HashSet<String>();
+        for (int i = 0; i < 5; i++) h.add(LauncherApp.I.apps.all().get(i).key());
+        LauncherApp.I.prefs.setHidden(h);
+        LauncherApp.I.prefs.setDrawerColumns(5);
+        a.surface.drawer.reload();
+        a.surface.openDrawer();
+    }
+    /** More than fits, scrolled to the end. */
+    static void open_drawermany(final HomeActivity a) throws Exception {
+        LauncherApp.I.prefs.setHidden(new java.util.HashSet<String>());
+        LauncherApp.I.prefs.putBool("drawer_categories", true);
+        LauncherApp.I.prefs.setDrawerMode(Prefs.DRAWER_CATEGORIES);
+        a.surface.drawer.reload();
+        a.surface.openDrawer();
+    }
+
     static boolean tap(View v, String text) {
         if (v instanceof android.widget.TextView && text.contentEquals(((android.widget.TextView) v).getText())) { v.performClick(); return true; }
         if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) if (tap(((ViewGroup) v).getChildAt(i), text)) return true;

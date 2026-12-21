@@ -364,7 +364,7 @@ public class SettingsView extends ListPane {
             });
             hg.add(dt);
             addGroup(hg);
-            body.addView(Rows.footer(c, pal, "Changing the grid moves anything that no longer fits to the next page. "
+            body.addView(Rows.footer(c, pal, "Columns set the dock too. Changing the grid moves anything that no longer fits to a page with room. "
                     + "Double-tapping empty space on Home opens your assistant."));
         }
 

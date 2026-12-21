@@ -32,7 +32,7 @@ final class Moon {
 
     /** The Float curve: cubic-bezier(.45,.05,.25,1), no overshoot. */
     static final Interpolator FLOAT = new PathInterpolator(.45f, .05f, .25f, 1f);
-    static final long PRESS_MS = 160, SLIDE_MS = 480, RISE_MS = 900, STAGGER_MS = 65, STAGGER_MAX_MS = 325;
+    static final long PRESS_MS = 160, SLIDE_MS = 480, TAB_MS = 320, RISE_MS = 900, STAGGER_MS = 65, STAGGER_MAX_MS = 325;
     static final float RISE_DP = 24f, PRESS_SCALE = 1.045f;
 
     /** False when the phone asks for less motion (Remove animations, or animator scale 0). */
