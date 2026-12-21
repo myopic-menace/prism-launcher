@@ -22,7 +22,7 @@ public final class Prefs {
             "icon_mode", "label_size", "badges", "blur", "tilt_glass", "hidden",
             "glass_look", "glass_tint", "icon_depth", "shimmer", "reflection", "badge_red"));
     private volatile int iconMode, labelSize, badges, glassLook, shimmer, reflection;
-    private volatile boolean blur, tilt, glassTint, depth, badgeRed;
+    private volatile boolean blur, tilt, depth, badgeRed;
     private volatile Set<String> hidden;
     private final SharedPreferences.OnSharedPreferenceChangeListener watcher =
             new SharedPreferences.OnSharedPreferenceChangeListener() {
@@ -64,6 +64,14 @@ public final class Prefs {
             if (sp.getInt("glass_look", IconStore.LOOK_SKYGLASS) == IconStore.LOOK_SKYGLASS) e.putInt("glass_look", IconStore.LOOK_DUSKFALL);
             e.apply();
         }
+        // 5.2.1: fewer icon settings. Uniform tiles, Tinted glyphs and Gradient glyphs are always on,
+        // icon packs are gone, and six glass looks were taken out (offered() moves them to Chrome).
+        // The old values are cleared once, so nothing stale is left behind.
+        if (!sp.getBoolean("simple_icons_521", false)) {
+            int look = sp.getInt("glass_look", IconStore.LOOK_DUSKFALL);
+            sp.edit().putBoolean("simple_icons_521", true).remove("uniform_icons").remove("glass_tint")
+                    .remove("glass_gradient").remove("icon_pack").putInt("glass_look", offered(look)).apply();
+        }
         reloadCache();
         sp.registerOnSharedPreferenceChangeListener(watcher);
     }
@@ -75,7 +83,6 @@ public final class Prefs {
         blur = sp.getBoolean("blur", true);
         tilt = sp.getBoolean("tilt_glass", true);
         glassLook = offered(sp.getInt("glass_look", IconStore.LOOK_DUSKFALL));
-        glassTint = sp.getBoolean("glass_tint", true);
         depth = sp.getBoolean("icon_depth", true);
         shimmer = Math.max(0, Math.min(100, sp.getInt("shimmer", 50)));
         reflection = Math.max(0, Math.min(100, sp.getInt("reflection", 35)));
@@ -100,18 +107,18 @@ public final class Prefs {
     public int drawerMode() { return Math.max(0, Math.min(2, sp.getInt("drawer_mode", DRAWER_CHIPS))); }
     public void setDrawerMode(int m) { sp.edit().putInt("drawer_mode", m).apply(); }
 
-    /** Glass and Material You icons use one neutral tile for every app, extracting the glyph from tile-style icons. */
-    public boolean uniformIcons() { return sp.getBoolean("uniform_icons", true); }
-    public void setUniformIcons(boolean b) { sp.edit().putBoolean("uniform_icons", b).apply(); }
-    /** Glass tiles with every glyph drawn in the accent colour (the default look). */
-    public boolean glassTint() { return glassTint; }
+    /**
+     * Glass and Material You icons use one neutral tile for every app, extracting the glyph from
+     * tile-style icons. Always on since 5.2.1 (it was a switch, Uniform tiles).
+     */
+    public boolean uniformIcons() { return true; }
+    /** Glass tiles with every glyph drawn in the accent colour. Always on since 5.2.1 (was Tinted glyphs). */
+    public boolean glassTint() { return true; }
     /** Noctilucent Glow behind Prism's own screens (dark mode only). */
     public boolean glow() { return sp.getBoolean("glow", true); }
     public void setGlow(boolean b) { sp.edit().putBoolean("glow", b).apply(); }
-    public void setGlassTint(boolean b) { glassTint = b; sp.edit().putBoolean("glass_tint", b).apply(); }
-    /** Tinted glyphs blend the accent into a second hue (cyan into violet). */
-    public boolean glassGradient() { return sp.getBoolean("glass_gradient", true); }
-    public void setGlassGradient(boolean b) { sp.edit().putBoolean("glass_gradient", b).apply(); }
+    /** Tinted glyphs blend the accent into a second hue. Always on since 5.2.1 (was Gradient glyphs). */
+    public boolean glassGradient() { return true; }
     // glyph colours (see Tint)
     public int glyphHueA() { return sp.getInt("glyph_hue_a", -1); }
     public int glyphHueB() { return sp.getInt("glyph_hue_b", -1); }
@@ -180,10 +187,20 @@ public final class Prefs {
     public int glassLook() { return glassLook; }
     public void setGlassLook(int l) { glassLook = offered(l); sp.edit().putInt("glass_look", glassLook).apply(); }
 
-    /** A look that is still offered: anything else (Orbs, HUD, Engraved, unknown) becomes Duskfall. */
-    private static int offered(int l) {
+    /**
+     * A look that is still offered. Smoked, Clear, Frosted, Holographic, Floating and Prism (taken out
+     * in 5.2.1) become Chrome, the nearest tile look kept; anything else (Orbs, HUD, Engraved,
+     * unknown) becomes Duskfall.
+     */
+    static int offered(int l) {
         for (int k : IconStore.LOOK_ORDER) if (k == l) return l;
-        return IconStore.LOOK_DUSKFALL;
+        switch (l) {
+            case IconStore.LOOK_SMOKED: case IconStore.LOOK_CLEAR: case IconStore.LOOK_FROSTED:
+            case IconStore.LOOK_HOLO: case IconStore.LOOK_FLOATING: case IconStore.LOOK_PRISM:
+                return IconStore.LOOK_CHROME;
+            default:
+                return IconStore.LOOK_DUSKFALL;
+        }
     }
     /** The drawer groups apps into categories with chips (off: one grid of all apps). */
     public boolean drawerCategories() { return sp.getBoolean("drawer_categories", true); }

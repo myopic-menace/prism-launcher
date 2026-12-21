@@ -68,7 +68,7 @@ public final class Gfx {
         return Tint.end();
     }
 
-    /** Whether accents use the cyan-to-blue gradient (follows the "Gradient glyphs" setting). */
+    /** Whether accents use the cyan-to-blue gradient (always, since Gradient glyphs became always on in 5.2.1). */
     public static boolean gradientOn() {
         Prefs p = LauncherApp.I.prefs;
         return p.glassTint() && p.glassGradient();

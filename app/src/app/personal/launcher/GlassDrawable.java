@@ -202,6 +202,15 @@ final class GlassDrawable extends Drawable {
 
     private Raised raised;
 
+    /** True if this draws Duskfall's raised surface (with shadows reaching past its bounds). */
+    boolean raised() {
+        return moon;
+    }
+
+    float radius() {
+        return radius;
+    }
+
     /**
      * Duskfall's raised surface (see {@link Raised}) in this panel's fill: the shadow stack, the
      * 145-degree sheen and the inset edges.

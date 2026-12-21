@@ -1,10 +1,6 @@
 package app.personal.launcher;
 
 import android.content.Context;
-import android.content.Intent;
-import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
-import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -12,31 +8,16 @@ import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 
 import org.json.JSONObject;
-import org.xmlpull.v1.XmlPullParser;
-import org.xmlpull.v1.XmlPullParserFactory;
 
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.InputStream;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.Iterator;
-import java.util.List;
-import java.util.Map;
 
-/** Per-app names and icons, plus icon packs. */
+/** Per-app names and icons. (Icon packs were taken out in 5.2.1.) */
 final class Customize {
     private Customize() {}
 
-    static final class Pack {
-        String pkg, label;
-    }
-
     private static JSONObject labels, icons, styles;
-    private static String loadedPack;
-    private static Map<String, String> byComponent = new HashMap<String, String>();
-    private static Map<String, String> byPackage = new HashMap<String, String>();
-    private static Resources packRes;
 
     private static JSONObject read(String k) {
         try {
@@ -58,12 +39,45 @@ final class Customize {
         labels = null;
         icons = null;
         styles = null;
-        loadedPack = null;
     }
 
     static synchronized String label(AppEntry key) {
         load();
-        return labels.optString(key.componentKey(), null);
+        return labels.optString(own(labels, key), null);
+    }
+
+    /**
+     * The key {@code e}'s setting is stored under in {@code map}: its own, or, for an app in the private
+     * space or a work profile that has none of its own, the same app's in the main profile. So the
+     * private copy of an app looks like the one you set up (5.2.1: a Vanadium set to Detail on Home
+     * showed as a plain disc in the private space). Setting the copy by hand still gives it its own.
+     */
+    private static String own(JSONObject map, AppEntry e) {
+        String k = e.componentKey();
+        if (map.has(k) || !(e.isPrivate || e.isWork)) return k;
+        int bar = k.lastIndexOf('|');
+        if (bar < 0) return k;
+        String prefix = k.substring(0, bar + 1);
+        long mine = mainSerial();
+        String any = null;
+        Iterator<String> it = map.keys();
+        while (it.hasNext()) {
+            String o = it.next();
+            if (!o.startsWith(prefix) || o.equals(k)) continue;
+            if (mine >= 0 && o.equals(prefix + mine)) return o;
+            if (any == null) any = o;
+        }
+        return any != null && mine < 0 ? any : k;
+    }
+
+    /** The main profile's serial number, or -1 if it can't be read. */
+    private static long mainSerial() {
+        try {
+            android.os.UserManager um = LauncherApp.I.getSystemService(android.os.UserManager.class);
+            return um.getSerialNumberForUser(android.os.Process.myUserHandle());
+        } catch (Throwable t) {
+            return -1;
+        }
     }
 
     static synchronized String labelFor(String componentKey) {
@@ -95,7 +109,7 @@ final class Customize {
     /** How this app's glyph is drawn in the tinted glass style (IconStore.STYLE_*; 0 = automatic). */
     static synchronized int glyphStyle(AppEntry e) {
         load();
-        return styles.optInt(e.componentKey(), 0);
+        return styles.optInt(own(styles, e), 0);
     }
 
     static synchronized void setGlyphStyle(AppEntry e, int style) {
@@ -158,118 +172,11 @@ final class Customize {
         String spec;
         synchronized (Customize.class) {
             load();
-            spec = icons.optString(e.componentKey(), null);
+            spec = icons.optString(own(icons, e), null);
         }
         if (spec == null || !spec.startsWith("file:")) return null;
         Bitmap b = BitmapFactory.decodeFile(new File(dir(c), spec.substring(5)).getPath());
         return b == null ? null : new BitmapDrawable(c.getResources(), b);
-    }
-
-    // ------------------------------------------------------------------ icon packs
-
-    static List<Pack> packs(Context c) {
-        PackageManager pm = c.getPackageManager();
-        String[] actions = {"org.adw.launcher.THEMES", "com.novalauncher.THEME", "com.gau.go.launcherex.theme",
-                "app.lawnchair.icons.THEMED_ICON", "com.anddoes.launcher.THEME"};
-        Map<String, Pack> out = new HashMap<String, Pack>();
-        for (String a : actions) {
-            try {
-                for (ResolveInfo ri : pm.queryIntentActivities(new Intent(a), 0)) {
-                    String p = ri.activityInfo.packageName;
-                    if (out.containsKey(p)) continue;
-                    Pack k = new Pack();
-                    k.pkg = p;
-                    k.label = String.valueOf(ri.activityInfo.applicationInfo.loadLabel(pm));
-                    out.put(p, k);
-                }
-            } catch (Exception ignored) {
-            }
-        }
-        List<Pack> l = new ArrayList<Pack>(out.values());
-        java.util.Collections.sort(l, new java.util.Comparator<Pack>() {
-            @Override
-            public int compare(Pack a, Pack b) {
-                return a.label.compareToIgnoreCase(b.label);
-            }
-        });
-        return l;
-    }
-
-    static String pack() {
-        return LauncherApp.I.prefs.getString("icon_pack", null);
-    }
-
-    static void setPack(String pkg) {
-        if (pkg == null) LauncherApp.I.prefs.putString("icon_pack", "");
-        else LauncherApp.I.prefs.putString("icon_pack", pkg);
-        synchronized (Customize.class) {
-            loadedPack = null;
-        }
-    }
-
-    private static synchronized void loadPack(Context c) {
-        String p = pack();
-        if (p == null) p = "";
-        if (p.equals(loadedPack)) return;
-        loadedPack = p;
-        byComponent = new HashMap<String, String>();
-        byPackage = new HashMap<String, String>();
-        packRes = null;
-        if (p.length() == 0) return;
-        try {
-            PackageManager pm = c.getPackageManager();
-            Resources r = pm.getResourcesForApplication(p);
-            XmlPullParser xp = null;
-            int id = r.getIdentifier("appfilter", "xml", p);
-            if (id != 0) {
-                xp = r.getXml(id);
-            } else {
-                try {
-                    InputStream in = r.getAssets().open("appfilter.xml");
-                    xp = XmlPullParserFactory.newInstance().newPullParser();
-                    xp.setInput(in, "UTF-8");
-                } catch (Exception ignored) {
-                }
-            }
-            if (xp == null) return;
-            packRes = r;
-            int ev = xp.getEventType();
-            while (ev != XmlPullParser.END_DOCUMENT) {
-                if (ev == XmlPullParser.START_TAG && "item".equals(xp.getName())) {
-                    String comp = xp.getAttributeValue(null, "component");
-                    String dr = xp.getAttributeValue(null, "drawable");
-                    if (comp != null && dr != null && comp.startsWith("ComponentInfo{") && comp.endsWith("}")) {
-                        String cn = comp.substring(14, comp.length() - 1);
-                        int sl = cn.indexOf('/');
-                        if (sl > 0) {
-                            String pk = cn.substring(0, sl), cl = cn.substring(sl + 1);
-                            if (cl.startsWith(".")) cl = pk + cl;
-                            if (!byComponent.containsKey(pk + "/" + cl)) byComponent.put(pk + "/" + cl, dr);
-                            if (!byPackage.containsKey(pk)) byPackage.put(pk, dr);
-                        }
-                    }
-                }
-                ev = xp.next();
-            }
-        } catch (Throwable t) {
-            packRes = null;
-        }
-    }
-
-    static Drawable packIcon(Context c, AppEntry e) {
-        loadPack(c);
-        if (packRes == null) return null;
-        String name = byComponent.get(e.pkg + "/" + e.cls);
-        if (name == null) name = byPackage.get(e.pkg);
-        if (name == null) return null;
-        try {
-            int id = packRes.getIdentifier(name, "drawable", pack());
-            if (id == 0) id = packRes.getIdentifier(name, "mipmap", pack());
-            if (id == 0) return null;
-            return packRes.getDrawable(id, null);
-        } catch (Throwable t) {
-            return null;
-        }
     }
 
     // ------------------------------------------------------------------ backup helpers
