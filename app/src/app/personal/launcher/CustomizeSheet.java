@@ -67,7 +67,7 @@ final class CustomizeSheet {
         final Sheet sh = new Sheet(c, "Glyph style");
         android.widget.LinearLayout row = new android.widget.LinearLayout(c);
         row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-        row.setPadding(Util.dp(c, 12), Util.dp(c, 6), Util.dp(c, 12), Util.dp(c, 8));
+        row.setPadding(Util.dp(c, Aurora.PAD_DP - 4), Util.dp(c, 6), Util.dp(c, Aurora.PAD_DP - 4), Util.dp(c, 8));
         final int cur = Customize.glyphStyle(e);
         final android.widget.ImageView[] views = new android.widget.ImageView[IconStore.STYLE_NAMES.length];
         for (int i = 0; i < IconStore.STYLE_NAMES.length; i++) {
@@ -76,14 +76,18 @@ final class CustomizeSheet {
             col.setOrientation(android.widget.LinearLayout.VERTICAL);
             col.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
             col.setPadding(0, Util.dp(c, 8), 0, Util.dp(c, 8));
-            if (st == cur) col.setBackground(Gfx.round(pal.accentSoft, Util.dpf(c, 16f)));
+            if (st == cur) col.setBackground(Gfx.round(pal.accentSoft, Util.dpf(c, Aurora.R_BTN)));
+            col.setSelected(st == cur);
             android.widget.ImageView iv = new android.widget.ImageView(c);
             views[i] = iv;
             col.addView(iv, new android.widget.LinearLayout.LayoutParams(Util.dp(c, 54), Util.dp(c, 54)));
             android.widget.TextView t = Ui.text(c, IconStore.STYLE_NAMES[i], 12.5f, st == cur ? pal.text : pal.text2,
                     st == cur ? Ui.semibold() : null);
-            android.widget.LinearLayout.LayoutParams tl = new android.widget.LinearLayout.LayoutParams(-2, -2);
+            t.setGravity(android.view.Gravity.CENTER);
+            Ui.oneLine(t);
+            android.widget.LinearLayout.LayoutParams tl = new android.widget.LinearLayout.LayoutParams(-1, -2);
             tl.topMargin = Util.dp(c, 6);
+            tl.leftMargin = tl.rightMargin = Util.dp(c, 3);
             col.addView(t, tl);
             Ui.pressable(col);
             col.setOnClickListener(new android.view.View.OnClickListener() {
@@ -99,7 +103,7 @@ final class CustomizeSheet {
         }
         sh.body.addView(row, new android.widget.LinearLayout.LayoutParams(-1, -2));
         sh.body.addView(Rows.footer(c, pal, "Auto picks a style from the icon itself. Detail suits a symbol on a solid badge; "
-                + "Outline draws the icon's edges as fine lines."));
+                + "Outline draws the icon’s edges as fine lines."));
         sh.show();
         final int size = Util.dp(c, 54);
         LauncherApp.I.io.execute(new Runnable() {

@@ -17,7 +17,7 @@ import java.util.List;
  */
 final class HomeHeader extends LinearLayout implements FeedDb.Listener {
     private final TextView title, sub;
-    private final TextClock clock;
+    private final TextClock clock, date;
     private final HomeSurface surface;
     private int gen;
 
@@ -29,8 +29,11 @@ final class HomeHeader extends LinearLayout implements FeedDb.Listener {
         // Duskfall's Prism example: the date in tracked capitals above a centred gradient clock
         setGravity(Gravity.CENTER);
         setPadding(Util.dp(c, 10), 0, Util.dp(c, 10), 0);
+        // the soft shadow behind the digits reaches past them; don't cut it off at the edges
+        setClipChildren(false);
+        setClipToPadding(false);
 
-        TextClock date = new TextClock(c);
+        date = new TextClock(c);
         date.setFormat12Hour("EEEE · MMMM d");
         date.setFormat24Hour("EEEE · MMMM d");
         date.setTextSize(13f);
@@ -152,12 +155,23 @@ final class HomeHeader extends LinearLayout implements FeedDb.Listener {
 
     @Override
     protected void onMeasure(int w, int h) {
-        float dpPx = getResources().getDisplayMetrics().density;
-        float availDp = MeasureSpec.getSize(h) / dpPx - 40f;
+        Context c = getContext();
+        float dp = getResources().getDisplayMetrics().density;
+        float room = MeasureSpec.getMode(w) == MeasureSpec.UNSPECIFIED ? 0 : MeasureSpec.getSize(w) - getPaddingLeft() - getPaddingRight();
+        // the date keeps to one line, smaller if the widget is narrow or the phone's text is large
+        float full = Ui.spPx(c, 13f, 40f), ds = full;
+        if (room > 0) {
+            android.text.TextPaint tp = new android.text.TextPaint(date.getPaint());
+            tp.setTextSize(full);
+            float need = tp.measureText(date.getText().toString().toUpperCase(java.util.Locale.getDefault()));
+            if (need > room) ds = Math.max(9f * dp, full * room / need * 0.99f);
+        }
+        if (Math.abs(date.getTextSize() - ds) > 0.5f) date.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ds);
         // fit the height of the widget and the width of "00:00" in its box
-        float wDp = MeasureSpec.getMode(w) == MeasureSpec.UNSPECIFIED ? 9999f : (MeasureSpec.getSize(w) / dpPx - 20f) / 2.9f;
-        float size = Math.max(28f, Math.min(Math.min(70f, wDp), (availDp - 20f) / 1.22f));
-        if (Math.abs(clock.getTextSize() / getResources().getDisplayMetrics().scaledDensity - size) > 0.5f) clock.setTextSize(size);
+        float byW = room > 0 ? room / 2.9f : Float.MAX_VALUE;
+        float byH = (MeasureSpec.getSize(h) - 60f * dp - (ds - 13f * dp) * 1.3f) / 1.22f;
+        float size = Math.max(28f * dp, Math.min(Math.min(Ui.spPx(c, 70f, 140f), byW), byH));
+        if (Math.abs(clock.getTextSize() - size) > 0.5f) clock.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size);
         super.onMeasure(w, h);
     }
 

@@ -4,10 +4,15 @@
 #
 #   tools/screen-shots/shots.sh [out dir] [test] [screens]
 #     test:    Shots#icons (every icon look in a grid), Shots#screens, Shots#columns (Home at 3 to 6
-#              columns, set by tapping, with checks) or Shots#underline (a tab underline on its way)
+#              columns, set by tapping, with checks), Shots#underline (a tab underline on its way)
+#              or Checks (what the app does, with no pictures: undo, reading place, blur, feeds and more)
 #     screens: comma list of home, settings, icons, drawerset, homeset, clock, drawer, drawerchips, feed, reader,
-#              sheet, colours, widgets, cards, confirm, prompt, search, hidden,
-#              drawerfew, drawermany (see the open_* methods in Shots.java)
+#              sheet, colours, widgets, cards, confirm, prompt, search, hidden, drawerfew, drawermany, homefull,
+#              homelabels, folder, appmenu, stackmenu, edit, resize, dragfolder, dragremove, homemenu, stackedit,
+#              noteedit, undo, searchset, noteset, feedset, motion, general, badges, hiddenapps, apppicker, customize,
+#              glyphstyles, feedman, feedone, addfeed, feedempty, feedmenu, refresh, readerend, readerkinds, readertheme, searchempty,
+#              searchcalc, searchnone, quicknote, private, privatelocked, drawersearch (see the open_* methods in Shots.java)
+#     FONT=1.3 (or up to 2) draws them with the phone's larger text sizes
 #
 # Needs Java 17+, Maven, git and the toolchain from tools/toolchain.sh (TC). The first run downloads about 600 MB
 # into ~/.m2. Only github.com and Maven Central are used: androidx.test:monitor, which Robolectric needs and only
@@ -45,7 +50,7 @@ S=$WORK/stage; rm -rf "$S"; mkdir -p "$S/src" "$S/testres/com/android/tools"
 cp -r "$ROOT/app/src/app" "$S/src/"
 printf 'android_merged_manifest=%s\nandroid_resource_apk=%s\nandroid_custom_package=app.personal.launcher\n' "$ROOT/app/AndroidManifest.xml" "$ROOT/app/build/out/unsigned.apk" > "$S/testres/com/android/tools/test_config.properties"
 LOG=$WORK/maven.log
-if ! (cd "$HERE" && mvn -B -Dstage="$S" -Dshots.out="$OUT" -Dtest="$T" -Dshots.screens="$SCR" -Dshots.palette="${PAL:-0}" test) > "$LOG" 2>&1; then
+if ! (cd "$HERE" && mvn -B -Dstage="$S" -Dshots.out="$OUT" -Dtest="$T" -Dshots.screens="$SCR" -Dshots.palette="${PAL:-0}" -Dshots.font="${FONT:-1}" test) > "$LOG" 2>&1; then
   grep -vE 'JAVA_TOOL|_JAVA_OPTIONS' "$LOG" | grep -E 'ERROR|Exception|Caused by|SHOT' | head -30 >&2
   echo "✗ failed, full log: $LOG" >&2; exit 1
 fi

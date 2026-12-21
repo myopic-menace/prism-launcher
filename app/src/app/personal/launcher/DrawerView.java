@@ -76,7 +76,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         field.setHintTextColor(pal.text3);
         field.setTextColor(pal.text);
         field.setTextSize(16f);
-        field.setPadding(Util.dp(c, 46), 0, Util.dp(c, 96), 0);
+        field.setPadding(Util.dp(c, 46), 0, Util.dp(c, 54), 0);
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         field.setImeOptions(EditorInfo.IME_ACTION_GO);
         fieldBox.addView(field, new FrameLayout.LayoutParams(-1, Util.dp(c, 48)));
@@ -359,8 +359,8 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
             dock.addView(header, new LinearLayout.LayoutParams(-1, -2));
             dock.setVisibility(VISIBLE);
         } else {
-            chips.setPadding(Util.dp(c, 12), Util.dp(c, 2), Util.dp(c, 12), Util.dp(c, 6));
-            header.setPadding(Util.dp(c, 16), Util.dp(c, 8), Util.dp(c, 16), Util.dp(c, 8));
+            chips.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 2), Util.dp(c, Aurora.PAD_DP - 8), Util.dp(c, 6));
+            header.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 8), Util.dp(c, Aurora.PAD_DP), Util.dp(c, 8));
             content.addView(header, 0, new LinearLayout.LayoutParams(-1, -2));
             content.addView(chipScroll, 1, new LinearLayout.LayoutParams(-1, -2));
             dock.setVisibility(GONE);
@@ -370,13 +370,19 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         applyInsets();
     }
 
+    /** Height of what sits at the bottom of the open drawer, above the inset (the search bar, if it is there). */
+    int bottomBarHeight() {
+        return bottomBar ? dock.getHeight() + Util.dp(getContext(), 14) : Util.dp(getContext(), 16);
+    }
+
     private void applyInsets() {
         Context c = getContext();
         content.setPadding(insLeft, insTop, insRight, 0);
         int under = Math.max(insBottom, insIme);
         if (bottomBar) {
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) dock.getLayoutParams();
-            int m = Util.dp(c, 12), bm = under + Util.dp(c, 10);
+            // the same place as the dock on Home: 20dp in from the sides, 14dp up
+            int m = Util.dp(c, Aurora.PAD_DP), bm = under + Util.dp(c, 14);
             if (lp.leftMargin != m || lp.bottomMargin != bm) {
                 lp.leftMargin = m;
                 lp.rightMargin = m;
@@ -443,7 +449,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         Context c = getContext();
         final String q = field.getText().toString().trim();
         LinearLayout r = Rows.row(c, pal, Glyphs.SEARCH, "Search everywhere for “" + q + "”", "Messages, settings, files and the web", false);
-        r.setBackground(Gfx.glassCard(c, pal, 20f));
+        r.setBackground(Gfx.glassCard(c, pal, Aurora.R_CARD));
         Ui.pressable(r);
         r.setOnClickListener(new OnClickListener() {
             @Override
@@ -612,7 +618,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         final boolean min = !locked && LauncherApp.I.prefs.privateMin();
         LinearLayout card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Gfx.glassCard(c, pal, pal.night ? 20f : 26f));
+        card.setBackground(Gfx.glassCard(c, pal, Aurora.R_CARD));
         card.setPadding(Util.dp(c, 4), Util.dp(c, 4), Util.dp(c, 4), Util.dp(c, 6));
         LinearLayout head = new LinearLayout(c);
         head.setOrientation(LinearLayout.HORIZONTAL);
@@ -624,7 +630,9 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         int count = locked ? 0 : r.privateApps().size();
         TextView t = Ui.text(c, locked ? "Private · Locked" : min && count > 0 ? "Private · " + count : "Private",
                 15f, pal.text, Ui.semibold());
-        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-2, -2);
+        // alone on its side of the row, it shrinks rather than touch the button
+        if (locked) Ui.oneLine(t);
+        LinearLayout.LayoutParams tl = locked ? new LinearLayout.LayoutParams(0, -2, 1f) : new LinearLayout.LayoutParams(-2, -2);
         tl.leftMargin = Util.dp(c, 8);
         head.addView(t, tl);
         if (!locked) {
@@ -646,11 +654,13 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
                 }
             });
         }
-        head.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1f));
+        if (!locked) head.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1f));
         TextView btn = Ui.text(c, locked ? "Unlock" : "Lock", 13.5f, locked ? pal.onAccent : pal.text, Ui.medium());
-        btn.setPadding(Util.dp(c, 14), Util.dp(c, 7), Util.dp(c, 14), Util.dp(c, 7));
-        btn.setBackground(locked ? Gfx.pill(c, pal.accent) : (pal.night
-                ? Gfx.stroked(0x0FFFFFFF, 0x29FFFFFF, Util.dpf(c, 0.8f), Util.dpf(c, 100f)) : Gfx.pill(c, pal.field)));
+        btn.setPadding(Util.dp(c, 18), Util.dp(c, 7), Util.dp(c, 18), Util.dp(c, 7));
+        btn.setMinHeight(Util.dp(c, 44));
+        btn.setGravity(Gravity.CENTER);
+        // Duskfall: 12dp corners like every button and chip; the main one filled, the quiet one white 6%
+        btn.setBackground(locked ? Gfx.round(pal.accent, Util.dpf(c, Aurora.R_BTN)) : Aurora.chipOff(c));
         Ui.pressable(btn);
         btn.setOnClickListener(new OnClickListener() {
             @Override
@@ -661,7 +671,9 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
                 }
             }
         });
-        head.addView(btn, new LinearLayout.LayoutParams(-2, -2));
+        LinearLayout.LayoutParams btl = new LinearLayout.LayoutParams(-2, -2);
+        btl.leftMargin = Util.dp(c, 10);
+        head.addView(btn, btl);
         card.addView(head, new LinearLayout.LayoutParams(-1, -2));
         if (!locked && !min) {
             List<AppEntry> apps = r.privateApps();
@@ -708,6 +720,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         else t.setBackground(Aurora.chipOff(c));
         t.setMinHeight(Util.dp(c, 44));
         t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setSelected(sel);
         Ui.pressable(t);
         t.setOnClickListener(new OnClickListener() {
             @Override
@@ -744,10 +757,10 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
     private LinearLayout.LayoutParams cardLp() {
         Context c = getContext();
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.leftMargin = Util.dp(c, 14);
-        lp.rightMargin = Util.dp(c, 14);
-        lp.topMargin = Util.dp(c, 6);
-        lp.bottomMargin = Util.dp(c, 6);
+        lp.leftMargin = Util.dp(c, Aurora.PAD_DP);
+        lp.rightMargin = Util.dp(c, Aurora.PAD_DP);
+        lp.topMargin = Util.dp(c, 7);
+        lp.bottomMargin = Util.dp(c, 7);
         return lp;
     }
 
@@ -755,11 +768,12 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         Context c = getContext();
         LinearLayout card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Gfx.glassCard(c, pal, pal.night ? 20f : 26f));
+        card.setBackground(Gfx.glassCard(c, pal, Aurora.R_CARD));
         card.setPadding(Util.dp(c, 4), Util.dp(c, 4), Util.dp(c, 4), Util.dp(c, 6));
         if (title != null) {
             TextView t = Ui.text(c, title, 15f, pal.text, pal.night ? Fonts.bai(600) : Ui.semibold());
             t.setPadding(Util.dp(c, 14), Util.dp(c, 12), Util.dp(c, 14), Util.dp(c, 2));
+            Rows.heading(t);
             card.addView(t, new LinearLayout.LayoutParams(-1, -2));
         }
         card.addView(grid(apps), new LinearLayout.LayoutParams(-1, -2));

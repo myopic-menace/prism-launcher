@@ -3,6 +3,7 @@ package app.personal.launcher;
 import android.util.Xml;
 
 import org.xmlpull.v1.XmlPullParser;
+import org.xmlpull.v1.XmlPullParserException;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -117,6 +118,17 @@ public final class FeedFetcher {
                 }
             }
         }
+        // the server didn't say: older pages name their encoding in a <meta> tag near the top
+        if (r.body != null) {
+            String top = new String(r.body, 0, Math.min(r.body.length, 2048), Charset.forName("ISO-8859-1"));
+            Matcher m = META_CHARSET.matcher(top);
+            if (m.find()) {
+                try {
+                    return Charset.forName(m.group(1));
+                } catch (Exception ignored) {
+                }
+            }
+        }
         return Charset.forName("UTF-8");
     }
 
@@ -134,9 +146,23 @@ public final class FeedFetcher {
         if (start < body.length && body[start] == '{') {
             return FeedParser.parseJson(new String(body, start, body.length - start, Charset.forName("UTF-8")), baseUrl);
         }
+        try {
+            return parseXml(body, start, baseUrl, false);
+        } catch (XmlPullParserException e) {
+            // an HTML name such as &nbsp; or &eacute; that the feed never declared: strictly an error,
+            // but common enough that readers accept it
+            if (e.getMessage() == null || !e.getMessage().contains("unresolved")) throw e;
+            return parseXml(body, start, baseUrl, true);
+        }
+    }
+
+    private static FeedParser.Result parseXml(byte[] body, int start, String baseUrl, boolean htmlNames) throws Exception {
         XmlPullParser xp = Xml.newPullParser();
         xp.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true);
+        // names can only be added while the feed's own declarations are ignored
+        if (htmlNames) xp.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false);
         xp.setInput(new ByteArrayInputStream(body, start, body.length - start), null);
+        if (htmlNames) HtmlNames.define(xp);
         return FeedParser.parse(xp, baseUrl);
     }
 
@@ -179,6 +205,7 @@ public final class FeedFetcher {
     // ----------------------------------------------------------- discovery
 
     private static final Pattern CHARSET = Pattern.compile("charset=([\\w-]+)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern META_CHARSET = Pattern.compile("<meta[^>]+charset=[\"']?([\\w-]+)", Pattern.CASE_INSENSITIVE);
     private static final Pattern HREF = Pattern.compile("href\\s*=\\s*[\"']([^\"']+)[\"']", Pattern.CASE_INSENSITIVE);
     private static final Pattern LINK_TAG = Pattern.compile("<link\\b[^>]*>", Pattern.CASE_INSENSITIVE);
 

@@ -133,6 +133,11 @@ public final class ImageLoader {
         return b;
     }
 
+    /** Forgets which pictures failed, so a refresh by hand tries them again now. */
+    void retryFailed() {
+        failed.clear();
+    }
+
     /**
      * Loads into an ImageView; the view's tag guards against recycling races. Hides the view if it
      * fails. A picture already in memory shows at once; one that had to be fetched fades in. The

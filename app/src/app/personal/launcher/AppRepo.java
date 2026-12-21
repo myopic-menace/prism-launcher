@@ -358,7 +358,7 @@ public final class AppRepo {
             home = rm != null && rm.isRoleHeld(android.app.role.RoleManager.ROLE_HOME);
         } catch (Exception ignored) {
         }
-        if (!perm) return "Not available · Android didn't grant Prism access";
+        if (!perm) return "Not available · Android didn’t grant Prism access";
         if (!home) return "Make Prism the default home app first";
         return "Access granted · no private space found";
     }
@@ -461,7 +461,7 @@ public final class AppRepo {
         try {
             la.startMainActivity(e.cn, e.user, bounds, opts);
         } catch (Exception ex) {
-            Util.toast(ctx, "Can't open " + e.label);
+            Util.toast(ctx, "Can’t open " + e.label);
         }
     }
 
@@ -491,7 +491,7 @@ public final class AppRepo {
         try {
             ctx.startActivity(i);
         } catch (Exception ex) {
-            Util.toast(ctx, "Can't uninstall " + e.label);
+            Util.toast(ctx, "Can’t uninstall " + e.label);
         }
     }
 

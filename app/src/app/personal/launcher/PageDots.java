@@ -20,6 +20,7 @@ public class PageDots extends View {
 
     public PageDots(Context c) {
         super(c);
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
     }
 
     public void setListener(Listener l) {
@@ -97,6 +98,27 @@ public class PageDots extends View {
         this.count = count;
         this.pos = pos;
         invalidate();
+    }
+
+    /** Spoken as "Feed" or "Page 2 of 3"; swiping up or down on it turns the page. */
+    @Override
+    public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo n) {
+        super.onInitializeAccessibilityNodeInfo(n);
+        int at = Util.clampi(Math.round(pos), 0, count - 1);
+        n.setClassName(android.widget.SeekBar.class.getName());
+        n.setContentDescription(at == 0 ? "Feed" : "Page " + at + " of " + (count - 1));
+        if (at < count - 1) n.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD);
+        if (at > 0) n.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD);
+    }
+
+    @Override
+    public boolean performAccessibilityAction(int action, android.os.Bundle args) {
+        int dir = action == android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD ? 1
+                : action == android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD ? -1 : 0;
+        int to = Math.round(pos) + dir;
+        if (dir == 0 || listener == null || to < 0 || to >= count) return super.performAccessibilityAction(action, args);
+        listener.onDotTapped(to);
+        return true;
     }
 
     @Override

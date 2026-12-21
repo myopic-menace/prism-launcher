@@ -21,14 +21,15 @@ public class AppPickerPane extends ListPane {
             LinearLayout row = new LinearLayout(c);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(Util.dp(c, 14), Util.dp(c, 8), Util.dp(c, 14), Util.dp(c, 8));
+            row.setMinimumHeight(Util.dp(c, Aurora.ROW_DP));
+            row.setPadding(Util.dp(c, Rows.IN_DP), Util.dp(c, 8), Util.dp(c, Rows.IN_DP), Util.dp(c, 8));
             ImageView iv = new ImageView(c);
             Bitmap b = LauncherApp.I.icons.get(e);
             iv.setImageBitmap(b);
             LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(Util.dp(c, 40), Util.dp(c, 40));
             ilp.rightMargin = Util.dp(c, 14);
             row.addView(iv, ilp);
-            TextView name = Ui.ellipsized(c, e.label, 16f, pal.text, Ui.medium(), 1);
+            TextView name = Ui.ellipsized(c, e.label, 15f, pal.text, Fonts.jost(400), 1);
             row.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
             row.setClickable(true);
             Rows.dim(row);

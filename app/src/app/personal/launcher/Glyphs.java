@@ -13,7 +13,8 @@ public final class Glyphs {
             SLIDERS = 8, SEARCH = 9, SHARE = 10, OPEN = 11, TRASH = 12, GRID = 13, LIST = 14, MORE = 15,
             RSS = 16, EYEOFF = 17, EYE = 18, TEXT = 19, CHEVRON = 20, ARROWUP = 21, BELL = 22, MOREH = 23,
             PENCIL = 24, IMPORT = 25, EXPORT = 26, WIDGETS = 27, WALLPAPER = 28, INFO = 29, PAGE = 30,
-            CLOCK = 31, PHONE = 32, MESSAGE = 33, PIN = 34, BOLT = 35, NOTE = 36, STACK = 37, TIMER = 38;
+            CLOCK = 31, PHONE = 32, MESSAGE = 33, PIN = 34, BOLT = 35, NOTE = 36, STACK = 37, TIMER = 38,
+            PERSON = 39, FOLDER = 40, COPY = 41, LOCK = 42, HOME = 43, VIBRATE = 44, TILT = 45;
 
     // Glyphs are drawn on the UI thread only, so one set of drawing objects is reused for every
     // call instead of allocating new ones each frame.
@@ -253,6 +254,50 @@ public final class Glyphs {
             case STACK:
                 c.drawRoundRect(rect(5, 8, 19, 20), 3, 3, p);
                 path.moveTo(7, 5.5f); path.lineTo(17, 5.5f); path.moveTo(9, 3); path.lineTo(15, 3);
+                c.drawPath(path, p);
+                break;
+            case PERSON:
+                c.drawCircle(12, 8.2f, 3.9f, p);
+                path.moveTo(4.8f, 20); path.cubicTo(5.4f, 16.4f, 8.2f, 14.8f, 12, 14.8f);
+                path.cubicTo(15.8f, 14.8f, 18.6f, 16.4f, 19.2f, 20);
+                c.drawPath(path, p);
+                break;
+            case FOLDER:
+                path.moveTo(5.5f, 5); path.lineTo(9.6f, 5); path.lineTo(11.8f, 7.4f); path.lineTo(18.5f, 7.4f);
+                path.quadTo(20.5f, 7.4f, 20.5f, 9.4f); path.lineTo(20.5f, 17); path.quadTo(20.5f, 19, 18.5f, 19);
+                path.lineTo(5.5f, 19); path.quadTo(3.5f, 19, 3.5f, 17); path.lineTo(3.5f, 7);
+                path.quadTo(3.5f, 5, 5.5f, 5); path.close();
+                c.drawPath(path, p);
+                break;
+            case COPY:
+                c.drawRoundRect(rect(8.5f, 8.5f, 20, 20), 2.5f, 2.5f, p);
+                path.moveTo(5.5f, 15.5f); path.quadTo(4, 15.5f, 4, 14); path.lineTo(4, 6); path.quadTo(4, 4, 6, 4);
+                path.lineTo(14, 4); path.quadTo(15.5f, 4, 15.5f, 5.5f);
+                c.drawPath(path, p);
+                break;
+            case LOCK:
+                c.drawRoundRect(rect(5, 10.5f, 19, 20.5f), 2.5f, 2.5f, p);
+                path.moveTo(8, 10.5f); path.lineTo(8, 7.5f); path.cubicTo(8, 5.2f, 9.6f, 3.5f, 12, 3.5f);
+                path.cubicTo(14.4f, 3.5f, 16, 5.2f, 16, 7.5f); path.lineTo(16, 10.5f);
+                c.drawPath(path, p);
+                break;
+            case HOME:
+                path.moveTo(3.8f, 11); path.lineTo(12, 4); path.lineTo(20.2f, 11);
+                path.moveTo(6, 9.6f); path.lineTo(6, 20); path.lineTo(18, 20); path.lineTo(18, 9.6f);
+                c.drawPath(path, p);
+                break;
+            case VIBRATE:
+                c.drawRoundRect(rect(8, 4, 16, 20), 2.2f, 2.2f, p);
+                path.moveTo(4.8f, 9); path.lineTo(4.8f, 15); path.moveTo(2, 10.8f); path.lineTo(2, 13.2f);
+                path.moveTo(19.2f, 9); path.lineTo(19.2f, 15); path.moveTo(22, 10.8f); path.lineTo(22, 13.2f);
+                c.drawPath(path, p);
+                break;
+            case TILT:
+                c.save();
+                c.rotate(18, 12, 12);
+                c.drawRoundRect(rect(7.5f, 4, 16.5f, 20), 2.2f, 2.2f, p);
+                c.restore();
+                path.moveTo(3, 14.5f); path.quadTo(2.6f, 17.6f, 4.6f, 20); path.moveTo(21, 9.5f); path.quadTo(21.4f, 6.4f, 19.4f, 4);
                 c.drawPath(path, p);
                 break;
             default:

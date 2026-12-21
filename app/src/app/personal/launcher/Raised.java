@@ -236,7 +236,16 @@ final class Raised extends Drawable {
                 if (across) { l = Math.max(l, 0); rr = Math.min(rr, g.getWidth()); }
                 else { t = Math.max(t, 0); bb = Math.min(bb, g.getHeight()); }
                 if (l >= 0 && t >= 0 && rr <= g.getWidth() && bb <= g.getHeight()) break;
-            } else if (g.getClipChildren()) { g.setClipChildren(false); changed = g; }
+            } else if (g.getClipChildren()) {
+                g.setClipChildren(false);
+                changed = g;
+                // that clip also kept a scroller sitting beside the raised view inside its own window
+                // (a row of chips ran past the edge of its bar), so the scroller now clips itself
+                for (int i = 0; i < g.getChildCount(); i++) {
+                    View k = g.getChildAt(i);
+                    if (k instanceof ViewGroup && scrolls((ViewGroup) k) && ((ViewGroup) k).getClipChildren()) windowClip((ViewGroup) k, reachPx);
+                }
+            }
             float dx = g.getLeft() + g.getTranslationX() - g.getScrollX(), dy = g.getTop() + g.getTranslationY() - g.getScrollY();
             l += dx; rr += dx; t += dy; bb += dy;
             vp = g.getParent();

@@ -70,19 +70,19 @@ public class QuickNoteActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setClickable(true); // taps inside don't reach root
         if (pal.disc) {
-            box.setBackground(Aurora.panel(this, Util.dpf(this, 26), false)); // Northlight: blue frosted glass over the blurred app behind
+            box.setBackground(Aurora.panel(this, Util.dpf(this, Aurora.R_CARD), false)); // Duskfall's raised surface over the blurred app behind
         } else {
             GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(Util.dpf(this, 26));
+            bg.setCornerRadius(Util.dpf(this, Aurora.R_CARD));
             bg.setColor(Util.withAlpha(pal.surface, 0xF5));
             bg.setStroke(Math.max(1, Util.dp(this, 1)), pal.divider);
             box.setBackground(bg);
         }
-        box.setPadding(Util.dp(this, 14), Util.dp(this, 12), Util.dp(this, 14), Util.dp(this, 14));
-        box.setElevation(Util.dpf(this, 12));
+        box.setPadding(Util.dp(this, 18), Util.dp(this, 16), Util.dp(this, 18), Util.dp(this, 18));
+        if (!pal.disc) box.setElevation(Util.dpf(this, 12)); // the raised surface draws its own shadow
 
         TextView title = pal.disc ? Aurora.label(this, "Quick note") : Ui.text(this, "Quick note", 13f, pal.text2, Ui.semibold());
-        title.setPadding(Util.dp(this, 4), 0, 0, Util.dp(this, 8));
+        title.setPadding(0, 0, 0, Util.dp(this, 10));
         box.addView(title);
 
         List<String> notes = Notes.onHome();
@@ -95,7 +95,9 @@ public class QuickNoteActivity extends Activity {
             for (final String id : notes) {
                 TextView chip = Ui.text(this, nameOf(id), 13f, pal.text2, Ui.medium());
                 chip.setSingleLine(true);
-                chip.setPadding(Util.dp(this, 12), Util.dp(this, 7), Util.dp(this, 12), Util.dp(this, 7));
+                chip.setPadding(Util.dp(this, 16), Util.dp(this, 7), Util.dp(this, 16), Util.dp(this, 7));
+                chip.setMinHeight(Util.dp(this, 44));
+                chip.setGravity(Gravity.CENTER_VERTICAL);
                 chip.setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
@@ -111,14 +113,14 @@ public class QuickNoteActivity extends Activity {
             }
             hs.addView(row);
             LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(-1, -2);
-            hl.bottomMargin = Util.dp(this, 10);
+            hl.bottomMargin = Util.dp(this, 12);
             box.addView(hs, hl);
             paintChips();
         }
 
         field = new EditText(this);
         field.setId(FIELD_ID);
-        field.setBackground(Gfx.round(pal.field, Util.dpf(this, 16)));
+        field.setBackground(Gfx.round(pal.field, Util.dpf(this, Aurora.R_BTN)));
         field.setTextColor(pal.text);
         field.setHintTextColor(pal.text3);
         field.setHint("Jot something down…");
@@ -132,23 +134,20 @@ public class QuickNoteActivity extends Activity {
         field.setPadding(Util.dp(this, 14), Util.dp(this, 12), Util.dp(this, 14), Util.dp(this, 12));
         box.addView(field, new LinearLayout.LayoutParams(-1, -2));
 
-        TextView add = Ui.text(this, "Add", 16.5f, pal.onAccent, Ui.semibold());
-        add.setGravity(Gravity.CENTER);
-        add.setBackground(Gfx.pill(this, pal.accent));
-        Ui.pressable(add);
+        TextView add = Prompts.primaryButton(this, pal, "Add");
         add.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 finishNote();
             }
         });
-        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, Util.dp(this, 48));
-        al.topMargin = Util.dp(this, 12);
+        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, Util.dp(this, Aurora.BTN_DP));
+        al.topMargin = Util.dp(this, 14);
         box.addView(add, al);
 
         FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        int m = Util.dp(this, 10);
-        bl.setMargins(m, m, m, m);
+        int m = Util.dp(this, Aurora.PAD_DP), up = Util.dp(this, 14);
+        bl.setMargins(m, up, m, up);
         root.addView(box, bl);
         setContentView(root);
         if (pal.disc) Aurora.fonts(root);
@@ -173,7 +172,8 @@ public class QuickNoteActivity extends Activity {
         for (int i = 0; i < chips.size(); i++) {
             boolean on = chipIds.get(i).equals(target);
             TextView chip = chips.get(i);
-            chip.setBackground(Gfx.pill(this, on ? pal.accent : pal.field));
+            chip.setBackground(Gfx.round(on ? pal.accent : pal.field, Util.dpf(this, Aurora.R_BTN)));
+            chip.setSelected(on);
             chip.setTextColor(on ? pal.onAccent : pal.text2);
         }
     }

@@ -64,6 +64,27 @@ public final class Ui {
         return t;
     }
 
+    /** The phone's text size is set clearly above normal, so lines need more room. */
+    static boolean bigText(Context c) {
+        return c.getResources().getConfiguration().fontScale > 1.15f;
+    }
+
+    /** This many sp in pixels, but no more than so many dp: for text in a bar of a fixed height. */
+    static float spPx(Context c, float sp, float maxDp) {
+        return Math.min(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, sp,
+                c.getResources().getDisplayMetrics()), Util.dpf(c, maxDp));
+    }
+
+    /** One line that shrinks to fit its view rather than wrapping or losing its end. */
+    static void oneLine(TextView t) {
+        t.setMaxLines(1);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        int full = Math.round(t.getTextSize()), min = Math.max(1, Math.round(full * 0.5f));
+        if (full > min) {
+            t.setAutoSizeTextTypeUniformWithConfiguration(min, full, 1, android.util.TypedValue.COMPLEX_UNIT_PX);
+        }
+    }
+
     public static LinearLayout.LayoutParams lp(int w, int h) {
         return new LinearLayout.LayoutParams(w, h);
     }
@@ -195,6 +216,14 @@ public final class Ui {
                     Util.tick(v);
                 }
             });
+        }
+
+        @Override
+        public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo i) {
+            super.onInitializeAccessibilityNodeInfo(i);
+            i.setClassName("android.widget.Switch");
+            i.setCheckable(true);
+            i.setChecked(on);
         }
 
         public void setListener(Listener l) {

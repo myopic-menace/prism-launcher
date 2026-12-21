@@ -29,7 +29,8 @@ public class ListPane extends Pane {
         bar = new LinearLayout(c);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(Util.dp(c, pal.disc ? 12 : 6), 0, Util.dp(c, pal.disc ? 12 : 6), 0);
+        // the round buttons line up with the title and the cards
+        bar.setPadding(Util.dp(c, pal.disc ? Aurora.PAD_DP : 6), 0, Util.dp(c, pal.disc ? Aurora.PAD_DP : 6), 0);
         Ui.IconButton back = new Ui.IconButton(c, Glyphs.BACK, pal.disc ? pal.text : pal.accent, pal.disc ? 20f : 24f);
         if (pal.disc) back.setBackground(Aurora.circle(c)); // Duskfall: icon buttons are round, raised, 48dp
         back.setContentDescription("Back");
@@ -40,18 +41,18 @@ public class ListPane extends Pane {
             }
         });
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(Util.dp(c, pal.disc ? 48 : 44), Util.dp(c, pal.disc ? 48 : 44));
-        blp.rightMargin = Util.dp(c, pal.disc ? 10 : 0);
+        blp.rightMargin = Util.dp(c, pal.disc ? 14 : 0);
         bar.addView(back, blp);
         if (pal.disc) {
             // Duskfall: the collapsed title, Jost 500 capitals tracked 0.16em
             smallTitle = Ui.text(c, title.toUpperCase(java.util.Locale.getDefault()), 14.5f, pal.text, Fonts.jost(500));
             smallTitle.setLetterSpacing(0.16f);
-            smallTitle.setSingleLine(true);
-            smallTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            Ui.oneLine(smallTitle);
         } else {
             smallTitle = Ui.text(c, title, 17f, pal.text, Ui.semibold());
         }
         smallTitle.setAlpha(0f);
+        smallTitle.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO); // the large title says it
         smallTitle.setGravity(Gravity.CENTER_VERTICAL);
         bar.addView(smallTitle, new LinearLayout.LayoutParams(0, -1, 1f));
         column.addView(bar, new LinearLayout.LayoutParams(-1, Util.dp(c, pal.disc ? 64 : 48)));
@@ -73,6 +74,7 @@ public class ListPane extends Pane {
             largeTitle = Ui.text(c, title, 32f, pal.text, Ui.bold());
             largeTitle.setPadding(Util.dp(c, 20), Util.dp(c, 2), Util.dp(c, 20), Util.dp(c, 8));
         }
+        Rows.heading(largeTitle);
         body.addView(largeTitle, new LinearLayout.LayoutParams(-1, -2));
 
         scroll.setOnScrollChangeListener(new View.OnScrollChangeListener() {
@@ -102,6 +104,11 @@ public class ListPane extends Pane {
     /** Adds a block with the standard side margins. */
     protected void addGroup(Rows.Group g) {
         body.addView(g, Rows.groupLp(getContext(), pal));
+    }
+
+    /** Adds the small note under the card just added (see {@link Rows#addFooter}). */
+    protected void addFooter(String text) {
+        Rows.addFooter(body, pal, text);
     }
 
     @Override

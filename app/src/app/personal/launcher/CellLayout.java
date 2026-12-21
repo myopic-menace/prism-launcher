@@ -173,22 +173,25 @@ public class CellLayout extends ViewGroup {
         RectF rf = hoverRect;
         rf.set(getPaddingLeft() + hx * cw + pad, getPaddingTop() + hy * ch + pad,
                 getPaddingLeft() + (hx + hsx) * cw - pad, getPaddingTop() + (hy + hsy) * ch - pad);
-        float rad = Util.dpf(getContext(), 18f);
+        float rad = Util.dpf(getContext(), Aurora.R_CARD);
         if (hoverFolder) {
-            float r = Math.min(cw, ch) * 0.40f;
+            // a frame just outside the icon it would join, the shape of its tile
+            float r = Math.min(LauncherApp.I.icons.sizePx, cw * 0.86f) / 2f + Util.dpf(getContext(), 2f);
             float ccx = (rf.left + rf.right) / 2f;
-            float ccy = getPaddingTop() + hy * ch + AppIconView.iconCenterY(getContext(), ch, true);
+            float ccy = getPaddingTop() + hy * ch + AppIconView.iconCenterY(getContext(), ch, LauncherApp.I.prefs.labels());
+            rf.set(ccx - r, ccy - r, ccx + r, ccy + r);
+            float corner = r * 0.52f;
             hp.setStyle(Paint.Style.FILL);
             hp.setColor(0x33FFFFFF);
-            c.drawCircle(ccx, ccy, r, hp);
+            c.drawRoundRect(rf, corner, corner, hp);
             hp.setStyle(Paint.Style.STROKE);
             hp.setStrokeWidth(Util.dpf(getContext(), 2f));
             hp.setColor(0x99FFFFFF);
-            c.drawCircle(ccx, ccy, r, hp);
+            c.drawRoundRect(rf, corner, corner, hp);
             return;
         }
         hp.setStyle(Paint.Style.FILL);
-        hp.setColor(hoverOk ? 0x2EFFFFFF : 0x2EFF453A);
+        hp.setColor(hoverOk ? 0x2EFFFFFF : Util.withAlpha(Aurora.LOW, 0x3D));
         c.drawRoundRect(rf, rad, rad, hp);
     }
 }
