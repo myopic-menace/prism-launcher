@@ -145,6 +145,7 @@ final class StackView extends FrameLayout {
             v.setScaleY(sc);
             v.setAlpha(1f - 0.45f * ad);
         }
+        Glass.moved(false);
         invalidate();
     }
 

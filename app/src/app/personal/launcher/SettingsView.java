@@ -747,14 +747,7 @@ public class SettingsView extends ListPane {
     }
 
     private void askAccess() {
-        Intent i = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS);
-        i.putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
-                new android.content.ComponentName(getContext(), BadgeService.class).flattenToString());
-        try {
-            HomeActivity.I.startActivity(i);
-        } catch (Exception e) {
-            HomeActivity.I.startSafely(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
-        }
+        Badges.askAccess(HomeActivity.I);
     }
 
     @Override

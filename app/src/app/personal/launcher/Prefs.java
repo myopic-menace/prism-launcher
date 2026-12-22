@@ -292,6 +292,8 @@ public final class Prefs {
     public boolean feedImages() { return sp.getBoolean("feed_images", true); }
     public void setFeedImages(boolean b) { sp.edit().putBoolean("feed_images", b).apply(); }
 
+    /** For parts that keep a few values of their own (the timer). */
+    SharedPreferences raw() { return sp; }
     public java.util.Map<String, ?> all() { return sp.getAll(); }
 
     public SharedPreferences.Editor edit() { return sp.edit(); }

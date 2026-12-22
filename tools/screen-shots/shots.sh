@@ -5,7 +5,8 @@
 #   tools/screen-shots/shots.sh [out dir] [test] [screens]
 #     test:    Shots#icons (every icon look in a grid), Shots#screens, Shots#columns (Home at 3 to 6
 #              columns, set by tapping, with checks), Shots#underline (a tab underline on its way)
-#              Shots#sheet (every app icon in its three forms), DrawerChecks (letters, wheel, icon drawings, no pictures)
+#              Shots#sheet (every app icon in its three forms), DrawerChecks (letters, wheel, icon drawings, no pictures),
+#              WidgetChecks (clock, music, timer and note cards; WidgetChecks#sizes draws each at every size)
 #              or Checks (what the app does, with no pictures: undo, reading place, blur, feeds and more)
 #     screens: comma list of home, settings, icons, drawerset, homeset, clock, drawer, drawerchips, feed, reader,
 #              sheet, colours, widgets, cards, confirm, prompt, search, hidden, drawerfew, drawermany, homefull,
@@ -13,7 +14,7 @@
 #              noteedit, undo, searchset, noteset, feedset, motion, general, badges, hiddenapps, apppicker, customize,
 #              glyphstyles, feedman, feedone, addfeed, feedempty, feedmenu, refresh, readerend, readerkinds, readertheme, searchempty,
 #              searchcalc, searchnone, quicknote, private, privatelocked, drawersearch (see the open_* methods in Shots.java)
-#              letterwave, letterfirst, wheel, wheelsearch, wavesearch, wheelprivate, letterstop, letterscols, drawings, wallpapers
+#              letterwave, letterfirst, wheel, wheelsearch, wavesearch, wheelprivate, letterstop, letterscols, drawings, wallpapers, glass, timerset
 #     SCENE=0 to 3 puts one of Prism's wallpapers behind Home
 #     APPS=folder draws a realistic app list from the pictures there (apps.txt: name|package|picture.png|kind|#background)
 #     FONT=1.3 (or up to 2) draws them with the phone's larger text sizes

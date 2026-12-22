@@ -108,6 +108,11 @@ final class Frost {
 
         /** Lines it up for a view; false when there is no frost to draw. */
         boolean place(View v) {
+            return place(v, 0, 0);
+        }
+
+        /** The same for something drawn at dx, dy inside the view. */
+        boolean place(View v, float dx, float dy) {
             Bitmap b = get(v.getContext(), kind);
             if (b == null) return false;
             if (b != of) {
@@ -117,7 +122,7 @@ final class Frost {
             v.getLocationOnScreen(at);
             float s = v.getResources().getDisplayMetrics().widthPixels / (float) W;
             m.setScale(s, s);
-            m.postTranslate(-at[0], -at[1]);
+            m.postTranslate(-at[0] - dx, -at[1] - dy);
             shader.setLocalMatrix(m);
             paint.setColor(0xFF000000);
             paint.setShader(shader);

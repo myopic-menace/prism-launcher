@@ -70,7 +70,7 @@ final class HomeHeader extends LinearLayout implements FeedDb.Listener {
             @Override
             public void onClick(View v) {
                 Util.tick(v);
-                openClock();
+                openClock(getContext());
             }
         });
         date.setOnClickListener(new OnClickListener() {
@@ -79,7 +79,7 @@ final class HomeHeader extends LinearLayout implements FeedDb.Listener {
                 Util.tick(v);
                 android.net.Uri u = android.provider.CalendarContract.CONTENT_URI.buildUpon().appendPath("time")
                         .appendPath(String.valueOf(System.currentTimeMillis())).build();
-                open(new android.content.Intent(android.content.Intent.ACTION_VIEW, u));
+                open(getContext(), new android.content.Intent(android.content.Intent.ACTION_VIEW, u));
             }
         });
         Rows.dim(clock);
@@ -123,12 +123,13 @@ final class HomeHeader extends LinearLayout implements FeedDb.Listener {
         card.setVisibility(FEED_CARD ? VISIBLE : GONE);
     }
 
-    private void openClock() {
-        android.content.pm.PackageManager pm = getContext().getPackageManager();
+    /** The phone's clock app, at its alarms. */
+    static void openClock(Context c) {
+        android.content.pm.PackageManager pm = c.getPackageManager();
         android.content.Intent i = new android.content.Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS);
         i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
-            getContext().startActivity(i);
+            c.startActivity(i);
             return;
         } catch (Exception ignored) {
         }
@@ -137,19 +138,19 @@ final class HomeHeader extends LinearLayout implements FeedDb.Listener {
         for (String p : pkgs) {
             android.content.Intent l = pm.getLaunchIntentForPackage(p);
             if (l != null) {
-                open(l);
+                open(c, l);
                 return;
             }
         }
-        Util.toast(getContext(), "No clock app found");
+        Util.toast(c, "No clock app found");
     }
 
-    private void open(android.content.Intent i) {
+    private static void open(Context c, android.content.Intent i) {
         i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
-            getContext().startActivity(i);
+            c.startActivity(i);
         } catch (Exception e) {
-            Util.toast(getContext(), "No app can open this");
+            Util.toast(c, "No app can open this");
         }
     }
 

@@ -794,6 +794,29 @@ public class Shots {
         LauncherApp.I.prefs.setDrawerColumns(6);
         lettersAt(a, false, 0.5f);
     }
+    /** Home with the 5.5 widgets: CLOCK, then music, a running timer and a checklist. */
+    static void open_glass(HomeActivity a) {
+        for (HomeItem i : new java.util.ArrayList<HomeItem>(a.surface.model.items)) if (i.type != 0 && !i.isDock()) a.surface.model.items.remove(i);
+        a.surface.model.items.removeIf(new java.util.function.Predicate<HomeItem>() { public boolean test(HomeItem i) { return !i.isDock(); } });
+        a.surface.addPrismWidget("cutclock");
+        a.surface.addPrismWidget("music");
+        a.surface.addPrismWidget("timer");
+        a.surface.addPrismWidget("note");
+        for (HomeItem i : a.surface.model.items) {
+            String n = Notes.idOf(i.provider);
+            if (n == null) continue;
+            Notes.setName(n, "Groceries");
+            Notes.set(n, "\u2610 Oat milk\n\u2611 Coffee\n\u2610 Lemons\n");
+        }
+        PrismTimer.start(a, 600000, "Pasta");
+        for (View v : views(a.getWindow().getDecorView())) if (v instanceof MusicCard) ((MusicCard) v).sample();
+    }
+    static java.util.List<View> views(View v) {
+        java.util.List<View> out = new java.util.ArrayList<View>();
+        all(v, View.class, out);
+        return out;
+    }
+    static void open_timerset(HomeActivity a) { TimerCard.set(a); }
     static void open_wallpapers(HomeActivity a) { WallpaperSheet.show(a); }
     static void open_drawings(HomeActivity a) { CustomizeSheet.drawings(a, LauncherApp.I.apps.all().get(2)); }
 }

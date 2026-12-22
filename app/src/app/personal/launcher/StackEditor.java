@@ -41,10 +41,7 @@ final class StackEditor extends ListPane {
     }
 
     private int glyphOf(HomeItem k) {
-        if (Notes.idOf(k.provider) != null) return Glyphs.NOTE;
-        if (PrismCards.FEED.equals(k.provider)) return Glyphs.RSS;
-        if (PrismCards.CLOCK.equals(k.provider)) return Glyphs.CLOCK;
-        return Glyphs.WIDGETS;
+        return PrismCards.glyph(k.provider);
     }
 
     private void rebuild() {
@@ -81,33 +78,17 @@ final class StackEditor extends ListPane {
             }
         });
         add.add(w);
-        LinearLayout note = Rows.row(c, pal, Glyphs.NOTE, "Quick Note", null, false);
-        note.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                s.addCardToStack(stack, "note:" + s.freshNoteId());
-                rebuild();
-            }
-        });
-        add.add(note);
-        LinearLayout feed = Rows.row(c, pal, Glyphs.RSS, "Feed Headlines", null, false);
-        feed.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                s.addCardToStack(stack, PrismCards.FEED);
-                rebuild();
-            }
-        });
-        add.add(feed);
-        LinearLayout clk = Rows.row(c, pal, Glyphs.CLOCK, "Clock", null, false);
-        clk.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                s.addCardToStack(stack, PrismCards.CLOCK);
-                rebuild();
-            }
-        });
-        add.add(clk);
+        for (final String[] kind : PrismCards.KINDS) {
+            LinearLayout r = Rows.row(c, pal, PrismCards.glyph(kind[0]), kind[1], null, false);
+            r.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    s.addCardToStack(stack, "note".equals(kind[0]) ? "note:" + s.freshNoteId() : kind[0]);
+                    rebuild();
+                }
+            });
+            add.add(r);
+        }
         holder.addView(add, Rows.groupLp(c, pal));
 
         Rows.Group opt = new Rows.Group(c, pal);

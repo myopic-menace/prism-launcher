@@ -262,7 +262,15 @@ final class NoteText {
         private final RectF r = new RectF();
         private final Path path = new Path();
 
+        /** The checkbox's size; 0 to follow the text. */
+        private final float side;
+
         MarkerSpan(float box, int color, int accent) {
+            this(box, 0, color, accent);
+        }
+
+        MarkerSpan(float box, float side, int color, int accent) {
+            this.side = side;
             this.box = box;
             this.color = color;
             this.accent = accent;
@@ -278,18 +286,18 @@ final class NoteText {
             char m = text.charAt(start);
             float ts = paint.getTextSize();
             float cy = y + (paint.ascent() + paint.descent()) / 2f;
-            float cx = x + box * 0.42f;
+            float cx = side > 0 ? x + side / 2f + side / 22f : x + box * 0.42f;
             if (m == BULLET) {
                 p.setStyle(Paint.Style.FILL);
                 p.setColor(color);
                 c.drawCircle(cx, cy, ts * 0.115f, p);
                 return;
             }
-            float s = ts * 0.74f;
+            float s = side > 0 ? side : ts * 0.74f;
             r.set(cx - s / 2f, cy - s / 2f, cx + s / 2f, cy + s / 2f);
             // Duskfall checkbox: a rounded square with 7dp corners (of about 26), white 6% inside a
             // white-55% edge; done, it fills with the gradient (diagonal) and takes a dark ink tick
-            float rad = s * 0.27f;
+            float rad = side > 0 ? s * 7f / 22f : s * 0.27f;
             if (m == DONE) {
                 p.setStyle(Paint.Style.FILL);
                 p.setColor(0xFFFFFFFF);
@@ -349,6 +357,53 @@ final class NoteText {
         SpannableStringBuilder sb = new SpannableStringBuilder(text);
         style(sb, measure, textSize, color, accent);
         return sb;
+    }
+
+    /** A note on its Home card: checklist rows 44dp high (with the card's 1.15 line spacing) and 22dp boxes, and a ticked row's text dimmed. */
+    static CharSequence card(String text, Paint measure, float dp, float textSize, int color) {
+        SpannableStringBuilder sb = new SpannableStringBuilder(text);
+        int p = 0, n = sb.length();
+        while (p <= n) {
+            int le = lineEnd(sb, p), end = Math.min(n, le + 1);
+            if (marked(sb, p, le)) {
+                boolean bullet = sb.charAt(p) == BULLET;
+                float box = bullet ? box(textSize) : 32f * dp - measure.measureText(" ");
+                sb.setSpan(new MarkerSpan(box, bullet ? 0 : 22f * dp, color, color), p, p + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                sb.setSpan(new LeadingMarginSpan.Standard(0, Math.round(box + measure.measureText(" "))), p, end, Spanned.SPAN_PARAGRAPH);
+                if (!bullet) sb.setSpan(new RowHeight(Math.round(44f * dp / 1.15f), p, end), p, end, Spanned.SPAN_PARAGRAPH);
+                if (sb.charAt(p) == DONE) sb.setSpan(new android.text.style.ForegroundColorSpan(0xFFBEC6DA), p + 1, le, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            p = le + 1;
+        }
+        return sb;
+    }
+
+    /** Makes a paragraph's first and last lines taller, so one line of text fills the whole height given. */
+    private static final class RowHeight implements android.text.style.LineHeightSpan {
+        private final int height, from, to;
+
+        RowHeight(int height, int from, int to) {
+            this.height = height;
+            this.from = from;
+            this.to = to;
+        }
+
+        @Override
+        public void chooseHeight(CharSequence t, int start, int end, int spanstartv, int lineHeight, Paint.FontMetricsInt fm) {
+            // the metrics carry over from line to line, so the room added to the first is taken off the next
+            if (start <= from) {
+                own = fm.descent - fm.ascent;
+                up = fm.ascent;
+                down = fm.descent;
+            }
+            int more = Math.max(0, height - own);
+            fm.ascent = up - (start <= from ? more / 2 : 0);
+            fm.descent = down + (end >= to ? more - more / 2 : 0);
+            fm.top = fm.ascent;
+            fm.bottom = fm.descent;
+        }
+
+        private int own, up, down;
     }
 
     /** True if x (in text-view coordinates, minus padding) falls on the checkbox of a task line. */
