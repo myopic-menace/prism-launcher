@@ -256,7 +256,7 @@ final class NoteText {
 
     /** Draws the marker character as a bullet or checkbox, in a fixed-width box. */
     private static final class MarkerSpan extends ReplacementSpan {
-        private final int color, accent;
+        private final int color;
         private final float box;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF r = new RectF();
@@ -265,15 +265,14 @@ final class NoteText {
         /** The checkbox's size; 0 to follow the text. */
         private final float side;
 
-        MarkerSpan(float box, int color, int accent) {
-            this(box, 0, color, accent);
+        MarkerSpan(float box, int color) {
+            this(box, 0, color);
         }
 
-        MarkerSpan(float box, float side, int color, int accent) {
+        MarkerSpan(float box, float side, int color) {
             this.side = side;
             this.box = box;
             this.color = color;
-            this.accent = accent;
         }
 
         @Override
@@ -345,18 +344,12 @@ final class NoteText {
         while (p <= n) {
             int le = lineEnd(sp, p);
             if (marked(sp, p, le)) {
-                sp.setSpan(new MarkerSpan(box(textSize), color, accent), p, p + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                sp.setSpan(new MarkerSpan(box(textSize), color), p, p + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 int end = Math.min(n, le + 1);
                 sp.setSpan(new LeadingMarginSpan.Standard(0, ind), p, end, Spanned.SPAN_PARAGRAPH);
             }
             p = le + 1;
         }
-    }
-
-    static CharSequence render(String text, Paint measure, float textSize, int color, int accent) {
-        SpannableStringBuilder sb = new SpannableStringBuilder(text);
-        style(sb, measure, textSize, color, accent);
-        return sb;
     }
 
     /** A note on its Home card: checklist rows 44dp high (with the card's 1.15 line spacing) and 22dp boxes, and a ticked row's text dimmed. */
@@ -368,7 +361,7 @@ final class NoteText {
             if (marked(sb, p, le)) {
                 boolean bullet = sb.charAt(p) == BULLET;
                 float box = bullet ? box(textSize) : 32f * dp - measure.measureText(" ");
-                sb.setSpan(new MarkerSpan(box, bullet ? 0 : 22f * dp, color, color), p, p + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                sb.setSpan(new MarkerSpan(box, bullet ? 0 : 22f * dp, color), p, p + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 sb.setSpan(new LeadingMarginSpan.Standard(0, Math.round(box + measure.measureText(" "))), p, end, Spanned.SPAN_PARAGRAPH);
                 if (!bullet) sb.setSpan(new RowHeight(Math.round(44f * dp / 1.15f), p, end), p, end, Spanned.SPAN_PARAGRAPH);
                 if (sb.charAt(p) == DONE) sb.setSpan(new android.text.style.ForegroundColorSpan(0xFFBEC6DA), p + 1, le, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);

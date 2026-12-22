@@ -59,10 +59,9 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
 
     /** Behind the drawer: the blurred wallpaper when it is one of Prism's, otherwise the quiet Duskfall backdrop. */
     void backdrop() {
-        if (!pal.night) dim.setBackgroundColor(0xC8F4F6FA);
-        else if (Scenes.active()) dim.setBackground(new Frost.Backdrop());
+        if (Scenes.active()) dim.setBackground(new Frost.Backdrop());
         else {
-            AuroraSky sky = AuroraSky.plain(getContext());
+            AuroraSky sky = new AuroraSky();
             sky.setAlpha(0xEB);
             dim.setBackground(sky);
         }
@@ -111,7 +110,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         trail.addView(modeBtn, new LinearLayout.LayoutParams(Util.dp(c, 42), Util.dp(c, 48)));
         View sep = new View(c);
         modeSep = sep;
-        sep.setBackgroundColor(pal.night ? 0x33FFFFFF : 0x22000000);
+        sep.setBackgroundColor(0x33FFFFFF);
         LinearLayout.LayoutParams sepLp = new LinearLayout.LayoutParams(Util.dp(c, 1), Util.dp(c, 22));
         sepLp.leftMargin = Util.dp(c, 2);
         sepLp.rightMargin = Util.dp(c, 2);
@@ -384,7 +383,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         field.setPadding(Util.dp(c, 46), 0, Util.dp(c, on ? 102 : 54), 0);
         field.setHint("Search apps");
         modeBtn.setColor(pal.text);
-        mag.setColor(pal.night ? 0xFFD6F6F2 : pal.accent);
+        mag.setColor(0xFFD6F6F2);
         modeBtn.setVisibility(on ? VISIBLE : GONE);
         modeSep.setVisibility(GONE);
         modeBtn.setBackground(on ? Gfx.round(0x1AFFFFFF, Util.dpf(c, Aurora.R_BTN)) : null);
@@ -400,7 +399,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
     private void styleField() {
         Context c = getContext();
         if (lettersOn) fieldBox.setBackground(bottomBar ? null : Glass.panel(c));
-        else fieldBox.setBackground(pal.night ? Glass.bar(c) : Gfx.pill(c, pal.field));
+        else fieldBox.setBackground(Glass.bar(c));
     }
 
     /** Which of the two views shows, and what is in the Wheel. The grid was built just before. */
@@ -775,7 +774,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         } else {
             setScrollPadding(0, under + Util.dp(c, 24));
         }
-        fade.setVisibility(bottomBar && pal.night ? VISIBLE : GONE);
+        fade.setVisibility(bottomBar ? VISIBLE : GONE);
         // in Letters the grid stops below the handle rather than sliding under it
         FrameLayout.LayoutParams slp = (FrameLayout.LayoutParams) scroll.getLayoutParams();
         int handleRoom = lettersOn ? Util.dp(c, HANDLE_DP) : 0;
@@ -889,7 +888,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         v.setForm(IconStore.GLASS);
         iconCache.put(e, v);
         v.bind(e, true);
-        v.setLabelStyle(pal.text, pal.night);
+        v.setLabelStyle(pal.text, true);
         v.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View view) {
@@ -1106,7 +1105,6 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
     }
 
     private void buildChips(List<AppEntry> apps, boolean searching) {
-        Context c = getContext();
         chips.removeAllViews();
         boolean cats = LauncherApp.I.prefs.drawerCategories();
         int hidden = LauncherApp.I.apps.hiddenApps().size();
@@ -1135,11 +1133,11 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
     private void addChip(String label, final int cat) {
         Context c = getContext();
         boolean sel = chipCat == cat;
-        TextView t = Ui.text(c, label, 14f, sel ? (pal.night ? 0xFFFFFFFF : pal.onAccent) : pal.night ? pal.text2 : pal.text,
+        TextView t = Ui.text(c, label, 14f, sel ? 0xFFFFFFFF : pal.text2,
                 sel ? Fonts.bai(600) : Fonts.bai(500));
         // slim outlined pills in a 46dp row, so they stay easy to hit; the chosen one is softly lit
         int in = Util.dp(c, 5), side = Util.dp(c, 16);
-        t.setBackground(new android.graphics.drawable.InsetDrawable(pal.night ? Glass.pill(c, sel, 18f) : sel ? selectedChip(c) : Aurora.chipOff(c), 0, in, 0, in));
+        t.setBackground(new android.graphics.drawable.InsetDrawable(Glass.pill(c, sel, 18f), 0, in, 0, in));
         t.setPadding(side, in, side, in);
         t.setMinHeight(Util.dp(c, 46));
         t.setGravity(Gravity.CENTER_VERTICAL);
@@ -1150,7 +1148,6 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
             public void onClick(View v) {
                 if (chipCat == cat) return;
                 Util.tick(v);
-                Moon.spark(v, v.getHeight() / 2f);
                 chipCat = cat;
                 rebuild();
                 scroll.scrollTo(0, 0);
@@ -1160,12 +1157,6 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
         lp.rightMargin = Util.dp(c, 8);
         chips.addView(t, lp);
-    }
-
-    /** The selected chip: the glyph gradient (accent into its second hue) when that's on. */
-    private android.graphics.drawable.Drawable selectedChip(Context c) {
-        // Duskfall: the current chip carries the gradient, an active marker
-        return Aurora.thickDrawable(Util.dpf(c, Aurora.R_BTN));
     }
 
     /** Where a grid of floating icons (no card) sits in the list. */
@@ -1192,16 +1183,12 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         card.setBackground(Gfx.glassCard(c, pal, Aurora.R_CARD));
         card.setPadding(Util.dp(c, 4), Util.dp(c, 4), Util.dp(c, 4), Util.dp(c, 6));
         if (title != null) {
-            TextView t = Ui.text(c, title, 15f, pal.text, pal.night ? Fonts.bai(600) : Ui.semibold());
+            TextView t = Ui.text(c, title, 15f, pal.text, Fonts.bai(600));
             t.setPadding(Util.dp(c, 14), Util.dp(c, 12), Util.dp(c, 14), Util.dp(c, 2));
             Rows.heading(t);
             card.addView(t, new LinearLayout.LayoutParams(-1, -2));
         }
         card.addView(grid(apps), new LinearLayout.LayoutParams(-1, -2));
         return card;
-    }
-
-    void resumeAurora() {
-        Gfx.resume(dim);
     }
 }

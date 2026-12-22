@@ -56,7 +56,7 @@ S=$WORK/stage; rm -rf "$S"; mkdir -p "$S/src" "$S/testres/com/android/tools"
 cp -r "$ROOT/app/src/app" "$S/src/"
 printf 'android_merged_manifest=%s\nandroid_resource_apk=%s\nandroid_custom_package=app.personal.launcher\n' "$ROOT/app/AndroidManifest.xml" "$ROOT/app/build/out/unsigned.apk" > "$S/testres/com/android/tools/test_config.properties"
 LOG=$WORK/maven.log
-if ! (cd "$HERE" && mvn -B -Dstage="$S" -Dshots.out="$OUT" -Dtest="$T" -Dshots.screens="$SCR" -Dshots.palette="${PAL:-0}" -Dshots.font="${FONT:-1}" test) > "$LOG" 2>&1; then
+if ! (cd "$HERE" && mvn -B -Dstage="$S" -Dshots.out="$OUT" -Dtest="$T" -Dshots.screens="$SCR" -Dshots.font="${FONT:-1}" test) > "$LOG" 2>&1; then
   grep -vE 'JAVA_TOOL|_JAVA_OPTIONS' "$LOG" | grep -E 'ERROR|Exception|Caused by|SHOT' | head -30 >&2
   echo "✗ failed, full log: $LOG" >&2; exit 1
 fi

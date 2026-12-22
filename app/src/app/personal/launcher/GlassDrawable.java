@@ -27,7 +27,7 @@ final class GlassDrawable extends Drawable {
     private final RectF r = new RectF();
     private final Matrix m = new Matrix();
     private int shaderW = -1, shaderH = -1;
-    private boolean frost, squareBottom;
+    private boolean frost;
     private final int strokeColor;
     private int edgeH = -1;
     private final Paint haze = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -50,30 +50,11 @@ final class GlassDrawable extends Drawable {
     }
 
     private boolean moon;
-    private int fillBottom;
-    private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint sheen = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private int sheenH = -1, sheenW = -1;
-    private final RectF ir = new RectF();
-    private float innerInset;
 
-    /**
-     * Moonglass glass (Frosted Satin): the body fades from {@code fillColor} at the top to
-     * {@code bottomColor}, a white sheen 13% to 3% at 150 degrees, a flat 1px edge in the stroke
-     * colour, a 1px white-20% line just inside the top, and the inner line (white 10%, 6dp inside).
-     */
-    GlassDrawable moonglass(int bottomColor, float innerPx) {
+    /** Draws Duskfall's raised surface in this panel's fill (see {@link #drawMoon}) instead of clear glass. */
+    GlassDrawable moonglass() {
         moon = true;
-        fillBottom = bottomColor;
-        innerInset = innerPx;
         stroke.setShader(null);
-        line.setStyle(Paint.Style.STROKE);
-        return this;
-    }
-
-    /** Square lower corners (a sheet rising from the bottom edge). */
-    GlassDrawable squareBottom() {
-        squareBottom = true;
         return this;
     }
 
@@ -92,12 +73,6 @@ final class GlassDrawable extends Drawable {
         stroke.setShader(new LinearGradient(0, 0, 0, Math.max(1, h), new int[]{top, strokeColor, bottom},
                 new float[]{0f, 0.28f, 1f}, Shader.TileMode.CLAMP));
         stroke.setColor(0xFF000000); // with a shader, the colour's alpha would dim the gradient
-    }
-
-    /** The shared fine-grain tile used for frosting. */
-    static synchronized Bitmap noiseTile() {
-        if (noise == null) noise = makeNoise();
-        return noise;
     }
 
     private static Bitmap makeNoise() {
@@ -144,9 +119,8 @@ final class GlassDrawable extends Drawable {
         float half = strokeW / 2f;
         r.set(b.left + half, b.top + half, b.right - half, b.bottom - half);
         float rad = Math.min(radius, Math.min(r.width(), r.height()) / 2f);
-        if (squareBottom) r.bottom += rad + strokeW; // the rounded bottom falls outside the view
         if (moon) {
-            drawMoon(c, b, rad);
+            drawMoon(c, b);
             return;
         }
         ensureEdge(b.height());
@@ -200,11 +174,9 @@ final class GlassDrawable extends Drawable {
      * Duskfall's raised surface (see {@link Raised}) in this panel's fill: the shadow stack, the
      * 145-degree sheen and the inset edges.
      */
-    private void drawMoon(Canvas c, Rect b, float rad) {
-        int w = b.width(), h = b.height();
+    private void drawMoon(Canvas c, Rect b) {
         if (raised == null) {
             raised = new Raised(radius, fill.getColor(), strokeW);
-            if (squareBottom) raised.squareBottom();
         }
         raised.setCallback(getCallback());
         raised.setBounds(b);
@@ -217,8 +189,7 @@ final class GlassDrawable extends Drawable {
     public void getOutline(android.graphics.Outline o) {
         Rect b = getBounds();
         float rad = Math.min(radius, Math.min(b.width(), b.height()) / 2f);
-        if (squareBottom) o.setRoundRect(b.left, b.top, b.right, b.bottom + Math.round(rad), rad);
-        else o.setRoundRect(b, rad);
+        o.setRoundRect(b, rad);
         // Duskfall surfaces draw their own shadows: no system elevation shadow on top
         o.setAlpha(moon ? 0f : Math.max(0.2f, android.graphics.Color.alpha(fill.getColor()) / 255f));
     }

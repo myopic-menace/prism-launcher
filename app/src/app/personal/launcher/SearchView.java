@@ -73,13 +73,10 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
         pal = act.panePal; // the same rows, headings and 20dp gutters as Prism's other screens
 
         dim = new View(c);
-        if (pal.night) {
-            // Duskfall: the quiet backdrop over the wallpaper (no moving glows)
-            AuroraSky sky = AuroraSky.plain(c);
-            sky.setAlpha(0xEB);
-            dim.setBackground(sky);
-        }
-        else dim.setBackgroundColor(0xD2F4F6FA);
+        // Duskfall: the quiet backdrop over the wallpaper (no moving glows)
+        AuroraSky sky = new AuroraSky();
+        sky.setAlpha(0xEB);
+        dim.setBackground(sky);
         addView(dim, new FrameLayout.LayoutParams(-1, -1));
 
         content = new LinearLayout(c);
@@ -91,8 +88,7 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 8), Util.dp(c, Aurora.PAD_DP - 10), Util.dp(c, 8));
         FrameLayout box = new FrameLayout(c);
-        box.setBackground(pal.night ? Raised.card(c, Aurora.R_CARD)
-                : Gfx.pill(c, pal.field));
+        box.setBackground(Raised.card(c, Aurora.R_CARD));
         field = new EditText(c);
         if (Fonts.regular() != null) field.setTypeface(Fonts.regular());
         field.setBackground(null);
@@ -963,7 +959,7 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
     private AppIconView appIcon(final AppEntry e) {
         final AppIconView v = new AppIconView(getContext());
         v.bind(e, true);
-        v.setLabelStyle(pal.text, pal.night);
+        v.setLabelStyle(pal.text, true);
         v.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View view) {
@@ -1210,9 +1206,5 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
             if (c != null) c.close();
         }
         return out;
-    }
-
-    void resumeAurora() {
-        Gfx.resume(dim);
     }
 }

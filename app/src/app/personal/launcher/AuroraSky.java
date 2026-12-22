@@ -1,6 +1,5 @@
 package app.personal.launcher;
 
-import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
@@ -13,33 +12,13 @@ import android.graphics.drawable.Drawable;
 /**
  * The Duskfall backdrop behind Prism's own screens: a fixed vertical gradient from #04091A through
  * #141F38 at 55% to #000103. Quiet by rule: no stars, moving glows, outlines, stripes or added blue
- * wash, and nothing moves, so it is drawn once and only again when its size changes. (The class
- * keeps its Moonglass name; the sky, moons and comets it used to draw are gone.)
+ * wash, and nothing moves, so it is drawn once and only again when its size changes.
  */
 final class AuroraSky extends Drawable {
-    /** The backdrop's bottom colour (for code that needs a flat colour behind a screen). */
-    static int bottom() {
-        return Aurora.SKY;
-    }
 
     private final Paint paint = new Paint(Paint.DITHER_FLAG);
     private int lh = -1, lt = -1;
     private int alpha = 255;
-
-    AuroraSky(Context c, boolean glow) {
-    }
-
-    AuroraSky(Context c, boolean glow, boolean onHome) {
-    }
-
-    /** The plain backdrop, for code that only wants the colours. */
-    static AuroraSky plain(Context c) {
-        return new AuroraSky(c, false);
-    }
-
-    /** Kept for callers: the backdrop never moves, so there is nothing to start or stop. */
-    void setActive(boolean on) {
-    }
 
     /** The backdrop's gradient over a screen [top, top + h]. */
     static Shader shader(float top, float h) {

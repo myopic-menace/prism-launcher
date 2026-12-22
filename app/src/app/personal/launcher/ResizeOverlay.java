@@ -11,7 +11,7 @@ import android.view.View;
 
 /** Drag-handle frame around a widget; handles snap to the home grid. */
 final class ResizeOverlay extends View {
-    private static final int L = 0, T = 1, R = 2, B = 3;
+    private static final int L = 0, T = 1, R = 2;
 
     private final HomeSurface s;
     private final CellLayout layout;

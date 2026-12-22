@@ -40,23 +40,12 @@ final class DockGlass {
             // Duskfall: a raised navigation surface, 14dp corners, #0A0E18 (nothing is blurred behind
             // it on Home); the strength setting still scales it
             return new GlassDrawable(a(Aurora.GLASS_SOLID, f), a(Aurora.EDGE, f), Util.dpf(c, 1f), Util.dpf(c, Aurora.R_NAV))
-                    .moonglass(a(Aurora.GLASS_SOLID, f), Util.dpf(c, Aurora.INNER_DP)).frosted();
+                    .moonglass().frosted();
         }
         int look = style == Prefs.DOCK_CLASSIC || !IconStore.layered() ? IconStore.LOOK_SMOKED : p.glassLook();
         switch (look) {
-            case IconStore.LOOK_CLEAR:
-                return new GlassDrawable(a(0x16FFFFFF, f), a(0x5CFFFFFF, f), stroke, rad);
-            case IconStore.LOOK_FROSTED:
-                return new GlassDrawable(a(0x3A8C9AB4, f), a(0x48FFFFFF, f), stroke, rad).frosted();
-            case IconStore.LOOK_ENGRAVED:
-                return new GlassDrawable(a(0x58060A12, f), a(0x26FFFFFF, f), stroke, rad);
             case IconStore.LOOK_NEON:
-            case IconStore.LOOK_HOLO:
             case IconStore.LOOK_CHROME:
-            case IconStore.LOOK_ORBS:
-            case IconStore.LOOK_HUD:
-            case IconStore.LOOK_PRISM:
-            case IconStore.LOOK_FLOATING:
             case IconStore.LOOK_FLOAT_GLASS:
             case IconStore.LOOK_SKYGLASS:
                 return new Look(c, look, f);
@@ -84,7 +73,7 @@ final class DockGlass {
             this.look = look;
             this.f = f;
             dp = Util.dpf(c, 1f);
-            rad = look == IconStore.LOOK_HUD ? dp * 12f : dp * 32f;
+            rad = dp * 32f;
             rim.setStyle(Paint.Style.STROKE);
             glow.setStyle(Paint.Style.STROKE);
         }
@@ -109,20 +98,6 @@ final class DockGlass {
                     glow.setShader(new LinearGradient(0, 0, w, 0, a(s | 0xFF000000, f * 0.28f), a(e | 0xFF000000, f * 0.28f), Shader.TileMode.CLAMP));
                     glow.setMaskFilter(new BlurMaskFilter(dp * 6f, BlurMaskFilter.Blur.NORMAL));
                     break;
-                case IconStore.LOOK_HOLO:
-                case IconStore.LOOK_PRISM: {
-                    int[] rainbow = {0xFFFF4F7A, 0xFFFFD54A, 0xFF6BFF9A, 0xFF4AE3FF, 0xFF6A7BFF, 0xFFE56BFF, 0xFFFF4F7A};
-                    int[] faint = new int[rainbow.length];
-                    for (int i = 0; i < rainbow.length; i++) faint[i] = a(rainbow[i], f * (look == IconStore.LOOK_HOLO ? 0.16f : 0.06f));
-                    fill.setColor(0xFF000000);
-                    fill.setShader(new LinearGradient(0, 0, w, h * 0.6f, faint, null, Shader.TileMode.CLAMP));
-                    int[] edge = new int[rainbow.length];
-                    for (int i = 0; i < rainbow.length; i++) edge[i] = a(rainbow[i], f * 0.55f);
-                    rim.setStrokeWidth(dp * (look == IconStore.LOOK_PRISM ? 1.6f : 1.1f));
-                    rim.setColor(0xFF000000);
-                    rim.setShader(new LinearGradient(0, 0, w, h, edge, null, Shader.TileMode.CLAMP));
-                    break;
-                }
                 case IconStore.LOOK_CHROME:
                     fill.setColor(0xFF000000);
                     fill.setShader(new LinearGradient(0, 0, 0, h,
@@ -131,20 +106,6 @@ final class DockGlass {
                     rim.setStrokeWidth(dp * 1.1f);
                     rim.setColor(0xFF000000);
                     rim.setShader(new LinearGradient(0, 0, 0, h, a(0xD0FFFFFF, f), a(0x30FFFFFF, f), Shader.TileMode.CLAMP));
-                    break;
-                case IconStore.LOOK_ORBS:
-                    fill.setColor(0xFF000000);
-                    fill.setShader(new LinearGradient(0, 0, w, 0, a(s | 0xFF000000, f * 0.2f), a(e | 0xFF000000, f * 0.2f), Shader.TileMode.CLAMP));
-                    rim.setStrokeWidth(dp * 0.8f);
-                    rim.setColor(a(0x40FFFFFF, f));
-                    break;
-                case IconStore.LOOK_HUD:
-                    fill.setColor(a(0x1A02060C, f));
-                    rim.setStrokeWidth(dp * 0.9f);
-                    rim.setColor(a(s | 0xFF000000, f * 0.45f));
-                    glow.setStrokeWidth(dp * 2.2f);
-                    glow.setStrokeCap(Paint.Cap.SQUARE);
-                    glow.setColor(a(s | 0xFF000000, f * 0.95f));
                     break;
                 default: {
                     // floating looks: no panel, a soft band of light the glyphs hover over
@@ -175,7 +136,7 @@ final class DockGlass {
             c.translate(b.left, b.top);
             int w = b.width(), h = b.height();
             shaders(w, h);
-            if (look == IconStore.LOOK_FLOATING || IconStore.glassGlyphLook(look)) {
+            if (IconStore.glassGlyphLook(look)) {
                 c.drawRect(0, 0, w, h, fill);
                 float y = h * 0.86f;
                 c.drawLine(w * 0.06f, y, w * 0.94f, y, rim);
@@ -188,19 +149,6 @@ final class DockGlass {
             c.drawRoundRect(r, rr, rr, fill);
             if (look == IconStore.LOOK_NEON) c.drawRoundRect(r, rr, rr, glow);
             c.drawRoundRect(r, rr, rr, rim);
-            if (look == IconStore.LOOK_HUD) {
-                // corner brackets
-                float k = dp * 14f, i = dp * 1.5f;
-                float l = i, t = i, rt = w - i, bt = h - i;
-                c.drawLine(l, t + k, l, t, glow);
-                c.drawLine(l, t, l + k, t, glow);
-                c.drawLine(rt - k, t, rt, t, glow);
-                c.drawLine(rt, t, rt, t + k, glow);
-                c.drawLine(l, bt - k, l, bt, glow);
-                c.drawLine(l, bt, l + k, bt, glow);
-                c.drawLine(rt - k, bt, rt, bt, glow);
-                c.drawLine(rt, bt, rt, bt - k, glow);
-            }
             c.restore();
         }
 

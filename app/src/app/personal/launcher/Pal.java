@@ -1,40 +1,30 @@
 package app.personal.launcher;
 
 import android.content.Context;
-import android.graphics.Color;
 
 /** Colour roles: Duskfall, its one dark palette. */
 public final class Pal {
-    public final boolean night;
     public final int accent, accentSoft, onAccent, homeAccent;
     public final int text, text2, text3;
     public final int scrim, card, cardStroke, surface, divider, field, paneBg;
     /** Destructive actions, and text on them. */
     public final int danger, onDanger;
-    /** Aurora glow: the band of aurora light in the Afterglow backdrop behind Prism's own screens (see {@link AuroraSky}). */
-    public final boolean glow;
-    /** The Aurora look (Afterglow backdrop, Open layout, teal accent) on Prism's own screens in dark mode. */
+    /** Prism's own screens (see {@link #pane}); false over the wallpaper. */
     public final boolean disc;
 
-    /** Home, the drawer and search: the user's theme. */
+    /** Home, its menus and the drawer. */
     public static Pal of(Context c) {
-        return new Pal(c, false);
+        return new Pal(false);
     }
 
-    /** Prism's own screens (Settings, Feeds, sheets): Duskfall, on its quiet backdrop (no glow: the old "Sky glow" setting is gone). */
+    /** Prism's own screens (Settings, Feeds, search, sheets), on the quiet Duskfall backdrop. */
     public static Pal pane(Context c) {
-        return new Pal(c, false, true);
+        return new Pal(true);
     }
 
-    private Pal(Context c, boolean glow) {
-        this(c, glow, glow);
-    }
-
-    private Pal(Context c, boolean glow, boolean disc) {
-        this.glow = glow;
+    private Pal(boolean disc) {
         this.disc = disc;
         // Duskfall is dark only: there is no light mode, whatever the phone's setting
-        night = true;
         accent = Aurora.ACCENT;
         onAccent = Aurora.INK;
         homeAccent = Aurora.ACCENT;
@@ -56,7 +46,7 @@ public final class Pal {
             field = 0x0FFFFFFF;       // white 6%: text fields
             return;
         }
-        // Home, the drawer and search, over the wallpaper: nothing is blurred behind them, so
+        // Home and the drawer, over the wallpaper: nothing is blurred behind them, so
         // surfaces use the standard's no-blur fill (#0E1424)
         accentSoft = Util.withAlpha(accent, 0x38);
         scrim = 0xB8000000 | (Aurora.SKY & 0x00FFFFFF);

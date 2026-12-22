@@ -98,7 +98,7 @@ final class ColoursPane extends ListPane {
             col.setOrientation(LinearLayout.VERTICAL);
             col.setGravity(Gravity.CENTER_HORIZONTAL);
             col.setPadding(Util.dp(c, 8), Util.dp(c, 8), Util.dp(c, 8), Util.dp(c, 8));
-            if (sel) col.setBackground(pal.disc ? Aurora.glass(c, Aurora.R_BTN) : Gfx.round(pal.accentSoft, Util.dpf(c, 16f)));
+            if (sel) col.setBackground(Aurora.glass(c, Aurora.R_BTN));
             ImageView iv = new ImageView(c);
             lookViews[i] = iv;
             col.addView(iv, new LinearLayout.LayoutParams(Util.dp(c, 56), Util.dp(c, 56)));
@@ -350,7 +350,7 @@ final class ColoursPane extends ListPane {
         final Context c = getContext();
         android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{Tint.start(), p.glassGradient() ? Tint.end() : Tint.start()});
+                new int[]{Tint.start(), Tint.end()});
         g.setCornerRadius(Util.dpf(c, 100f));
         swatch.setBackground(g);
         final int gen = ++previewGen;

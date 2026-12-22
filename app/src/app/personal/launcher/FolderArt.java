@@ -6,7 +6,6 @@ import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 
@@ -48,9 +47,8 @@ final class FolderArt {
         Canvas tc = new Canvas(tile), gc = new Canvas(glyphs);
         int n = Math.min(9, apps.size());
         int grid = n <= 4 ? 2 : 3;
-        boolean round = IconStore.roundLook(LauncherApp.I.prefs.glassLook());
         // a round tile has less room near its edge
-        float pad = s * (round ? (grid == 2 ? 0.22f : 0.21f) : (grid == 2 ? 0.17f : 0.15f));
+        float pad = s * (grid == 2 ? 0.17f : 0.15f);
         float cell = (s - 2 * pad) / grid;
         // a glyph bitmap holds its glyph at about half its size, so draw it larger than the cell
         float gsz = cell * (grid == 2 ? 1.5f : 1.6f);

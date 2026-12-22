@@ -38,7 +38,7 @@ final class Hud extends FrameLayout {
         pill.setPadding(Util.dp(c, 18), 0, Util.dp(c, 6), 0);
         // Duskfall toast: the raised surface with the sheet fill, full radius
         pill.setBackground(new GlassDrawable(Aurora.SHEET_FILL, Aurora.EDGE, Util.dpf(c, 1f), Util.dpf(c, 100f))
-                .moonglass(Aurora.SHEET_FILL, Util.dpf(c, Aurora.INNER_DP)));
+                .moonglass());
         pill.setElevation(Util.dpf(c, 10f));
         msg = Ui.ellipsized(c, "", 14.5f, Aurora.TEXT, Ui.medium(), 2);
         msg.setPadding(0, Util.dp(c, 12), Util.dp(c, 12), Util.dp(c, 12));

@@ -146,10 +146,6 @@ public class CellLayout extends ViewGroup {
 
     // ----------------------------------------------------------------- drop hover
 
-    public void setHover(int cx, int cy, int sx, int sy, boolean ok) {
-        setHover(cx, cy, sx, sy, ok, false);
-    }
-
     public void setHover(int cx, int cy, int sx, int sy, boolean ok, boolean folder) {
         if (cx == hx && cy == hy && sx == hsx && sy == hsy && ok == hoverOk && folder == hoverFolder) return;
         hoverFolder = folder;

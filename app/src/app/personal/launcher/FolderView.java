@@ -34,7 +34,7 @@ final class FolderView extends FrameLayout {
         setClickable(true);
 
         scrim = new View(c);
-        scrim.setBackgroundColor(pal.night ? 0xB805070C : 0x80000000);
+        scrim.setBackgroundColor(0xB805070C);
         scrim.setClickable(true);
         scrim.setOnClickListener(new OnClickListener() {
             @Override
@@ -47,8 +47,7 @@ final class FolderView extends FrameLayout {
         card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
         // Duskfall: the raised surface with the sheet's dense fill, as menus and sheets have
-        card.setBackground(pal.night ? Aurora.panel(c, Util.dpf(c, Aurora.R_CARD), false)
-                : Gfx.stroked(0xF2FFFFFF, pal.cardStroke, Util.dpf(c, 0.8f), Util.dpf(c, Aurora.R_CARD)));
+        card.setBackground(Aurora.panel(c, Util.dpf(c, Aurora.R_CARD), false));
         card.setClickable(true);
         card.setPadding(Util.dp(c, 8), Util.dp(c, 6), Util.dp(c, 8), Util.dp(c, 10));
 

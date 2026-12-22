@@ -8,7 +8,6 @@ import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.text.Html;
-import android.text.Spanned;
 import android.text.method.LinkMovementMethod;
 import android.view.Gravity;
 import android.view.View;
@@ -56,7 +55,7 @@ public class ReaderView extends Pane {
             case 1: bgc = 0xFFFBFAF7; tx = 0xFF1C1C1E; lightTheme = true; break;
             case 2: bgc = 0xFFF4ECD8; tx = 0xFF3B3226; lightTheme = true; break;
             case 3: bgc = 0xFF000000; tx = 0xFFE8E8EA; lightTheme = false; break;
-            default: bgc = pal.paneBg; tx = pal.text; lightTheme = !pal.night; break;
+            default: bgc = pal.paneBg; tx = pal.text; lightTheme = false; break;
         }
         if (th == 0) {
             tx2 = pal.text2;
@@ -92,7 +91,7 @@ public class ReaderView extends Pane {
      * dark mode the toolbar, links and Previous/Next were nearly invisible).
      */
     private int accent() {
-        return lightTheme == !pal.night ? pal.accent : accentA();
+        return !lightTheme ? pal.accent : accentA();
     }
 
     /** Recolours the toolbar and progress line for the current reader theme. */
@@ -108,7 +107,7 @@ public class ReaderView extends Pane {
             // Moonglass's no-blur glass (solid #111522, edge, top line, inner line): the article's text
             // scrolls underneath, so it must not show through the icons. No glare: the page stays calm.
             bar.setBackground(new GlassDrawable(Aurora.GLASS_SOLID, Aurora.EDGE, Util.dpf(c, 1f), Util.dpf(c, Aurora.R_READ))
-                    .moonglass(Aurora.GLASS_SOLID, Util.dpf(c, Aurora.INNER_DP)));
+                    .moonglass());
         } else {
             // the bar in the page's own colour, a shade apart from it, on Paper, Sepia and Black
             android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
@@ -120,9 +119,9 @@ public class ReaderView extends Pane {
         if (aurora()) {
             // Moonglass: the reading progress is the palette gradient, still (no shimmer on the reading page)
             progressDot.setBackground(Aurora.thickDrawable(Util.dpf(getContext(), 1.5f)));
-        } else if (lightTheme == !pal.night) {
+        } else if (!lightTheme) {
             // still: a shimmer here redrew the page the whole time you read
-            progressDot.setBackground(pal.disc ? Aurora.stillFill(0) : Gfx.accentFill(getContext(), pal, 0));
+            progressDot.setBackground(Aurora.stillFill(0));
         } else {
             progressDot.setBackground(new android.graphics.drawable.GradientDrawable(
                     android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, new int[]{accentA(), accentB()}));
@@ -131,19 +130,18 @@ public class ReaderView extends Pane {
 
     /** Northlight applies: the default reader theme in dark mode. */
     private boolean aurora() {
-        return pal.disc && !lightTheme && LauncherApp.I.prefs.getInt("reader_theme", 0) == 0;
+        return !lightTheme && LauncherApp.I.prefs.getInt("reader_theme", 0) == 0;
     }
 
     /** The Aurora backdrop behind the reader's default theme in dark mode; a flat page colour otherwise. */
     private void paintBackground() {
         // Northlight's calm blue backdrop with no band of light: long text needs an even, dark page behind it
-        if (aurora()) setBackground(new AuroraSky(getContext(), false));
+        if (aurora()) setBackground(new AuroraSky());
         else setBackgroundColor(bgc);
     }
 
     private int accentB() {
         if (aurora()) return Aurora.A3;
-        if (!Gfx.gradientOn()) return accentA();
         return lightTheme ? Tint.endDeep() : Tint.end();
     }
 
@@ -199,7 +197,7 @@ public class ReaderView extends Pane {
         tintBar();
         progressDot.setPivotX(0f);
         progressDot.setScaleX(0f);
-        column.addView(progressDot, new LinearLayout.LayoutParams(-1, Math.max(2, Util.dp(c, pal.disc ? 3 : 2))));
+        column.addView(progressDot, new LinearLayout.LayoutParams(-1, Util.dp(c, 3)));
 
         scroll = new ScrollView(c);
         scroll.setVerticalScrollBarEnabled(false);
@@ -820,7 +818,7 @@ public class ReaderView extends Pane {
             TextView open = Ui.text(c, "Open in Browser", 16f, pal.onAccent, Ui.semibold());
             open.setGravity(Gravity.CENTER);
             // the palette fill, held still: the reading page stays calm (no shimmer here)
-            open.setBackground(aurora() || pal.disc ? Aurora.stillFill(Util.dpf(c, Aurora.R_BTN)) : Gfx.accentPill(c, pal));
+            open.setBackground(Aurora.stillFill(Util.dpf(c, Aurora.R_BTN)));
             open.setOnClickListener(new OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -847,7 +845,7 @@ public class ReaderView extends Pane {
         Context c = getContext();
         TextView t = Ui.text(c, label, 15f, accent(), Ui.semibold());
         t.setGravity(Gravity.CENTER);
-        t.setBackground(Gfx.round(lightTheme == !pal.night ? pal.accentSoft : Util.withAlpha(accent(), 0x2E), Util.dpf(c, Aurora.R_BTN)));
+        t.setBackground(Gfx.round(!lightTheme ? pal.accentSoft : Util.withAlpha(accent(), 0x2E), Util.dpf(c, Aurora.R_BTN)));
         t.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {

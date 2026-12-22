@@ -26,7 +26,6 @@ final class CutGlass {
     private static final int[] LINE = {0xFFFFFFFF, 0xCCE3EAFF, 0xEBF3EBFF};
     private static final float[] AT = {0f, .42f, 1f};
 
-    private final String text;
     private final Path[] glyph;
     private final int[] slot;
     /** All the numerals as one shape, ink box at 0,0. */
@@ -48,7 +47,6 @@ final class CutGlass {
     }
 
     CutGlass(String time, float sizePx) {
-        text = time;
         size = sizePx;
         int n = time.length();
         glyph = new Path[n];

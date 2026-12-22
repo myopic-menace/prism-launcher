@@ -579,15 +579,6 @@ public final class FeedDb extends SQLiteOpenHelper {
         return a;
     }
 
-    /**
-     * @param filter   ALL, UNREAD or SAVED
-     * @param feedId   &gt;0 limits to one feed
-     * @param category non-null limits to a category
-     */
-    public List<Article> articles(String filter, long feedId, String category, int limit) {
-        return articles(filter, feedId, category, null, limit);
-    }
-
     /** Words (one per line) that hide matching articles from the feed and from notifications. */
     public static List<String> mutedWords() {
         List<String> out = new ArrayList<String>();

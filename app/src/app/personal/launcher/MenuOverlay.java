@@ -54,10 +54,8 @@ public class MenuOverlay extends FrameLayout {
         setClickable(true);
         card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(pal.night
-                ? new GlassDrawable(Aurora.SHEET_FILL, Aurora.EDGE, Util.dpf(c, 1f), Util.dpf(c, Aurora.R_CARD))
-                        .moonglass(Aurora.SHEET_FILL, Util.dpf(c, Aurora.INNER_DP)).frosted()
-                : Gfx.stroked(pal.surface, pal.cardStroke, Util.dpf(c, 0.7f), Util.dpf(c, Aurora.R_CARD)));
+        card.setBackground(new GlassDrawable(Aurora.SHEET_FILL, Aurora.EDGE, Util.dpf(c, 1f), Util.dpf(c, Aurora.R_CARD))
+                        .moonglass().frosted());
         // wide and tall enough for its longest label at the phone's text size
         int rowH = Util.dp(c, 48);
         float widest = 0;

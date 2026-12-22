@@ -131,11 +131,3 @@ def mono():
 background().save(OUT + "/prism_bg.png", optimize=True)
 foreground().save(OUT + "/prism_fg.png", optimize=True)
 mono().save(OUT + "/prism_mono.png", optimize=True)
-
-# preview with a squircle-ish mask
-bg, fg = background(), foreground()
-comp = Image.alpha_composite(bg, fg)
-m = Image.new("L", (432, 432), 0)
-ImageDraw.Draw(m).rounded_rectangle((36, 36, 396, 396), radius=110, fill=255)
-prev = Image.new("RGBA", (432, 432), (60, 60, 60, 255)); prev.paste(comp, (0, 0), m)
-prev.save(OUT + "/../preview.png")

@@ -36,7 +36,7 @@ public final class Spring implements Choreographer.FrameCallback {
         this.glideMs = 0;
     }
 
-    /** Timed motion instead of a spring: {@code ms} on Moonglass's Float curve (see {@link Moon}). */
+    /** Timed motion instead of a spring: {@code ms} on the glide curve (see {@link Moon}). */
     public static Spring glide(long ms, Listener l) {
         Spring s = new Spring(0.4f, 1f, l);
         s.glideMs = ms;

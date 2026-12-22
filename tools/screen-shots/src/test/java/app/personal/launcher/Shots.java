@@ -313,7 +313,6 @@ public class Shots {
         float font = Float.parseFloat(System.getProperty("shots.font", "1"));
         if (font != 1f) RuntimeEnvironment.setFontScale(font);
         String which = System.getProperty("shots.screens", "settings");
-        // Duskfall has one palette (PAL is ignored now)
         for (String s : which.split(",")) {
             try {
                 HomeActivity a = Robolectric.buildActivity(HomeActivity.class).setup().get();
