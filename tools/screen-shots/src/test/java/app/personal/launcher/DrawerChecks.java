@@ -280,4 +280,49 @@ public class DrawerChecks {
         IconDrawings.assign(c, l);
         assertEquals(TwoTone.LUMEN, IconDrawings.of(lumen));
     }
+
+    private static boolean hasIcon(View v, String label) throws Exception {
+        if (v instanceof AppIconView) {
+            Field f = AppIconView.class.getDeclaredField("label");
+            f.setAccessible(true);
+            return label.equals(f.get(v));
+        }
+        if (v instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++) {
+            if (hasIcon(((android.view.ViewGroup) v).getChildAt(i), label)) return true;
+        }
+        return false;
+    }
+
+    /** With no categories, an eye in the search bar shows the hidden apps and brings the rest back. */
+    @Test
+    public void eyeShowsHiddenApps() throws Exception {
+        Shots.open_drawerbar(a);
+        Shots.idle();
+        View drawer = a.surface.drawer;
+        assertFalse("no pills", Shots.tap(drawer, "Hidden Apps"));
+        assertTrue("every app first", "Show hidden apps".contentEquals(Shots.eye(drawer).getContentDescription()));
+        String hidden = LauncherApp.I.apps.hiddenApps().get(0).label, shown = LauncherApp.I.apps.visible().get(0).label;
+        assertFalse(hasIcon(drawer, hidden));
+        Shots.eye(drawer).performClick();
+        Shots.idle();
+        assertTrue(hasIcon(drawer, hidden));
+        assertFalse(hasIcon(drawer, shown));
+        Shots.eye(drawer).performClick();
+        Shots.idle();
+        assertTrue(hasIcon(drawer, shown));
+        // nothing hidden: nothing to show, so no eye
+        LauncherApp.I.prefs.setHidden(new java.util.HashSet<String>());
+        a.surface.drawer.reload();
+        Shots.idle();
+        assertTrue(Shots.eye(drawer) == null);
+        // categories bring the pills back, with Hidden Apps among them
+        java.util.Set<String> h = new java.util.HashSet<String>();
+        h.add(LauncherApp.I.apps.all().get(3).key());
+        LauncherApp.I.prefs.setHidden(h);
+        LauncherApp.I.prefs.putBool("drawer_categories", true);
+        a.surface.drawer.reload();
+        Shots.idle();
+        assertTrue(Shots.eye(drawer) == null);
+        assertTrue(Shots.tap(drawer, "Hidden Apps"));
+    }
 }

@@ -494,7 +494,18 @@ public class Shots {
     static void open_drawerbarhidden(HomeActivity a) {
         open_drawerbar(a);
         idle();
-        tap(a.surface.drawer, "Hidden Apps");
+        eye(a.surface.drawer).performClick();
+    }
+
+    /** The eye in the drawer's search bar, by what it says to a screen reader; null when it isn't there. */
+    static View eye(View v) {
+        CharSequence d = v.getContentDescription();
+        if (d != null && (d.toString().equals("Show hidden apps") || d.toString().equals("Show all apps"))) return v.getVisibility() == View.VISIBLE ? v : null;
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) {
+            View f = eye(((ViewGroup) v).getChildAt(i));
+            if (f != null) return f;
+        }
+        return null;
     }
 
     static void open_drawerbartop(HomeActivity a) {
