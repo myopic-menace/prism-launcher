@@ -480,6 +480,29 @@ public class Shots {
         a.surface.openDrawer();
     }
 
+    /** The Chips layout with only All and Hidden Apps, as Ev has it. */
+    static void open_drawerbar(HomeActivity a) {
+        LauncherApp.I.prefs.setDrawerMode(Prefs.DRAWER_CHIPS);
+        LauncherApp.I.prefs.putBool("drawer_categories", false);
+        java.util.Set<String> h = new java.util.HashSet<String>();
+        for (int i = 3; i < 9; i++) h.add(LauncherApp.I.apps.all().get(i).key());
+        LauncherApp.I.prefs.setHidden(h);
+        a.surface.drawer.reload();
+        a.surface.openDrawer();
+    }
+
+    static void open_drawerbarhidden(HomeActivity a) {
+        open_drawerbar(a);
+        idle();
+        tap(a.surface.drawer, "Hidden Apps");
+    }
+
+    static void open_drawerbartop(HomeActivity a) {
+        LauncherApp.I.prefs.setDrawerSearchBottom(false);
+        a.surface.drawer.applyLayout();
+        open_drawerbar(a);
+    }
+
     static boolean tap(View v, String text) {
         if (v instanceof android.widget.TextView && text.contentEquals(((android.widget.TextView) v).getText())) { v.performClick(); return true; }
         if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) if (tap(((ViewGroup) v).getChildAt(i), text)) return true;
