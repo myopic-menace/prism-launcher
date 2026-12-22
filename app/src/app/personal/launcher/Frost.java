@@ -20,14 +20,14 @@ import android.view.View;
 final class Frost {
     private Frost() {}
 
-    /** Dock and cards, the drawer's backdrop, and the glass numerals. */
-    static final int PANEL = 0, DRAWER = 1, NUMERAL = 2;
+    /** The dock, the drawer's backdrop, the glass numerals, and cards on Home. */
+    static final int PANEL = 0, DRAWER = 1, NUMERAL = 2, CARD = 3;
     /** Blur, saturation and brightness of each kind, in units of a 412-wide screen. */
-    private static final float[] SIGMA = {20f, 16f, 7f}, SAT = {1.35f, 1.2f, 1.25f}, LIGHT = {1f, 1f, 1.4f};
+    private static final float[] SIGMA = {20f, 16f, 7f, 20f}, SAT = {1.35f, 1.2f, 1.25f, 1.3f}, LIGHT = {1f, 1f, 1.4f, 1f};
     /** Pictures are half a unit fine: 206 across. */
     private static final int W = 206;
 
-    private static final Bitmap[] made = new Bitmap[3];
+    private static final Bitmap[] made = new Bitmap[4];
     private static int madeFor = -1;
 
     /** The blurred scene, or null when the wallpaper isn't one of Prism's. A few milliseconds the first time. */
@@ -35,7 +35,7 @@ final class Frost {
         if (!Scenes.active()) return null;
         int scene = Scenes.current();
         if (madeFor != scene) {
-            made[0] = made[1] = made[2] = null;
+            made[0] = made[1] = made[2] = made[3] = null;
             madeFor = scene;
         }
         if (made[kind] == null) {

@@ -376,7 +376,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         Context c = getContext();
         // one bar in every layout: in Letters the dock is it, elsewhere the field is, with the chips loose above
         int pad = on ? Util.dp(c, 5) : 0;
-        dock.setBackground(on ? Glass.bar(c, 16f) : null);
+        dock.setBackground(on ? Glass.bar(c) : null);
         dock.setClickable(on);
         dock.setPadding(pad, pad, pad, pad);
         styleField();
@@ -399,8 +399,8 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
     /** In the glass bar the field needs no panel of its own; at the top of the drawer it is the bar. */
     private void styleField() {
         Context c = getContext();
-        if (lettersOn) fieldBox.setBackground(bottomBar ? null : Glass.panel(c, 16f));
-        else fieldBox.setBackground(pal.night ? Glass.bar(c, 16f) : Gfx.pill(c, pal.field));
+        if (lettersOn) fieldBox.setBackground(bottomBar ? null : Glass.panel(c));
+        else fieldBox.setBackground(pal.night ? Glass.bar(c) : Gfx.pill(c, pal.field));
     }
 
     /** Which of the two views shows, and what is in the Wheel. The grid was built just before. */
@@ -1077,8 +1077,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         btn.setPadding(Util.dp(c, 18), Util.dp(c, 7), Util.dp(c, 18), Util.dp(c, 7));
         btn.setMinHeight(Util.dp(c, 44));
         btn.setGravity(Gravity.CENTER);
-        // Duskfall: 12dp corners like every button and chip; the main one filled, the quiet one white 6%
-        btn.setBackground(locked ? Gfx.round(pal.accent, Util.dpf(c, Aurora.R_BTN)) : Aurora.chipOff(c));
+        btn.setBackground(locked ? Gfx.accentPill(c, pal) : Aurora.quietButton(c));
         Ui.pressable(btn);
         btn.setOnClickListener(new OnClickListener() {
             @Override

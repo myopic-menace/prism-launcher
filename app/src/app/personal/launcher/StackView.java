@@ -2,13 +2,11 @@ package app.personal.launcher;
 
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Outline;
 import android.graphics.Paint;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewConfiguration;
-import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
 
 import java.util.ArrayList;
@@ -27,6 +25,9 @@ final class StackView extends FrameLayout {
     final HomeItem stack;
     private final List<View> pages = new ArrayList<View>();
     private String signature = null;
+    /** The stack's own shadow; its cards are cut off at its edge, so they can't cast one. */
+    private final Raised shadow;
+    private final android.graphics.Path window = new android.graphics.Path();
     private float pos;
     private final Spring spring;
     private final int slop;
@@ -61,13 +62,8 @@ final class StackView extends FrameLayout {
         stack = it;
         slop = ViewConfiguration.get(c).getScaledTouchSlop();
         setWillNotDraw(false);
-        setClipToOutline(true);
-        setOutlineProvider(new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View v, Outline o) {
-                o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), Util.dpf(v.getContext(), Aurora.R_CARD));
-            }
-        });
+        shadow = Raised.shadow(c, Aurora.R_CARD);
+        setBackground(shadow);
         spring = new Spring(0.38f, 0.86f, new Spring.Listener() {
             @Override
             public void onValue(float v) {
@@ -103,7 +99,7 @@ final class StackView extends FrameLayout {
             String key = k.type + ":" + k.widgetId + ":" + k.provider;
             View v = old.remove(key);
             if (v == null) {
-                v = k.type == HomeItem.WIDGET ? HomeActivity.I.makeWidgetHostView(k) : PrismCards.make(c, k);
+                v = k.type == HomeItem.WIDGET ? HomeActivity.I.makeStackedWidgetView(k) : PrismCards.make(c, k);
                 v.setTag(key);
                 addView(v, new FrameLayout.LayoutParams(-1, -1));
             }
@@ -152,6 +148,9 @@ final class StackView extends FrameLayout {
     @Override
     protected void onSizeChanged(int w, int h, int ow, int oh) {
         super.onSizeChanged(w, h, ow, oh);
+        float r = Util.dpf(getContext(), Aurora.R_CARD);
+        window.reset();
+        window.addRoundRect(0, 0, w, h, r, r, android.graphics.Path.Direction.CW);
         setPos(pos);
     }
 
@@ -265,8 +264,22 @@ final class StackView extends FrameLayout {
     }
 
     @Override
+    public void draw(Canvas c) {
+        // the clocks stand on the wallpaper with no card, so the shadow comes and goes with the cards
+        float s = 0f;
+        for (int i = 0; i < pages.size(); i++) {
+            if (pages.get(i).getBackground() instanceof Raised) s += Math.max(0f, 1f - Math.abs(i - pos));
+        }
+        shadow.shade(Math.min(1f, s));
+        super.draw(c);
+    }
+
+    @Override
     protected void dispatchDraw(Canvas c) {
+        c.save();
+        c.clipPath(window);
         super.dispatchDraw(c);
+        c.restore();
         int n = pages.size();
         if (n < 2 || dotsAlpha <= 0.01f) return;
         float r = Util.dpf(getContext(), 2.6f), gap = Util.dpf(getContext(), 9f);

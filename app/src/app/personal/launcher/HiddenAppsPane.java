@@ -57,7 +57,7 @@ public class HiddenAppsPane extends ListPane {
             });
             TextView add = Ui.text(c, "Add to Home", 14f, pal.text, Ui.medium());
             add.setGravity(Gravity.CENTER);
-            add.setBackground(Aurora.chipOff(c));
+            add.setBackground(Aurora.quietButton(c));
             add.setMinHeight(Util.dp(c, 44));
             add.setPadding(Util.dp(c, 14), Util.dp(c, 8), Util.dp(c, 14), Util.dp(c, 8));
             add.setOnClickListener(new View.OnClickListener() {
@@ -73,7 +73,7 @@ public class HiddenAppsPane extends ListPane {
             row.addView(add, alp);
             TextView btn = Ui.text(c, "Unhide", 14f, pal.onAccent, Ui.semibold());
             btn.setGravity(Gravity.CENTER);
-            btn.setBackground(Gfx.round(pal.accent, Util.dpf(c, Aurora.R_BTN)));
+            btn.setBackground(Gfx.accentPill(c, pal));
             btn.setMinHeight(Util.dp(c, 44));
             btn.setPadding(Util.dp(c, 16), Util.dp(c, 8), Util.dp(c, 16), Util.dp(c, 8));
             btn.setOnClickListener(new View.OnClickListener() {

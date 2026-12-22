@@ -156,7 +156,7 @@ final class DragController {
         LinearLayout z = new LinearLayout(c);
         z.setOrientation(LinearLayout.HORIZONTAL);
         z.setGravity(Gravity.CENTER);
-        z.setBackground(GlassDrawable.home(c, Aurora.R_BTN).frosted());
+        z.setBackground(Raised.home(c, Aurora.R_PILL));
         removeLabel = Ui.text(c, item.isStack() ? "Remove stack" : (item.isBlock() ? "Remove widget" : "Remove from Home"), 14f,
                 Aurora.TEXT, Ui.semibold());
         removeGlyph = new Ui.IconButton(c, Glyphs.TRASH, Aurora.TEXT, 18f);
@@ -199,8 +199,8 @@ final class DragController {
             overRemove = rem;
             if (removeZone != null) {
                 // about to be removed: the pill fills with the danger colour, its words turn dark on it
-                removeZone.setBackground(rem ? Gfx.round(HomeActivity.I.pal.danger, Util.dpf(s.getContext(), Aurora.R_BTN))
-                        : GlassDrawable.home(s.getContext(), Aurora.R_BTN).frosted());
+                removeZone.setBackground(rem ? Gfx.round(HomeActivity.I.pal.danger, Util.dpf(s.getContext(), Aurora.R_PILL))
+                        : Raised.home(s.getContext(), Aurora.R_PILL));
                 removeLabel.setTextColor(rem ? Aurora.INK : Aurora.TEXT);
                 removeGlyph.setColor(rem ? Aurora.INK : Aurora.TEXT);
             }

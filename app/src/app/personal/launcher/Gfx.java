@@ -43,10 +43,9 @@ public final class Gfx {
         return g;
     }
 
-    /** A card on a dimmed backdrop: the same glass as the dock and widgets, with a lit top edge. */
+    /** A card on a dimmed backdrop: the one card, solid as nothing is blurred behind it. */
     public static android.graphics.drawable.Drawable glassCard(Context c, Pal p, float radiusDp) {
-        // Moonglass with no blur behind: solid #111522 with the same edge, top line and inner line
-        return new GlassDrawable(p.card, p.cardStroke, Util.dpf(c, 1f), Util.dpf(c, radiusDp)).moonglass(p.card, Util.dpf(c, Aurora.INNER_DP));
+        return Raised.card(c, radiusDp, p.card);
     }
 
     // ------------------------------------------------------------------ accent gradient
@@ -96,9 +95,9 @@ public final class Gfx {
         return g;
     }
 
-    /** The primary button's fill: Duskfall buttons have 12dp corners. */
+    /** The primary button's fill: a pill since Duskfall 2.1. */
     public static android.graphics.drawable.Drawable accentPill(Context c, Pal p) {
-        return accentFill(c, p, Util.dpf(c, p.night ? Aurora.R_BTN : 100));
+        return accentFill(c, p, Util.dpf(c, Aurora.R_PILL));
     }
 
     /** A horizontal accent shader between two x positions, for things drawn by hand. */

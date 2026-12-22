@@ -105,7 +105,7 @@ final class MusicCard extends FrameLayout {
         lower = new LinearLayout(c);
         lower.setOrientation(LinearLayout.VERTICAL);
         bar = new Bar(c);
-        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, Util.dp(c, 5));
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, Util.dp(c, 6));
         bl.topMargin = Util.dp(c, 14);
         lower.addView(bar, bl);
         FrameLayout row = new FrameLayout(c);
@@ -172,9 +172,9 @@ final class MusicCard extends FrameLayout {
         float dp = Util.dpf(getContext(), 1f);
         int ww = MeasureSpec.getSize(w), hh = MeasureSpec.getSize(h);
         boolean low = hh < 168 * dp, narrow = ww < 270 * dp;
-        int pad = Math.round((narrow || low ? 16 : 18) * dp);
+        int pad = Util.dp(getContext(), Aurora.PAD_DP);
         if (getPaddingLeft() != pad) setPadding(pad, pad, pad, pad);
-        int a = Math.round(low ? Math.max(40 * dp, Math.min(82 * dp, hh - 2 * pad)) : (narrow ? 58 : Math.min(82, (hh - 2 * pad) / dp - 84)) * dp);
+        int a = Math.round(low ? Math.max(40 * dp, Math.min(82 * dp, hh - 2 * pad)) : (narrow ? 58 : Math.min(82, (hh - 2 * pad) / dp - 87)) * dp);
         a = ww < 130 * dp ? Math.min(ww, hh) - 2 * pad : Math.min(a, Math.round(ww * 0.34f));
         if (art.getLayoutParams().width != a) {
             art.getLayoutParams().width = art.getLayoutParams().height = a;
@@ -183,9 +183,12 @@ final class MusicCard extends FrameLayout {
         boolean live = now != null || sample;
         set(lower, low || !live ? GONE : VISIBLE);
         // two columns: smaller keys, closer together, so all three fit
-        size(prev, narrow ? 42 : 48, 46, 0);
-        size(play, narrow ? 50 : 58, narrow ? 50 : 58, narrow ? 3 : 12);
-        size(next, narrow ? 42 : 48, 46, 0);
+        size(prev, narrow ? 40 : 48, 46, 0);
+        // with larger text the song and artist need more of the height, and the button gives it to them
+        float words2 = 1.45f * (Ui.spPx(getContext(), narrow ? 17f : 21f, narrow ? 22f : 27f) + Ui.spPx(getContext(), narrow ? 14f : 16f, narrow ? 18f : 21f));
+        int key = Util.clampi((int) ((hh - 2 * pad - Math.max(a, words2)) / dp) - 29, 44, narrow ? 50 : 58);
+        size(play, key, key, narrow ? 2 : 12);
+        size(next, narrow ? 40 : 48, 46, 0);
         View words = (View) title.getParent();
         set(words, ww < 130 * dp ? GONE : VISIBLE);
         ((LinearLayout) art.getParent()).setGravity(ww < 130 * dp ? Gravity.CENTER : Gravity.CENTER_VERTICAL);

@@ -64,7 +64,7 @@ final class WheelView extends ViewGroup implements Choreographer.FrameCallback {
         setClipChildren(false);
         setClipToPadding(false);
         box = new View(c);
-        box.setBackground(Glass.panel(c, 22f));
+        box.setBackground(Glass.panel(c));
         addView(box);
         for (int i = 0; i < rows.length; i++) {
             rows[i] = new Row(c);

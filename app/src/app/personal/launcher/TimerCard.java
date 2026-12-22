@@ -32,7 +32,7 @@ final class TimerCard extends View implements PrismTimer.Listener {
         ring.setStrokeCap(Paint.Cap.ROUND);
         head.setTypeface(Fonts.jost(500));
         head.setLetterSpacing(0.16f);
-        head.setColor(0xFFC9D1E6);
+        head.setColor(Aurora.ACCENT);
         num.setTypeface(Fonts.jost(300));
         num.setFontFeatureSettings("tnum");
         num.setColor(Aurora.TEXT);
@@ -118,7 +118,7 @@ final class TimerCard extends View implements PrismTimer.Listener {
         long len = sample ? 600000 : PrismTimer.length(), left = sample ? 431000 : PrismTimer.left();
         String name = sample ? "Pasta" : PrismTimer.name();
         boolean wide = w > h * 1.35f; // low and wide: the ring on the left, words beside it
-        float pad = (h < 150 * dp ? 12 : 18) * dp;
+        float pad = Aurora.PAD_DP * dp;
         head.setTextSize(Ui.spPx(x, 12.5f, 17f));
         hint.setTextSize(Ui.spPx(x, 13.5f, 18f));
         String title = (name.length() > 0 ? name : "Timer").toUpperCase(java.util.Locale.getDefault());
@@ -130,7 +130,7 @@ final class TimerCard extends View implements PrismTimer.Listener {
         float cx = wide ? pad + d / 2f : w / 2f;
         float cy = wide || tight ? h / 2f : pad + hh + (h - 2 * pad - hh - th) / 2f;
         if (!tight) {
-            float tx = wide ? pad + d + 18 * dp : pad + 2 * dp, room = w - tx - pad;
+            float tx = wide ? pad + d + 18 * dp : pad, room = w - tx - pad;
             String t = TextUtils.ellipsize(title, head, room, TextUtils.TruncateAt.END).toString();
             hint.setTextAlign(wide ? Paint.Align.LEFT : Paint.Align.CENTER);
             float own = hint.measureText(tip);
@@ -182,7 +182,7 @@ final class TimerCard extends View implements PrismTimer.Listener {
             final int m = mins[i];
             TextView t = Ui.text(c, m + " min", 16f, pal.text, Fonts.jost(500));
             t.setGravity(Gravity.CENTER);
-            t.setBackground(Gfx.round(pal.field, Util.dpf(c, Aurora.R_BTN)));
+            t.setBackground(Aurora.quietButton(c));
             t.setContentDescription("Start " + Commands.describe(m * 60));
             Rows.dim(t);
             t.setOnClickListener(new OnClickListener() {

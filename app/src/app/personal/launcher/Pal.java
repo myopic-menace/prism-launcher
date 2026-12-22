@@ -51,17 +51,17 @@ public final class Pal {
             // actions, key numbers and active markers, the soft accent for secondary links
             accentSoft = 0x14FFFFFF;  // white 8%: the wash behind a chosen row
             scrim = 0x99000103;       // the dimmed screen under a sheet or dialog
-            card = Aurora.GLASS_SOLID;
+            card = Raised.CARD_SOLID;
             surface = Aurora.SHEET_FILL; // dialogs and menus
             field = 0x0FFFFFFF;       // white 6%: text fields
             return;
         }
         // Home, the drawer and search, over the wallpaper: nothing is blurred behind them, so
-        // surfaces use the standard's no-blur fill (#0A0E18) and keep their shading
+        // surfaces use the standard's no-blur fill (#0E1424)
         accentSoft = Util.withAlpha(accent, 0x38);
         scrim = 0xB8000000 | (Aurora.SKY & 0x00FFFFFF);
-        card = Aurora.GLASS_SOLID;
+        card = Raised.CARD_SOLID;
         surface = Aurora.SHEET_FILL;
-        field = Aurora.GLASS_SOLID;
+        field = Raised.CARD_SOLID;
     }
 }

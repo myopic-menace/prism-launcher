@@ -16,7 +16,7 @@ public final class Rows {
     private Rows() {}
 
     /** Side padding inside a raised card: every row, setting and divider lines up on it. */
-    static final int IN_DP = 18;
+    static final int IN_DP = Aurora.PAD_DP;
 
     public interface Choice {
         void onChoice(int index);
@@ -141,8 +141,7 @@ public final class Rows {
 
     public static View sectionHeader(Context c, Pal p, String t) {
         if (p.disc) {
-            // Duskfall: an uppercase heading, Jost 500 12sp tracked 0.16em, in the secondary colour
-            TextView v = Aurora.label(c, t, 12f);
+            TextView v = Aurora.cardTitle(c, t);
             // on the same left edge as the page title and the cards
             v.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 8), Util.dp(c, Aurora.PAD_DP), Util.dp(c, 12));
             heading(v);
@@ -230,6 +229,7 @@ public final class Rows {
             // Duskfall: a raised card (22dp corners, shadow stack, diagonal sheen) with hairlines
             // between its rows; not clipped to its outline, so its shadows show
             setBackground(p.disc ? Aurora.glass(c, Aurora.R_CARD) : Gfx.glassCard(c, p, 16f));
+            if (p.disc) setPadding(0, Util.dp(c, 4), 0, Util.dp(c, 4));
             final float radius = p.disc ? Aurora.R_CARD : 16f;
             setOutlineProvider(new android.view.ViewOutlineProvider() {
                 @Override

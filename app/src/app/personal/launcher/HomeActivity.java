@@ -101,7 +101,7 @@ public class HomeActivity extends Activity {
         w.setStatusBarContrastEnforced(false);
 
         widgetManager = AppWidgetManager.getInstance(this);
-        widgetHost = new AppWidgetHost(this, HOST_ID);
+        widgetHost = new WidgetHost(this, HOST_ID);
 
         root = new FrameLayout(this);
         scrimView = new View(this);
@@ -986,7 +986,7 @@ public class HomeActivity extends Activity {
         pendingSy = sy;
         boolean ok = false;
         try {
-            ok = widgetManager.bindAppWidgetIdIfAllowed(id, info.getProfile(), info.provider, null);
+            ok = widgetManager.bindAppWidgetIdIfAllowed(id, info.getProfile(), info.provider, WidgetHost.firstOptions());
         } catch (Exception ignored) {
         }
         if (ok) {
@@ -996,6 +996,7 @@ public class HomeActivity extends Activity {
             i.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
             i.putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider);
             i.putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, info.getProfile());
+            i.putExtra(AppWidgetManager.EXTRA_APPWIDGET_OPTIONS, WidgetHost.firstOptions());
             startForResult(i, REQ_BIND);
         }
     }
@@ -1047,11 +1048,25 @@ public class HomeActivity extends Activity {
         if (!(hv instanceof AppWidgetHostView)) return hv;
         WidgetFrame frame = new WidgetFrame(this);
         frame.addView(hv, new FrameLayout.LayoutParams(-1, -1));
+        if (!ownWidget((AppWidgetHostView) hv)) Glass.behind(frame);
         return frame;
     }
 
+    /** The same for a Smart Stack, with the card on the widget itself so the two flip together. */
+    View makeStackedWidgetView(HomeItem it) {
+        View hv = makeWidgetHostView(it);
+        if (hv instanceof AppWidgetHostView && !ownWidget((AppWidgetHostView) hv)) Glass.behind(hv);
+        return hv;
+    }
+
+    /** Prism's Cut Glass clock as an Android widget: it stands on the wallpaper, with no card. */
+    private boolean ownWidget(AppWidgetHostView v) {
+        AppWidgetProviderInfo i = v.getAppWidgetInfo();
+        return i != null && getPackageName().equals(i.provider.getPackageName());
+    }
+
     /** A system widget's view with rounded corners that keeps the widget told about its size. */
-    public View makeWidgetHostView(final HomeItem it) {
+    private View makeWidgetHostView(final HomeItem it) {
         final int widgetId = it.widgetId;
         AppWidgetProviderInfo info = null;
         try {
@@ -1071,7 +1086,7 @@ public class HomeActivity extends Activity {
             t.setGravity(Gravity.CENTER);
             int pad = Util.dp(this, 12);
             t.setPadding(pad, pad, pad, pad);
-            t.setBackground(Gfx.round(0x55000000, Util.dpf(this, 22f)));
+            Glass.behind(t);
             if (again != null) {
                 t.setOnClickListener(new View.OnClickListener() {
                     @Override
@@ -1094,12 +1109,7 @@ public class HomeActivity extends Activity {
             @Override
             public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
                 if (r - l == or - ol && b - t == ob - ot) return;
-                float d = getResources().getDisplayMetrics().density;
-                int w = Math.round((r - l) / d), h = Math.round((b - t) / d);
-                try {
-                    hv.updateAppWidgetSize(new Bundle(), w, h, w, h);
-                } catch (Exception ignored) {
-                }
+                WidgetHost.tell(HomeActivity.this, widgetId, r - l, b - t);
             }
         });
         return hv;

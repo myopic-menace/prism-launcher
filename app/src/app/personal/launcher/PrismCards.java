@@ -95,7 +95,7 @@ final class PrismCards {
     }
 
     /** The card every Prism widget sits on. */
-    static Glass glass(Context c) {
+    static android.graphics.drawable.Drawable glass(Context c) {
         return Glass.card(c);
     }
 
@@ -109,9 +109,7 @@ final class PrismCards {
         // Duskfall's Quick Note: the card's label alone, no icon in front of it
         g.setVisibility(View.GONE);
         h.addView(g, new LinearLayout.LayoutParams(Util.dp(c, 18), Util.dp(c, 18)));
-        // Duskfall label: Jost 500 capitals, tracked 0.16em, secondary colour
-        TextView t = Ui.text(c, title.toUpperCase(), 12.5f, 0xFFC9D1E6, Fonts.jost(500));
-        t.setLetterSpacing(0.16f);
+        TextView t = Aurora.cardTitle(c, title);
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, -2, 1f);
         h.addView(t, tl);
         if (trailing != null) h.addView(trailing);
@@ -139,8 +137,8 @@ final class PrismCards {
             super(c);
             id = noteId;
             setBackground(glass(c));
-            // Duskfall: compact widgets may tighten the 26dp card padding
-            setPadding(Util.dp(c, 20), Util.dp(c, 16), Util.dp(c, 20), Util.dp(c, 8));
+            int pad = Util.dp(c, Aurora.PAD_DP);
+            setPadding(pad, pad, pad, pad);
             LinearLayout col = new LinearLayout(c);
             col.setOrientation(LinearLayout.VERTICAL);
             LinearLayout head = header(c, Glyphs.NOTE, Notes.label(id), null);
@@ -532,7 +530,8 @@ final class PrismCards {
         FeedCard(Context c) {
             super(c);
             setBackground(glass(c));
-            setPadding(Util.dp(c, 20), Util.dp(c, 16), Util.dp(c, 20), Util.dp(c, 12));
+            int pad = Util.dp(c, Aurora.PAD_DP);
+            setPadding(pad, pad, pad, pad);
             LinearLayout col = new LinearLayout(c);
             col.setOrientation(LinearLayout.VERTICAL);
             count = Ui.text(c, "", 11.5f, Aurora.SUB, Ui.medium());

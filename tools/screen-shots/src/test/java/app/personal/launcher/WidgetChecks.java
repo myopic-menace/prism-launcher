@@ -252,6 +252,62 @@ public class WidgetChecks {
         Shots.save(a42, "widgetpreview");
     }
 
+    /** Another app's widget: as wide as the dock, 20dp from the next, on Prism's card, and told so. */
+    @Test
+    public void otherAppsWidgetsSitOnTheCard() throws Exception {
+        android.appwidget.AppWidgetManager m = android.appwidget.AppWidgetManager.getInstance(app);
+        org.robolectric.shadows.ShadowAppWidgetManager sm = Shadows.shadowOf(m);
+        sm.setAllowedToBindAppWidgets(true);
+        for (HomeItem i : new java.util.ArrayList<HomeItem>(a.surface.model.items)) if (!i.isDock()) a.surface.model.items.remove(i);
+        HomeItem[] on = new HomeItem[3];
+        for (int k = 0; k < 3; k++) {
+            android.appwidget.AppWidgetProviderInfo info = new android.appwidget.AppWidgetProviderInfo();
+            info.provider = new android.content.ComponentName("com.example.other", "com.example.other.W" + k);
+            info.providerInfo = new android.content.pm.ActivityInfo();
+            info.providerInfo.applicationInfo = new android.content.pm.ApplicationInfo(app.getApplicationInfo());
+            info.initialLayout = android.R.layout.simple_list_item_2;
+            sm.addInstalledProvider(info);
+            sm.addBoundWidget(900 + k, info);
+            HomeItem i = new HomeItem();
+            i.type = HomeItem.WIDGET;
+            i.widgetId = 900 + k;
+            i.provider = info.provider.flattenToString();
+            i.page = 0;
+            i.cx = k == 2 ? 2 : 0;
+            i.cy = k == 0 ? 0 : 2;
+            i.sx = k == 0 ? HomeModel.cols() : 2;
+            i.sy = 2;
+            a.surface.model.items.add(i);
+            on[k] = i;
+        }
+        a.surface.syncHome(false);
+        Shots.idle();
+        Shots.shot(a.getWindow().getDecorView(), 1233, 2673);
+        View[] v = new View[3];
+        int[] at = new int[2], dock = new int[2];
+        a.surface.dockBox.getLocationOnScreen(dock);
+        for (int k = 0; k < 3; k++) {
+            v[k] = a.surface.viewOf(on[k]);
+            assertTrue("the card is behind it", v[k].getBackground() instanceof Raised);
+            android.appwidget.AppWidgetHostView hv = (android.appwidget.AppWidgetHostView) ((android.view.ViewGroup) v[k]).getChildAt(0);
+            hv.setPadding(9, 9, 9, 9);
+            assertEquals("Android's margin is refused", 0, hv.getPaddingLeft() + hv.getPaddingTop() + hv.getPaddingRight() + hv.getPaddingBottom());
+            assertEquals(v[k].getWidth(), hv.getWidth());
+            android.os.Bundle o = m.getAppWidgetOptions(900 + k);
+            assertTrue("told of the card", o.getBoolean("duskfall_glass"));
+            assertEquals(Math.round(v[k].getWidth() / app.getResources().getDisplayMetrics().density), o.getInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH));
+        }
+        float dp = Util.dpf(a, 1f);
+        v[0].getLocationOnScreen(at);
+        assertEquals("starts where the dock starts", dock[0], at[0], 2);
+        assertEquals("as wide as the dock", a.surface.dockBox.getWidth(), v[0].getWidth(), 4);
+        assertEquals("20dp below", 20 * dp, v[1].getTop() - v[0].getBottom(), 2);
+        assertEquals("20dp beside", 20 * dp, v[2].getLeft() - v[1].getRight(), 2);
+        Shots.save(Shots.shot(a.getWindow().getDecorView(), 1233, 2673), "otherwidgets");
+        // in a Smart Stack the stack casts the shadow, and the card is on the widget itself
+        assertTrue(a.makeStackedWidgetView(on[0]).getBackground() instanceof Raised);
+    }
+
     /** Holding a clock offers the other one, in the same place, with Undo. */
     @Test
     public void clocksSwapInPlace() throws Exception {
