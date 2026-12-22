@@ -210,6 +210,38 @@ public class DrawerChecks {
         return false;
     }
 
+    // ---------------------------------------------------------------- wallpapers
+
+    @Test
+    public void frostFollowsTheWallpaper() {
+        assertTrue("no frost over someone else's wallpaper", Frost.get(a, Frost.PANEL) == null);
+        LauncherApp.I.prefs.setSceneOn(true);
+        for (int s = 0; s < Scenes.NAMES.length; s++) {
+            LauncherApp.I.prefs.setScene(s);
+            assertTrue(Scenes.shader(a, s).contains("void main()"));
+            assertEquals(412, Scenes.still(a, s).getWidth());
+            android.graphics.Bitmap b = Frost.get(a, Frost.DRAWER);
+            assertTrue("kept, not made again", b == Frost.get(a, Frost.DRAWER));
+            assertEquals(206, b.getWidth());
+        }
+        // the system says another wallpaper is set: back to plain glass
+        assertTrue(Scenes.check(a));
+        assertFalse(Scenes.active());
+        assertTrue(Frost.get(a, Frost.PANEL) == null);
+    }
+
+    @Test
+    public void firstWallpaperAsksAndroidThenSwitchesAtOnce() {
+        org.robolectric.shadows.ShadowActivity sh = org.robolectric.Shadows.shadowOf(a);
+        while (sh.getNextStartedActivity() != null) { }
+        assertFalse(WallpaperSheet.pick(a, Scenes.FAN));
+        assertTrue("Android's own screen opens", sh.getNextStartedActivity() != null);
+        LauncherApp.I.prefs.setSceneOn(true);
+        assertTrue(WallpaperSheet.pick(a, Scenes.AURORA));
+        assertEquals(Scenes.AURORA, Scenes.current());
+        assertTrue(sh.getNextStartedActivity() == null);
+    }
+
     // ---------------------------------------------------------------- who gets which drawing
 
     private static AppEntry app(String label, String pkg) throws Exception {

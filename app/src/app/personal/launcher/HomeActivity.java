@@ -166,6 +166,7 @@ public class HomeActivity extends Activity {
             public void onColorsChanged(WallpaperColors colors, int which) {
                 wallDarkText = null;
                 updateSystemBars();
+                checkWallpaper();
                 if ((which & WallpaperManager.FLAG_SYSTEM) != 0 && Tint.setWallpaperColors(colors)) {
                     // colours follow the wallpaper: rebuild Home in the new ones, but never under
                     // your finger; while Home is out of sight (the wallpaper picker is open) it
@@ -317,6 +318,7 @@ public class HomeActivity extends Activity {
         updateTilt();
         surface.onReturn();
         LauncherApp.I.apps.catchUp();
+        checkWallpaper();
         if (stopped) {
             // back from an app, or just unlocked
             stopped = false;
@@ -735,6 +737,28 @@ public class HomeActivity extends Activity {
 
     public void pickFolder() {
         startForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_FOLDER);
+    }
+
+    /** Prism's wallpaper was switched, set or replaced: the glass on Home and the drawer follows it. */
+    void wallpaperChanged() {
+        surface.applyDock();
+        surface.drawer.backdrop();
+    }
+
+    /** Looks up which wallpaper is set, as it may have been changed while Home was away. */
+    private void checkWallpaper() {
+        LauncherApp.I.io.execute(new Runnable() {
+            @Override
+            public void run() {
+                if (!Scenes.check(HomeActivity.this)) return;
+                LauncherApp.I.main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!isDestroyed()) wallpaperChanged();
+                    }
+                });
+            }
+        });
     }
 
     public void openWallpaper() {

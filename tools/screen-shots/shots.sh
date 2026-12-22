@@ -13,7 +13,8 @@
 #              noteedit, undo, searchset, noteset, feedset, motion, general, badges, hiddenapps, apppicker, customize,
 #              glyphstyles, feedman, feedone, addfeed, feedempty, feedmenu, refresh, readerend, readerkinds, readertheme, searchempty,
 #              searchcalc, searchnone, quicknote, private, privatelocked, drawersearch (see the open_* methods in Shots.java)
-#              letterwave, letterfirst, wheel, wheelsearch, wavesearch, wheelprivate, letterstop, letterscols, drawings
+#              letterwave, letterfirst, wheel, wheelsearch, wavesearch, wheelprivate, letterstop, letterscols, drawings, wallpapers
+#     SCENE=0 to 3 puts one of Prism's wallpapers behind Home
 #     APPS=folder draws a realistic app list from the pictures there (apps.txt: name|package|picture.png|kind|#background)
 #     FONT=1.3 (or up to 2) draws them with the phone's larger text sizes
 #

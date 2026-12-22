@@ -122,10 +122,33 @@ public class Shots {
         Canvas c = new Canvas(b);
         v.draw(c); // a first frame, as a phone draws many: views settle what they set up while drawing
         c.drawColor(0xFF000000, android.graphics.PorterDuff.Mode.SRC);
+        if (Scenes.active()) wall(c, w);
         scrollClips(v, 1);
         v.draw(c);
         scrollClips(v, -1);
         return b;
+    }
+
+    /** SCENE=0 to 3: Home over one of Prism's wallpapers, as if it were set (SCENE_ART=folder has sharper pictures). */
+    static void scene(HomeActivity a) {
+        String s = System.getenv("SCENE");
+        if (s == null || s.isEmpty()) return;
+        LauncherApp.I.prefs.setScene(Integer.parseInt(s));
+        LauncherApp.I.prefs.setSceneOn(true);
+        a.wallpaperChanged();
+    }
+
+    private static void wall(Canvas c, int w) {
+        Bitmap b = Scenes.still(LauncherApp.I, Scenes.current());
+        String dir = System.getenv("SCENE_ART");
+        if (dir != null) {
+            try {
+                byte[] f = java.nio.file.Files.readAllBytes(new File(dir, Scenes.current() + ".png").toPath());
+                b = android.graphics.BitmapFactory.decodeByteArray(f, 0, f.length);
+            } catch (Exception ignored) {
+            }
+        }
+        c.drawBitmap(b, null, new android.graphics.RectF(0, 0, w, b.getHeight() * w / (float) b.getWidth()), new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG));
     }
 
     /**
@@ -295,6 +318,8 @@ public class Shots {
             try {
                 HomeActivity a = Robolectric.buildActivity(HomeActivity.class).setup().get();
                 bars(a);
+                idle();
+                scene(a);
                 idle();
                 shotRoot = null;
                 if (!s.equals("home")) Shots.class.getDeclaredMethod("open_" + s, HomeActivity.class).invoke(null, a);
@@ -769,5 +794,6 @@ public class Shots {
         LauncherApp.I.prefs.setDrawerColumns(6);
         lettersAt(a, false, 0.5f);
     }
+    static void open_wallpapers(HomeActivity a) { WallpaperSheet.show(a); }
     static void open_drawings(HomeActivity a) { CustomizeSheet.drawings(a, LauncherApp.I.apps.all().get(2)); }
 }

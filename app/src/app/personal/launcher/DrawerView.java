@@ -55,6 +55,17 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
     private char lit;
     private boolean handleDown;
 
+    /** Behind the drawer: the blurred wallpaper when it is one of Prism's, otherwise the quiet Duskfall backdrop. */
+    void backdrop() {
+        if (!pal.night) dim.setBackgroundColor(0xC8F4F6FA);
+        else if (Scenes.active()) dim.setBackground(new Frost.Backdrop());
+        else {
+            AuroraSky sky = AuroraSky.plain(getContext());
+            sky.setAlpha(0xEB);
+            dim.setBackground(sky);
+        }
+    }
+
     public DrawerView(Context c, HomeSurface s) {
         super(c);
         surface = s;
@@ -63,13 +74,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         setClickable(false);
 
         dim = new View(c);
-        if (pal.night) {
-            // Duskfall: the quiet backdrop over the wallpaper (no moving glows)
-            AuroraSky sky = AuroraSky.plain(c);
-            sky.setAlpha(0xEB);
-            dim.setBackground(sky);
-        }
-        else dim.setBackgroundColor(0xC8F4F6FA);
+        backdrop();
         addView(dim, new FrameLayout.LayoutParams(-1, -1));
 
         content = new LinearLayout(c);
