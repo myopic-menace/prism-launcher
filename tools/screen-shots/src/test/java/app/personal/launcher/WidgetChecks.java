@@ -251,4 +251,28 @@ public class WidgetChecks {
         Shots.save(out, "androidwidget");
         Shots.save(a42, "widgetpreview");
     }
+
+    /** Holding a clock offers the other one, in the same place, with Undo. */
+    @Test
+    public void clocksSwapInPlace() throws Exception {
+        HomeItem old = null;
+        for (HomeItem i : a.surface.model.items) if (PrismCards.CLOCK.equals(i.provider)) old = i;
+        assertNotNull(old);
+        int n = a.surface.model.items.size();
+        a.surface.swapClock(old);
+        Shots.idle();
+        assertEquals(n, a.surface.model.items.size());
+        HomeItem now = null;
+        for (HomeItem i : a.surface.model.items) if (PrismCards.CUT.equals(i.provider)) now = i;
+        assertNotNull(now);
+        assertEquals(old.cx + "," + old.cy + "," + old.sx + "," + old.sy + "," + old.page, now.cx + "," + now.cy + "," + now.sx + "," + now.sy + "," + now.page);
+        Shots.shot(a.getWindow().getDecorView(), 1233, 2673);
+        Shots.save(Shots.shot(a.getWindow().getDecorView(), 1233, 2673), "swapped");
+        LauncherApp.I.prefs.putInt("dock_strength", 0);
+        a.surface.applyDock();
+        Shots.idle();
+        Shots.save(Shots.shot(a.getWindow().getDecorView(), 1233, 2673), "dockzero");
+        a.surface.swapClock(now);
+        for (HomeItem i : a.surface.model.items) assertFalse(PrismCards.CUT.equals(i.provider));
+    }
 }

@@ -31,7 +31,7 @@ final class Glass extends Drawable {
     private int forW = -1, forH = -1;
     /** The blurred wallpaper behind the glass, and the lighter fill that goes over it; null where glass is always solid. */
     private Frost.Lined frost;
-    private int overFrost;
+    private int overFrost, frostAlpha = 255;
 
     private Glass(Context c, int base, int[] tint, float[] tintAt, float angle, float radiusDp) {
         this.base = base;
@@ -54,6 +54,7 @@ final class Glass extends Drawable {
                 new float[]{0f, 0.5f, 1f}, 100f, 22f);
         g.frost = new Frost.Lined(Frost.PANEL);
         g.overFrost = DockGlass.a(0x6B090D1B, f);
+        g.frostAlpha = Math.min(255, Math.round(255 * f)); // a weaker dock is clearer, not a black box
         return g;
     }
 
@@ -123,7 +124,10 @@ final class Glass extends Drawable {
         r.set(0, 0, w, h);
         float q = Math.min(rad, Math.min(w, h) / 2f);
         boolean frosted = frost != null && getCallback() instanceof android.view.View && frost.place((android.view.View) getCallback());
-        if (frosted) c.drawRoundRect(r, q, q, frost.paint);
+        if (frosted) {
+            frost.paint.setAlpha(frostAlpha);
+            c.drawRoundRect(r, q, q, frost.paint);
+        }
         fill.setColor(frosted ? overFrost : base);
         c.drawRoundRect(r, q, q, fill);
         c.drawRoundRect(r, q, q, over);

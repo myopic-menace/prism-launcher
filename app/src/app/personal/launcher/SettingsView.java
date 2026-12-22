@@ -608,15 +608,15 @@ public class SettingsView extends ListPane {
                 }
             });
             gg.add(wp);
-            gg.add(new Rows.SwitchRow(c, pal, Glyphs.CLOCK, "Lock screen clock", "Cut Glass numerals on the lock screen, with one of Prism’s wallpapers",
-                    p.lockClock(), new Ui.IosSwitch.Listener() {
-                        @Override
-                        public void onChanged(boolean on) {
-                            p.putBool("lock_clock", on);
-                            PrismWallpaper.clockChanged();
-                            if (on) lockClockTip(act);
-                        }
-                    }));
+            LinearLayout lc = Rows.row(c, pal, Glyphs.CLOCK, "Lock screen clock", "The Cut Glass time on the lock screen", false);
+            Rows.addTrailing(lc, Rows.chevron(c, pal));
+            lc.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    lockClock(act);
+                }
+            });
+            gg.add(lc);
             LinearLayout def = Rows.row(c, pal, Glyphs.HOME, "Default home app", "Make Prism your launcher", false);
             def.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -1065,13 +1065,21 @@ public class SettingsView extends ListPane {
         a.start();
     }
 
-    /** What the switch can't do by itself: Android's own clock stays, so it's best made small. */
-    static void lockClockTip(final HomeActivity act) {
+    /** The lock screen clock's switch, and what it can't do by itself: Android's own clock stays, so it's best made small. */
+    static void lockClock(final HomeActivity act) {
         Sheet s = new Sheet(act, "Lock screen clock");
-        TextView t = Ui.text(act, "Android’s own clock still shows on the lock screen, and no app can remove it. Set it to small "
-                + "so the two don’t overlap." + (Scenes.active() ? "" : " The numerals show once one of Prism’s wallpapers is set."), 15f, act.pal.text2, null);
+        s.add(new Rows.SwitchRow(act, act.panePal, Glyphs.CLOCK, "Show Cut Glass time", "Fades away as you unlock",
+                LauncherApp.I.prefs.lockClock(), new Ui.IosSwitch.Listener() {
+            @Override
+            public void onChanged(boolean on) {
+                LauncherApp.I.prefs.putBool("lock_clock", on);
+                PrismWallpaper.clockChanged();
+            }
+        }));
+        TextView t = Ui.text(act, (Scenes.active() ? "" : "It needs one of Prism’s wallpapers, so choose one of those too. ")
+                + "Android’s own clock still shows as well, and no app can remove it. Set that one to small so the two don’t overlap.", 14f, act.panePal.text2, null);
         t.setLineSpacing(0, 1.15f);
-        t.setPadding(Util.dp(act, 24), 0, Util.dp(act, 24), Util.dp(act, 14));
+        t.setPadding(Util.dp(act, 24), Util.dp(act, 8), Util.dp(act, 24), Util.dp(act, 10));
         s.add(t);
         if (!Scenes.active()) {
             s.row(Glyphs.WALLPAPER, "Choose a wallpaper", null, false, new Runnable() {

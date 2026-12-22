@@ -616,6 +616,23 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         pager.snapTo(placed.page + 1, 0);
     }
 
+    /** The other of Prism's two clocks, in the same place and size. */
+    void swapClock(HomeItem it) {
+        int at = model.items.indexOf(it);
+        if (at < 0) return;
+        String before = model.snapshot();
+        HomeItem to = HomeItem.card(PrismCards.CUT.equals(it.provider) ? PrismCards.CLOCK : PrismCards.CUT);
+        to.page = it.page;
+        to.cx = it.cx;
+        to.cy = it.cy;
+        to.sx = it.sx;
+        to.sy = it.sy;
+        model.items.set(at, to);
+        model.save();
+        syncHome(false);
+        offerUndo("Clock changed", before, null);
+    }
+
     /** The main note if nothing uses it yet, otherwise a new one. */
     String freshNoteId() {
         boolean used = false;
@@ -976,6 +993,14 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                     @Override
                     public void run() {
                         PrismCards.edit(getContext(), noteId);
+                    }
+                }));
+            }
+            if (PrismCards.CLOCK.equals(it.provider) || PrismCards.CUT.equals(it.provider)) {
+                es.add(new MenuOverlay.Entry(Glyphs.CLOCK, PrismCards.CUT.equals(it.provider) ? "Use Thin Clock" : "Use Cut Glass Clock", false, new Runnable() {
+                    @Override
+                    public void run() {
+                        swapClock(fit);
                     }
                 }));
             }

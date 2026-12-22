@@ -50,6 +50,12 @@ final class WallpaperSheet {
         }
         mark(thumbs);
         s.add(row);
+        s.row(Glyphs.CLOCK, "Lock screen clock", "Show the Cut Glass time on the lock screen", false, new Runnable() {
+            @Override
+            public void run() {
+                SettingsView.lockClock(act);
+            }
+        });
         s.row(Glyphs.WALLPAPER, "Another picture", "A photo, or any other wallpaper on your phone", false, new Runnable() {
             @Override
             public void run() {
