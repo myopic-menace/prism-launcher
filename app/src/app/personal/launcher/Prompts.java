@@ -138,7 +138,7 @@ public final class Prompts {
         buttons.addView(cancel, new LinearLayout.LayoutParams(0, Util.dp(c, Aurora.BTN_DP), 1f));
         TextView b = Ui.text(c, button, 16f, pal.onDanger, Ui.semibold());
         b.setGravity(Gravity.CENTER);
-        b.setBackground(Gfx.round(pal.danger, Util.dpf(c, Aurora.R_BTN)));
+        b.setBackground(Gfx.round(pal.danger, Util.dpf(c, Aurora.R_PILL)));
         Ui.pressable(b);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, Util.dp(c, Aurora.BTN_DP), 1f);
         blp.leftMargin = Util.dp(c, 10);

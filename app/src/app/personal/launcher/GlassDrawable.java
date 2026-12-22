@@ -71,21 +71,6 @@ final class GlassDrawable extends Drawable {
         return this;
     }
 
-    /** Duskfall's raised surface over the backdrop (#050810 at 38%). */
-    static GlassDrawable moon(android.content.Context c, float radiusDp) {
-        return new GlassDrawable(Aurora.GLASS_TOP, Aurora.EDGE, Util.dpf(c, 1f), Util.dpf(c, radiusDp)).moonglass(Aurora.GLASS_BOTTOM, Util.dpf(c, Aurora.INNER_DP));
-    }
-
-    /**
-     * Duskfall's raised surface for things on Home, over the wallpaper: nothing can be blurred
-     * behind them there, so they take the standard's no-blur fill, #0A0E18, with the same shading.
-     * White and secondary text keep 4.5:1 or better over any wallpaper.
-     */
-    static GlassDrawable home(android.content.Context c, float radiusDp) {
-        return new GlassDrawable(Aurora.GLASS_SOLID, Aurora.EDGE, Util.dpf(c, 1f), Util.dpf(c, radiusDp)).moonglass(Aurora.GLASS_SOLID,
-                Util.dpf(c, Aurora.INNER_DP));
-    }
-
     /** Square lower corners (a sheet rising from the bottom edge). */
     GlassDrawable squareBottom() {
         squareBottom = true;

@@ -80,7 +80,7 @@ final class ResizeOverlay extends View {
         layout.getLocationOnScreen(b);
         float ox = b[0] - a[0] + layout.getPaddingLeft(), oy = b[1] - a[1] + layout.getPaddingTop();
         int cw = layout.cellW(), ch = layout.cellH();
-        float inset = Util.dpf(getContext(), 5f);
+        float inset = Util.dp(getContext(), CellLayout.INSET_DP);
         frame.set(ox + it.cx * cw + inset, oy + it.cy * ch + inset,
                 ox + (it.cx + it.sx) * cw - inset, oy + (it.cy + it.sy) * ch - inset);
         return frame;

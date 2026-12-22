@@ -91,7 +91,7 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 8), Util.dp(c, Aurora.PAD_DP - 10), Util.dp(c, 8));
         FrameLayout box = new FrameLayout(c);
-        box.setBackground(pal.night ? GlassDrawable.moon(c, Aurora.R_BTN).frosted()
+        box.setBackground(pal.night ? Raised.card(c, Aurora.R_CARD)
                 : Gfx.pill(c, pal.field));
         field = new EditText(c);
         if (Fonts.regular() != null) field.setTypeface(Fonts.regular());

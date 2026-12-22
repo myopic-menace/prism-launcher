@@ -26,7 +26,7 @@ final class HomeHeader extends LinearLayout implements FeedDb.Listener {
         surface = s;
         Pal pal = HomeActivity.I.pal;
         setOrientation(VERTICAL);
-        // Duskfall's Prism example: the date in tracked capitals above a centred gradient clock
+        // Duskfall's Prism example: the date in tracked capitals above a centred clock
         setGravity(Gravity.CENTER);
         setPadding(Util.dp(c, 10), 0, Util.dp(c, 10), 0);
         // the soft shadow behind the digits reaches past them; don't cut it off at the edges
@@ -53,14 +53,14 @@ final class HomeHeader extends LinearLayout implements FeedDb.Listener {
         clock.setFormat12Hour("h:mm");
         clock.setFormat24Hour("HH:mm");
         clock.setTextSize(70f);
-        // Duskfall: the clock is Home's headline, 70sp Jost Light with tabular figures, in the gradient
+        // Duskfall: the clock is Home's headline, 70sp Jost Light with tabular figures, white (2.1: no gradient on numbers)
         clock.setTypeface(Fonts.clock());
+        clock.setTextColor(0xFFFFFFFF);
         clock.setFontFeatureSettings("tnum");
         clock.setGravity(Gravity.CENTER);
         clock.setLetterSpacing(Fonts.clockSpacing());
         clock.setIncludeFontPadding(false);
         clock.setShadowLayer(Util.dpf(c, 10f), 0, Util.dpf(c, 1f), 0x80000000);
-        Aurora.auroraText(clock);
         LinearLayout.LayoutParams clockLp = new LinearLayout.LayoutParams(-2, -2);
         clockLp.gravity = Gravity.CENTER_HORIZONTAL;
         addView(clock, clockLp);
@@ -89,7 +89,7 @@ final class HomeHeader extends LinearLayout implements FeedDb.Listener {
         card.setOrientation(HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(Util.dp(c, 14), Util.dp(c, 11), Util.dp(c, 12), Util.dp(c, 11));
-        card.setBackground(GlassDrawable.home(c, Aurora.R_CARD));
+        card.setBackground(Glass.card(c));
         Ui.IconButton ib = new Ui.IconButton(c, Glyphs.RSS, pal.homeAccent, 20f);
         ib.setClickable(false);
         ib.setBackground(Gfx.round(Util.withAlpha(pal.homeAccent, 0x2A), Util.dpf(c, 12f)));

@@ -939,8 +939,7 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
             if (convert == null) {
                 Context c = parent.getContext();
                 FrameLayout wrap = new FrameLayout(c);
-                if (pal.disc) wrap.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 10), Util.dp(c, Aurora.PAD_DP), Util.dp(c, 10));
-                else wrap.setPadding(Util.dp(c, 12), Util.dp(c, 5), Util.dp(c, 12), Util.dp(c, 5));
+                if (!pal.disc) wrap.setPadding(Util.dp(c, 12), Util.dp(c, 5), Util.dp(c, 12), Util.dp(c, 5));
                 card = new Card(c, getItemViewType(i) == 1);
                 wrap.addView(card, new FrameLayout.LayoutParams(-1, -2));
                 wrap.setTag(card);
@@ -949,6 +948,7 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
                 card = (Card) convert.getTag();
             }
             card.bind(items.get(i));
+            if (pal.disc) card.place(i == 0, i == items.size() - 1);
             return convert;
         }
     }
@@ -958,14 +958,23 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
         private final ImageView thumb;
         private final LinearLayout textCol;
         private final boolean hero;
+        private Raised surface;
+
+        /** Which part of the list's one card this article is: its top, its end, or between. */
+        void place(boolean first, boolean last) {
+            surface.piece(first, last);
+            setForeground(last ? null : new Hairline(Util.dp(getContext(), Aurora.PAD_DP), Math.max(1, Util.dp(getContext(), 1))));
+            int side = Util.dp(getContext(), Aurora.PAD_DP), end = Util.dp(getContext(), 10);
+            ((View) getParent()).setPadding(side, first ? end : 0, side, last ? end : 0);
+        }
 
         Card(Context c, boolean hero) {
             super(c);
             this.hero = hero;
             setOrientation(hero ? VERTICAL : HORIZONTAL);
             if (pal.disc) {
-                // each article on its own raised card, the picture on the right
-                setBackground(Aurora.glass(c, Aurora.R_CARD));
+                // all the articles on one card, a line between them, the picture on the right
+                setBackground(surface = Raised.card(c, Aurora.R_CARD));
                 setPadding(Util.dp(c, 20), Util.dp(c, 18), Util.dp(c, 20), Util.dp(c, 18));
             } else setBackground(new GlassDrawable(pal.night ? 0x14FFFFFF : pal.card, pal.night ? 0x29FFFFFF : pal.cardStroke,
                     Util.dpf(c, 0.8f), Util.dpf(c, hero ? 22f : 18f)));
@@ -1052,20 +1061,21 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
         }
     }
 
-    /** A 1px line along the bottom of a Northlight article row. */
+    /** The line under an article, inside the list's one card. */
     private static final class Hairline extends android.graphics.drawable.Drawable {
         private final android.graphics.Paint p = new android.graphics.Paint();
-        private final int inset;
+        private final int inset, thick;
 
-        Hairline(int inset) {
+        Hairline(int inset, int thick) {
             this.inset = inset;
+            this.thick = thick;
             p.setColor(Aurora.LINE);
         }
 
         @Override
         public void draw(android.graphics.Canvas cv) {
             android.graphics.Rect b = getBounds();
-            cv.drawRect(b.left + inset, b.bottom - 1, b.right - inset, b.bottom, p);
+            cv.drawRect(b.left + inset, b.bottom - thick, b.right - inset, b.bottom, p);
         }
 
         @Override

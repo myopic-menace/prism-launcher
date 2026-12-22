@@ -30,22 +30,37 @@ import android.view.ViewGroup;
  * Geometry is in dp. The outer shadows are blurred once per size into small alpha masks (a
  * quarter of the size: they are soft anyway) and shared between every surface of that size, so a
  * screen of cards costs a few bitmap draws per frame, not a blur. Like CSS box-shadow they are
- * not drawn under the surface itself. They reach about 30dp past the surface, so the surface's
+ * not drawn under the surface itself.
+ * <p>Since Duskfall 2.1 cards are the one card Ev picked ({@link #card}, {@link #home}): frosted glass, #090D1B
+ * at 46% under a faint blue light, one line of white 13% just inside the edge, and the outer shadows only.
+ * Sheets, menus, the dock's Panel style and the reader's bar keep the 2.0 surface.
+ * <p>The outer shadows reach about 30dp past the surface, so the surface's
  * parent stops clipping its children the first time it is drawn.
  */
 final class Raised extends Drawable {
     /** The fill over the backdrop (#050810 at 38%), and without blur (#0A0E18). */
     static final int FILL = 0x61050810, SOLID = 0xFF0A0E18;
+    /** The one card's fill over a dark or blurred background, its light, its outline, and its fill where nothing can be blurred. */
+    static final int CARD = 0x75090D1B, CARD_SOLID = 0xFF0E1424, CARD_LINE = 0x21FFFFFF;
+    static final int[] CARD_LIGHT = {0x24D6E2FF, 0x0AA0AAE6};
+    /** The middle of that light, for a card drawn in pieces. */
+    private static final int CARD_LIGHT_FLAT = 0x17BBC6F5;
 
     // dx, dy, blur, spread (dp) and colour of the outer layers
     private static final float[][] OUTER = {{-5, -6, 16, 0}, {8, 11, 19, -3}, {2, 4, 6, 0}};
-    private static final int[] OUTER_COLOR = {0x18FFFFFF, 0xCF000000, 0x61000000};
+    private static final int[] OUTER_COLOR = {0x18FFFFFF, 0xCF000000, 0x61000000}, CARD_OUTER = {0x17FFFFFF, 0xCC000000, 0x61000000};
     private static final float Q = 0.25f;
 
     private final float radius;
     private final int fill;
     private final float dp;
-    private boolean squareBottom, shadows = true, unclipped;
+    private boolean squareBottom, unclipped;
+    /** The one card; whether it sits on Home and blurs one of Prism's wallpapers; whether only its shadow is drawn. */
+    private boolean one, shadowOnly;
+    private Frost.Lined frost;
+    private float shade = 1f;
+    /** A row of a card that a list draws row by row: whether the card begins and ends here. */
+    private boolean piece, first, last;
     private final Paint fillP = new Paint(Paint.ANTI_ALIAS_FLAG), sheenP = new Paint(Paint.ANTI_ALIAS_FLAG),
             edgeP = new Paint(Paint.ANTI_ALIAS_FLAG), maskP = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final RectF r = new RectF(), dst = new RectF();
@@ -62,25 +77,52 @@ final class Raised extends Drawable {
         fillP.setColor(fill);
     }
 
-    /** A card on Prism's own screens: #050810 at 38% over the Duskfall backdrop. */
+    /** The one card on Prism's own screens. The backdrop there is a plain fade, so there is nothing to blur. */
     static Raised card(android.content.Context c, float radiusDp) {
-        return new Raised(Util.dpf(c, radiusDp), FILL, c.getResources().getDisplayMetrics().density);
+        return card(c, radiusDp, CARD);
     }
 
-    /** A surface over the wallpaper (Home, the dock, search), where nothing is blurred: #0A0E18. */
-    static Raised solid(android.content.Context c, float radiusDp) {
-        return new Raised(Util.dpf(c, radiusDp), SOLID, c.getResources().getDisplayMetrics().density);
+    /** The one card in another fill: solid, or nearly so where things scroll beneath it. */
+    static Raised card(android.content.Context c, float radiusDp, int fill) {
+        Raised r = new Raised(Util.dpf(c, radiusDp), fill, c.getResources().getDisplayMetrics().density);
+        r.one = true;
+        r.edgeP.setStyle(Paint.Style.STROKE);
+        r.edgeP.setStrokeWidth(Math.max(1f, r.dp));
+        r.edgeP.setColor(CARD_LINE);
+        return r;
+    }
+
+    /** The one card on Home: frosted over one of Prism's wallpapers, solid over any other. */
+    static Raised home(android.content.Context c, float radiusDp) {
+        Raised r = card(c, radiusDp);
+        r.frost = new Frost.Lined(Frost.CARD);
+        return r;
+    }
+
+    /** Only the shadow, for a stack whose cards slide past inside it; {@link #shade} says how strong. */
+    static Raised shadow(android.content.Context c, float radiusDp) {
+        Raised r = card(c, radiusDp);
+        r.shadowOnly = true;
+        return r;
+    }
+
+    void shade(float s) {
+        shade = s;
+    }
+
+    /** Makes this one row of a longer card, so a list of any length reads as a single card. */
+    void piece(boolean isFirst, boolean isLast) {
+        if (piece && first == isFirst && last == isLast) return;
+        piece = true;
+        first = isFirst;
+        last = isLast;
+        lw = -1;
+        invalidateSelf();
     }
 
     /** Square lower corners: a sheet rising from the bottom edge. */
     Raised squareBottom() {
         squareBottom = true;
-        return this;
-    }
-
-    /** No outer shadows (a surface inside another one, where the shade would pile up). */
-    Raised flat() {
-        shadows = false;
         return this;
     }
 
@@ -93,15 +135,26 @@ final class Raised extends Drawable {
         float rad = Math.min(radius, Math.min(w, h) / 2f);
         r.set(b);
         if (squareBottom) r.bottom += rad + 1;
+        if (piece) {
+            // the rest of the card is drawn by the rows above and below
+            if (!first) r.top -= REACH_DP * dp + rad;
+            if (!last) r.bottom += REACH_DP * dp + rad;
+        }
         if (w != lw || h != lh) {
             lw = w;
             lh = h;
             shape.reset();
             shape.addRoundRect(r, rad, rad, Path.Direction.CW);
-            sheenP.setShader(sheen(r.left, r.top, w, h));
+            if (!one) sheenP.setShader(sheen(r.left, r.top, w, h));
+            else if (piece) sheenP.setColor(CARD_LIGHT_FLAT);
+            else sheenP.setShader(Glass.css(145, r.left, r.top, w, h, CARD_LIGHT, null));
             masks = null;
         }
-        if (shadows) drawShadows(c, rad);
+        if (one) {
+            drawCard(c, b, rad);
+            return;
+        }
+        drawShadows(c, rad);
         c.drawPath(shape, fillP);
         c.drawPath(shape, sheenP);
         // the inset edges: a light line along the top and left, a soft dark one along the bottom and right
@@ -112,6 +165,27 @@ final class Raised extends Drawable {
         insetEdge(c, -1.2f, -2.4f, 0x12000000);
         insetEdge(c, -1.8f, -3.6f, 0x08000000);
         c.restore();
+    }
+
+    private void drawCard(Canvas c, Rect b, float rad) {
+        View v = getCallback() instanceof View ? (View) getCallback() : null;
+        if (piece) {
+            c.save();
+            float out = 2 * REACH_DP * dp;
+            c.clipRect(b.left - out, first ? b.top - out : b.top, b.right + out, last ? b.bottom + out : b.bottom);
+        }
+        // in a Smart Stack the stack itself casts the shadow, as its cards are cut off at its edge
+        if (v == null || !(v.getParent() instanceof StackView)) drawShadows(c, rad);
+        if (!shadowOnly) {
+            boolean frosted = frost != null && v != null && frost.place(v);
+            if (frosted) c.drawPath(shape, frost.paint);
+            if (frost != null) fillP.setColor(frosted ? CARD : CARD_SOLID);
+            c.drawPath(shape, fillP);
+            if (frost == null || frosted) c.drawPath(shape, sheenP);
+            float in = edgeP.getStrokeWidth() / 2f;
+            c.drawRoundRect(r.left + in, r.top + in, r.right - in, r.bottom - in, rad - in, rad - in, edgeP);
+        }
+        if (piece) c.restore();
     }
 
     /** The region inside the surface that its shape, moved by (dx, dy) dp, no longer covers. */
@@ -136,6 +210,7 @@ final class Raised extends Drawable {
     }
 
     private void drawShadows(Canvas c, float rad) {
+        if (shade <= 0f) return;
         int w = Math.round(r.width()), h = Math.round(r.height());
         if (masks == null) {
             masks = new Bitmap[OUTER.length];
@@ -149,11 +224,11 @@ final class Raised extends Drawable {
         }
         c.save();
         c.clipOutPath(shape);
-        clipOutNeighbours(c);
+        if (!piece) clipOutNeighbours(c);
         for (int i = 0; i < masks.length; i++) {
             Bitmap m = masks[i];
             if (m == null) continue;
-            maskP.setColor(OUTER_COLOR[i]);
+            maskP.setColor(DockGlass.a(one ? CARD_OUTER[i] : OUTER_COLOR[i], shade));
             float x = r.left + maskOff[2 * i], y = r.top + maskOff[2 * i + 1];
             dst.set(x, y, x + m.getWidth() / Q, y + m.getHeight() / Q);
             c.drawBitmap(m, null, dst, maskP);

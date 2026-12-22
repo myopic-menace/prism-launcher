@@ -64,8 +64,8 @@ final class Aurora {
     static final int TRACK = 0x29FFFFFF;
     /** Screen gutters, and the padding and gap of cards. */
     static final int PAD_DP = 20, GAP_DP = 20;
-    /** Corners: cards, bars and sheet tops 22dp, buttons, fields, chips and tiles 12dp, reading pages 14dp (they keep their 1.1 look), checkboxes 7dp. */
-    static final float R_CARD = 22f, R_NAV = 22f, R_READ = 14f, R_SHEET = 22f, R_BTN = 12f, R_CHECK = 7f, INNER_DP = 6f;
+    /** Corners: cards, bars and sheet tops 22dp, buttons fully round (Duskfall 2.1), fields, chips and tiles 12dp, reading pages 14dp (they keep their 1.1 look), checkboxes 7dp. */
+    static final float R_PILL = 999f, R_CARD = 22f, R_NAV = 22f, R_READ = 14f, R_SHEET = 22f, R_BTN = 12f, R_CHECK = 7f, INNER_DP = 6f;
     /** Button and list row heights. */
     static final int BTN_DP = 54, ROW_DP = 58;
 
@@ -139,32 +139,11 @@ final class Aurora {
         return t;
     }
 
-    /** Paints a text view's letters in the gradient, across the width of its longest line (key numbers, the clock). */
-    static void auroraText(final TextView t) {
-        t.setTextColor(0xFFFFFFFF);
-        t.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
-            private float lastW = -1;
-
-            @Override
-            public void onLayoutChange(View v, int l, int tp, int r, int b, int ol, int ot, int or, int ob) {
-                android.text.Layout lay = t.getLayout();
-                float w = 0, left = Float.MAX_VALUE;
-                if (lay != null) {
-                    for (int i = 0; i < lay.getLineCount(); i++) {
-                        w = Math.max(w, lay.getLineWidth(i));
-                        left = Math.min(left, lay.getLineLeft(i));
-                    }
-                }
-                if (w <= 0) w = t.getPaint().measureText(String.valueOf(t.getText()));
-                if (left == Float.MAX_VALUE) left = 0;
-                if (Math.abs(w - lastW) < 0.5f) return;
-                lastW = w;
-                float x0 = left;
-                t.getPaint().setShader(new LinearGradient(x0, 0, x0 + Math.max(1f, w), 0, colors(), STOPS,
-                        Shader.TileMode.CLAMP));
-                t.invalidate();
-            }
-        });
+    /** A card's or widget's title: Jost 500, 12.5sp capitals, tracked 0.16em, in mint (Duskfall 2.1). */
+    static TextView cardTitle(Context c, String s) {
+        TextView t = label(c, s, 12.5f);
+        t.setTextColor(ACCENT);
+        return t;
     }
 
     /** A label: Jost 500, 11sp capitals, tracked 0.16em, secondary colour. */
@@ -214,17 +193,22 @@ final class Aurora {
         return squareBottom ? r.squareBottom() : r;
     }
 
-    /** A chip, off: a quiet white-6% fill, 12dp corners, no outline. */
+    /** A chip, off: a quiet white-6% fill with the card's faint line, 12dp corners, no shadow. */
     static Drawable chipOff(Context c) {
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(0x0FFFFFFF);
-        g.setCornerRadius(Util.dpf(c, R_BTN));
-        return g;
+        return quiet(c, R_BTN);
     }
 
-    /** A second action: a raised button, 12dp corners. */
-    static Drawable glassButton(Context c) {
-        return Raised.card(c, R_BTN);
+    /** A second action: the same, fully round. */
+    static Drawable quietButton(Context c) {
+        return quiet(c, R_PILL);
+    }
+
+    private static Drawable quiet(Context c, float radiusDp) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(0x0FFFFFFF);
+        g.setStroke(Math.max(1, Util.dp(c, 1)), Raised.CARD_LINE);
+        g.setCornerRadius(Util.dpf(c, radiusDp));
+        return g;
     }
 
     /** A round icon button's surface (raised, a full circle). */

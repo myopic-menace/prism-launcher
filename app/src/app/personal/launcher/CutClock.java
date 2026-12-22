@@ -113,7 +113,7 @@ final class CutClock extends View {
             card = small;
             setBackground(card ? Glass.card(c) : null);
         }
-        float room = w - (card ? 32 : 10) * dp, tall = h - (card ? 28 : 16) * dp;
+        float room = w - (card ? 40 : 10) * dp, tall = h - (card ? 40 : 16) * dp;
         // the date goes under a wide clock that has the height for both
         float ds = Math.min(Ui.spPx(c, 14f, 22f), 24f * dp), dh = ds + 16 * dp;
         showDate = !card && h >= 150 * dp;

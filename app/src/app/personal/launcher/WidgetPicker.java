@@ -56,7 +56,8 @@ public class WidgetPicker extends ListPane {
         r.setPadding(Util.dp(c, Rows.IN_DP), Util.dp(c, 14), Util.dp(c, Rows.IN_DP), Util.dp(c, 14));
         // the card itself, as it will look on Home, with fictional content (Duskfall section 13: a
         // picker never shows your notes or headlines)
-        PreviewBox box = new PreviewBox(c, sx * cell[0], sy * cell[1]);
+        int gap = 2 * Util.dp(c, CellLayout.INSET_DP);
+        PreviewBox box = new PreviewBox(c, sx * cell[0] - gap, sy * cell[1] - gap);
         box.setBackground(previewWell(c));
         box.setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
         try {
@@ -273,7 +274,8 @@ public class WidgetPicker extends ListPane {
         row.setPadding(Util.dp(c, Rows.IN_DP), Util.dp(c, 14), Util.dp(c, Rows.IN_DP), Util.dp(c, 14));
 
         // the preview: the widget drawn at its real size on Home, scaled to fit
-        final PreviewBox box = new PreviewBox(c, sp[0] * cell[0], sp[1] * cell[1]);
+        int gap = 2 * Util.dp(c, CellLayout.INSET_DP);
+        final PreviewBox box = new PreviewBox(c, sp[0] * cell[0] - gap, sp[1] * cell[1] - gap);
         box.setBackground(previewWell(c));
         box.setClipToOutline(true);
         row.addView(box, new LinearLayout.LayoutParams(-1, -2));

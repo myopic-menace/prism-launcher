@@ -18,6 +18,8 @@ public class CellLayout extends ViewGroup {
     private int hx = -1, hy = -1, hsx = 1, hsy = 1;
     private boolean hoverOk, hoverFolder;
     private final Paint hp = new Paint(Paint.ANTI_ALIAS_FLAG);
+    /** Room kept free round a widget in its cells: two side by side are 20dp apart. */
+    static final int INSET_DP = Aurora.GAP_DP / 2;
     private final int widgetInset;
     private final RectF hoverRect = new RectF();
     private static final android.view.animation.Interpolator SETTLE = new android.view.animation.DecelerateInterpolator(2f);
@@ -29,7 +31,7 @@ public class CellLayout extends ViewGroup {
         setWillNotDraw(false);
         setClipChildren(false);
         setClipToPadding(false);
-        widgetInset = Util.dp(c, 5);
+        widgetInset = Util.dp(c, INSET_DP);
     }
 
     /** Changes the number of columns (the dock follows Home's). */
@@ -169,7 +171,7 @@ public class CellLayout extends ViewGroup {
     protected void onDraw(Canvas c) {
         if (hx < 0) return;
         int cw = cellW(), ch = cellH();
-        float pad = Util.dpf(getContext(), 4f);
+        float pad = hsx * hsy > 1 ? widgetInset : Util.dpf(getContext(), 4f);
         RectF rf = hoverRect;
         rf.set(getPaddingLeft() + hx * cw + pad, getPaddingTop() + hy * ch + pad,
                 getPaddingLeft() + (hx + hsx) * cw - pad, getPaddingTop() + (hy + hsy) * ch - pad);

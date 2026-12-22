@@ -13,7 +13,8 @@ import android.graphics.drawable.Drawable;
 
 /**
  * Outline Glass (5.3): a dark translucent fill under a faint gradient, inside one fine bright line.
- * The dock, the Letter Wave drawer's search bar and the Wheel's box use it.
+ * Since Duskfall 2.1 only the dock wears it (Ev's pick: "Dock: Outline only"); cards and bars are
+ * {@link Raised}'s one card, and the drawer's pills the same without a shadow.
  */
 final class Glass extends Drawable {
     /** The line: bright at the top left, fainter in the middle, the whole at 62%. */
@@ -23,7 +24,9 @@ final class Glass extends Drawable {
     private final int base;
     private final int[] tint;
     private final float[] tintAt;
-    private final float angle, rad, lineW;
+    private final float angle, rad;
+    private float lineW;
+    private boolean faint;
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint over = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -59,11 +62,24 @@ final class Glass extends Drawable {
     }
 
     /** The widgets' card: frosted over one of Prism's wallpapers, solid over any other. */
-    static Glass card(Context c) {
-        Glass g = new Glass(c, Aurora.GLASS_SOLID, new int[]{0x24D6E2FF, 0x0AA0AAE6}, null, 145f, 22f);
-        g.frost = new Frost.Lined(Frost.PANEL);
-        g.overFrost = 0x70090D1B;
-        return g;
+    static Drawable card(Context c) {
+        return Raised.home(c, Aurora.R_CARD);
+    }
+
+    /** Puts that card behind something on Home that doesn't follow the wallpaper by itself (another app's widget). */
+    static void behind(android.view.View v) {
+        v.setBackground(card(v.getContext()));
+        v.addOnAttachStateChangeListener(new android.view.View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(android.view.View v) {
+                follow(v);
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(android.view.View v) {
+                unfollow(v);
+            }
+        });
     }
 
     /** Views on Home that show the frost; it stays with the screen, so they redraw as pages slide. */
@@ -82,24 +98,27 @@ final class Glass extends Drawable {
     static void moved(boolean always) {
         if (!always && !Scenes.active()) return;
         for (android.view.View v : followers) {
-            if (v.getBackground() instanceof Glass) v.getBackground().invalidateSelf();
+            if (v.getBackground() != null) v.getBackground().invalidateSelf();
             v.invalidate();
         }
     }
 
     /** A bar or box over the drawer's own dark backdrop. */
-    static Glass panel(Context c, float radiusDp) {
-        return new Glass(c, 0x70090D1B, new int[]{0x24D6E2FF, 0x0AA0AAE6}, null, 145f, radiusDp);
+    static Drawable panel(Context c) {
+        return Raised.card(c, Aurora.R_CARD);
     }
 
     /** The same over things that scroll beneath it: nearly solid, so what passes behind can't be read through it. */
-    static Glass bar(Context c, float radiusDp) {
-        return new Glass(c, 0xF20A0E18, new int[]{0x24D6E2FF, 0x0AA0AAE6}, null, 145f, radiusDp);
+    static Drawable bar(Context c) {
+        return Raised.card(c, Aurora.R_CARD, 0xF20A0E18);
     }
 
     /** A small button by the search bar, over the same scrolling things; the chosen one is lit from within. */
     static Glass pill(Context c, boolean on, float radiusDp) {
-        return new Glass(c, on ? 0xF2333B5C : 0xF20A0E18, on ? new int[]{0x4DBFEDE6, 0x33B4B4FA, 0x40DCB4F0} : new int[]{0x24D6E2FF, 0x0AA0AAE6}, null, on ? 100f : 145f, radiusDp);
+        Glass g = new Glass(c, on ? 0xF2333B5C : 0xF20A0E18, on ? new int[]{0x4DBFEDE6, 0x33B4B4FA, 0x40DCB4F0} : Raised.CARD_LIGHT, null, on ? 100f : 145f, radiusDp);
+        g.faint = true;
+        g.line.setStrokeWidth(g.lineW = Math.max(1f, Util.dpf(c, 1f)));
+        return g;
     }
 
     /** A gradient at a CSS angle (0 up, 90 to the right) across a w by h box. */
@@ -121,8 +140,8 @@ final class Glass extends Drawable {
             forH = h;
             over.setColor(0xFF000000);
             over.setShader(css(angle, 0, 0, w, h, tint, tintAt));
-            line.setColor(0xFF000000);
-            line.setShader(css(140, 0, 0, w, h, LINE, LINE_AT));
+            line.setColor(faint ? Raised.CARD_LINE : 0xFF000000);
+            line.setShader(faint ? null : css(140, 0, 0, w, h, LINE, LINE_AT));
         }
         c.save();
         c.translate(b.left, b.top);

@@ -172,7 +172,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(Util.dp(a, 20), 0, Util.dp(a, 18), 0);
         // Duskfall: universal search on a raised field (12dp corners, #0A0E18 over the wallpaper)
-        row.setBackground(GlassDrawable.home(a, Aurora.R_BTN).frosted());
+        row.setBackground(Glass.card(a));
         Ui.IconButton g = new Ui.IconButton(a, Glyphs.SEARCH, Aurora.TEXT, 22f);
         g.setClickable(false);
         row.addView(g, new LinearLayout.LayoutParams(Util.dp(a, 24), Util.dp(a, 24)));
@@ -247,11 +247,11 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
 
     private void padPage(CellLayout l) {
         Context c = getContext();
-        // a widget is inset 5dp in its cells, so its edges line up with the search pill and the dock at 20dp
-        l.setPadding(insetLeft + Util.dp(c, PAGE_SIDE_DP), insetTop + Util.dp(c, 14), insetRight + Util.dp(c, PAGE_SIDE_DP), pageBottom);
+        // a widget is inset in its cells, so its edges line up with the search pill and the dock at 20dp
+        l.setPadding(insetLeft + Util.dp(c, PAGE_SIDE_DP), insetTop + Util.dp(c, 9), insetRight + Util.dp(c, PAGE_SIDE_DP), pageBottom);
     }
 
-    private static final int PAGE_SIDE_DP = Aurora.PAD_DP - 5;
+    private static final int PAGE_SIDE_DP = Aurora.PAD_DP - CellLayout.INSET_DP;
 
     /**
      * How far above the bottom inset (or the keyboard) a message floats, in pixels: just over the
@@ -1172,7 +1172,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         editBar.setOrientation(LinearLayout.HORIZONTAL);
         editBar.setGravity(Gravity.CENTER_VERTICAL);
         editBar.setPadding(Util.dp(c, 20), 0, Util.dp(c, 10), 0);
-        editBar.setBackground(GlassDrawable.home(c, Aurora.R_CARD).frosted());
+        editBar.setBackground(Glass.card(c));
         editBar.setClickable(true); // taps on the bar don't fall through to Home
         editCount = Ui.text(c, "", 14f, 0xFFFFFFFF, Ui.semibold());
         // the bar keeps its height, so its text stops growing where it would no longer fit
