@@ -14,7 +14,7 @@ public final class Glyphs {
             RSS = 16, EYEOFF = 17, EYE = 18, TEXT = 19, CHEVRON = 20, ARROWUP = 21, BELL = 22, MOREH = 23,
             PENCIL = 24, IMPORT = 25, EXPORT = 26, WIDGETS = 27, WALLPAPER = 28, INFO = 29, PAGE = 30,
             CLOCK = 31, PHONE = 32, MESSAGE = 33, PIN = 34, BOLT = 35, NOTE = 36, STACK = 37, TIMER = 38,
-            PERSON = 39, FOLDER = 40, COPY = 41, LOCK = 42, HOME = 43, VIBRATE = 44, TILT = 45;
+            PERSON = 39, FOLDER = 40, COPY = 41, LOCK = 42, HOME = 43, VIBRATE = 44, TILT = 45, MUSIC = 46;
 
     // Glyphs are drawn on the UI thread only, so one set of drawing objects is reused for every
     // call instead of allocating new ones each frame.
@@ -210,6 +210,13 @@ public final class Glyphs {
                 c.drawCircle(12, 12, 8.5f, p);
                 path.moveTo(12, 7); path.lineTo(12, 12); path.lineTo(15.5f, 14);
                 c.drawPath(path, p);
+                break;
+            case MUSIC:
+                c.drawCircle(7.5f, 17.5f, 2.6f, p);
+                c.drawCircle(16.5f, 15.5f, 2.6f, p);
+                c.drawLine(10.1f, 17.5f, 10.1f, 6.2f, p);
+                c.drawLine(19.1f, 15.5f, 19.1f, 4.2f, p);
+                c.drawLine(10.1f, 6.2f, 19.1f, 4.2f, p);
                 break;
             case TIMER:
                 c.drawCircle(12, 13.5f, 7.5f, p);

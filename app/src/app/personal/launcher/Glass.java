@@ -57,6 +57,35 @@ final class Glass extends Drawable {
         return g;
     }
 
+    /** The widgets' card: frosted over one of Prism's wallpapers, solid over any other. */
+    static Glass card(Context c) {
+        Glass g = new Glass(c, Aurora.GLASS_SOLID, new int[]{0x24D6E2FF, 0x0AA0AAE6}, null, 145f, 22f);
+        g.frost = new Frost.Lined(Frost.PANEL);
+        g.overFrost = 0x70090D1B;
+        return g;
+    }
+
+    /** Views on Home that show the frost; it stays with the screen, so they redraw as pages slide. */
+    private static final java.util.Set<android.view.View> followers =
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<android.view.View, Boolean>());
+
+    static void follow(android.view.View v) {
+        followers.add(v);
+    }
+
+    static void unfollow(android.view.View v) {
+        followers.remove(v);
+    }
+
+    /** Something moved the widgets, or the wallpaper changed. With a plain wallpaper there's nothing to line up. */
+    static void moved(boolean always) {
+        if (!always && !Scenes.active()) return;
+        for (android.view.View v : followers) {
+            if (v.getBackground() instanceof Glass) v.getBackground().invalidateSelf();
+            v.invalidate();
+        }
+    }
+
     /** A bar or box over the drawer's own dark backdrop. */
     static Glass panel(Context c, float radiusDp) {
         return new Glass(c, 0x70090D1B, new int[]{0x24D6E2FF, 0x0AA0AAE6}, null, 145f, radiusDp);

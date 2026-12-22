@@ -22,11 +22,41 @@ final class PrismCards {
     static final String FEED = "feed";
     /** The big clock and date (5.0; it used to be a fixed header on the first page). */
     static final String CLOCK = "clock";
+    /** The Cut Glass clock, the player and the timer (5.5). */
+    static final String CUT = "cutclock", MUSIC = "music", TIMER = "timer";
+    /** What the picker and the stack editor offer, in order: kind, name, a line about it. */
+    static final String[][] KINDS = {
+            {CUT, "Cut Glass Clock", "Big glass numerals, with the date"},
+            {CLOCK, "Clock", "The time and date, big"},
+            {MUSIC, "Music", "What’s playing, with controls"},
+            {TIMER, "Timer", "Tap to set, pause and carry on"},
+            {"note", "Quick Note", "Jot something down, right on Home"},
+            {FEED, "Feed Headlines", "The newest unread articles"}};
+
+    static int glyph(String provider) {
+        if (Notes.idOf(provider) != null || "note".equals(provider)) return Glyphs.NOTE;
+        if (FEED.equals(provider)) return Glyphs.RSS;
+        if (CLOCK.equals(provider) || CUT.equals(provider)) return Glyphs.CLOCK;
+        if (TIMER.equals(provider)) return Glyphs.TIMER;
+        if (MUSIC.equals(provider)) return Glyphs.MUSIC;
+        return Glyphs.WIDGETS;
+    }
+
+    /** The size a kind starts at on Home, in cells. */
+    static int[] span(String what) {
+        int cols = HomeModel.cols();
+        if ("note".equals(what) || TIMER.equals(what)) return new int[]{2, 2};
+        if (CLOCK.equals(what) || CUT.equals(what)) return new int[]{cols, HomeModel.HEADER_ROWS};
+        return new int[]{Math.min(4, cols), 2};
+    }
 
     static View make(Context c, HomeItem card) {
         String id = Notes.idOf(card.provider);
         if (id != null) return new NoteCard(c, id);
         if (CLOCK.equals(card.provider)) return new HomeHeader(c, null);
+        if (CUT.equals(card.provider)) return new CutClock(c);
+        if (MUSIC.equals(card.provider)) return new MusicCard(c);
+        if (TIMER.equals(card.provider)) return new TimerCard(c);
         return new FeedCard(c);
     }
 
@@ -41,7 +71,18 @@ final class PrismCards {
             n.sample("Review the trail map before the weekend hike.");
             return n;
         }
-        if ("clock".equals(what)) return new HomeHeader(c, null);
+        if (CLOCK.equals(what)) return new HomeHeader(c, null);
+        if (CUT.equals(what)) return new CutClock(c);
+        if (MUSIC.equals(what)) {
+            MusicCard m = new MusicCard(c);
+            m.sample();
+            return m;
+        }
+        if (TIMER.equals(what)) {
+            TimerCard t = new TimerCard(c);
+            t.sample();
+            return t;
+        }
         FeedCard f = new FeedCard(c);
         f.sample = true;
         return f;
@@ -49,17 +90,13 @@ final class PrismCards {
 
     static String label(HomeItem card) {
         if (card.type == HomeItem.WIDGET) return null;
-        if (CLOCK.equals(card.provider)) return "Clock";
+        for (String[] k : KINDS) if (k[0].equals(card.provider)) return k[1];
         return Notes.idOf(card.provider) != null ? "Quick Note" : "Feed Headlines";
     }
 
-    static GlassDrawable glass(Context c) {
-        return GlassDrawable.home(c, Aurora.R_CARD);
-    }
-
-    /** The note's panel: Duskfall's raised surface in its no-blur fill (#0A0E18), so the note reads on any wallpaper. */
-    static GlassDrawable frostedGlass(Context c) {
-        return GlassDrawable.home(c, Aurora.R_CARD).frosted();
+    /** The card every Prism widget sits on. */
+    static Glass glass(Context c) {
+        return Glass.card(c);
     }
 
     private static LinearLayout header(Context c, int glyph, String title, TextView trailing) {
@@ -73,7 +110,7 @@ final class PrismCards {
         g.setVisibility(View.GONE);
         h.addView(g, new LinearLayout.LayoutParams(Util.dp(c, 18), Util.dp(c, 18)));
         // Duskfall label: Jost 500 capitals, tracked 0.16em, secondary colour
-        TextView t = Ui.text(c, title.toUpperCase(), 12f, Aurora.SUB, Fonts.jost(500));
+        TextView t = Ui.text(c, title.toUpperCase(), 12.5f, 0xFFC9D1E6, Fonts.jost(500));
         t.setLetterSpacing(0.16f);
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, -2, 1f);
         h.addView(t, tl);
@@ -101,9 +138,9 @@ final class PrismCards {
         NoteCard(final Context c, String noteId) {
             super(c);
             id = noteId;
-            setBackground(frostedGlass(c));
+            setBackground(glass(c));
             // Duskfall: compact widgets may tighten the 26dp card padding
-            setPadding(Util.dp(c, 20), Util.dp(c, 16), Util.dp(c, 20), Util.dp(c, 14));
+            setPadding(Util.dp(c, 20), Util.dp(c, 16), Util.dp(c, 20), Util.dp(c, 8));
             LinearLayout col = new LinearLayout(c);
             col.setOrientation(LinearLayout.VERTICAL);
             LinearLayout head = header(c, Glyphs.NOTE, Notes.label(id), null);
@@ -115,7 +152,7 @@ final class PrismCards {
             body.setLineSpacing(0, 1.15f);
             body.setEllipsize(TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, 0, 1f);
-            bl.topMargin = Util.dp(c, 8);
+            bl.topMargin = Util.dp(c, 4);
             col.addView(body, bl);
             addView(col, new FrameLayout.LayoutParams(-1, -1));
             setOnTouchListener(new OnTouchListener() {
@@ -152,7 +189,7 @@ final class PrismCards {
             int ls = NoteText.lineStart(shown, off);
             int le = NoteText.lineEnd(shown, ls);
             if (off != ls || !NoteText.marked(shown, ls, le) || shown.charAt(ls) != NoteText.TODO) return false;
-            if (!NoteText.onCheckbox(lx, body.getTextSize())) return false;
+            if (lx < -Util.dpf(getContext(), 10f) || lx > Util.dpf(getContext(), 40f)) return false; // the box's 44dp row
             int idx = 0;
             for (int i = 0; i < ls; i++) if (shown.charAt(i) == '\n') idx++;
             String next = NoteText.toggleTask(shown, idx);
@@ -204,13 +241,19 @@ final class PrismCards {
                 body.setTextColor(Aurora.SUB);
             } else {
                 body.setTextColor(Aurora.TEXT);
-                body.setText(NoteText.render(shown, body.getPaint(), body.getTextSize(), Aurora.TEXT, HomeActivity.I.pal.homeAccent));
+                body.setText(NoteText.card(shown, body.getPaint(), Util.dpf(getContext(), 1f), body.getTextSize(), Aurora.TEXT));
             }
             body.post(new Runnable() {
                 @Override
                 public void run() {
-                    int lh = body.getLineHeight();
-                    if (lh > 0 && body.getHeight() > 0) body.setMaxLines(Math.max(1, body.getHeight() / lh));
+                    int w = body.getWidth(), h = body.getHeight();
+                    if (w <= 0 || h <= 0) return;
+                    // checklist rows are taller than plain lines, so count the lines that really fit
+                    CharSequence t = body.getText();
+                    android.text.StaticLayout l = android.text.StaticLayout.Builder.obtain(t, 0, t.length(), body.getPaint(), w).setLineSpacing(0, 1.15f).build();
+                    int n = 0;
+                    while (n < l.getLineCount() && l.getLineBottom(n) <= h) n++;
+                    body.setMaxLines(Math.max(1, n));
                 }
             });
         }
@@ -224,6 +267,7 @@ final class PrismCards {
         @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
+            Glass.follow(this);
             Notes.addListener(this);
             bind();
         }
@@ -231,6 +275,7 @@ final class PrismCards {
         @Override
         protected void onDetachedFromWindow() {
             super.onDetachedFromWindow();
+            Glass.unfollow(this);
             Notes.removeListener(this);
         }
 
@@ -525,6 +570,7 @@ final class PrismCards {
         @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
+            Glass.follow(this);
             LauncherApp.I.feedDb.addListener(this);
             load();
         }
@@ -532,6 +578,7 @@ final class PrismCards {
         @Override
         protected void onDetachedFromWindow() {
             super.onDetachedFromWindow();
+            Glass.unfollow(this);
             LauncherApp.I.feedDb.removeListener(this);
         }
 

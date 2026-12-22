@@ -601,14 +601,11 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
             it = HomeItem.card("note:" + freshNoteId());
             it.sx = 2;
             it.sy = 2;
-        } else if ("clock".equals(what)) {
-            it = HomeItem.card(PrismCards.CLOCK);
-            it.sx = HomeModel.cols();
-            it.sy = HomeModel.HEADER_ROWS;
         } else {
-            it = HomeItem.card(PrismCards.FEED);
-            it.sx = Math.min(4, HomeModel.cols());
-            it.sy = 2;
+            it = HomeItem.card(what);
+            int[] span = PrismCards.span(what);
+            it.sx = span[0];
+            it.sy = span[1];
         }
         HomeItem placed = model.addBlock(it);
         if (placed == null) {
@@ -979,6 +976,14 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                     @Override
                     public void run() {
                         PrismCards.edit(getContext(), noteId);
+                    }
+                }));
+            }
+            if (PrismCards.TIMER.equals(it.provider)) {
+                es.add(new MenuOverlay.Entry(Glyphs.TIMER, PrismTimer.state() == PrismTimer.IDLE ? "Set Timer" : "Change Timer", false, new Runnable() {
+                    @Override
+                    public void run() {
+                        TimerCard.set(getContext());
                     }
                 }));
             }
@@ -1771,6 +1776,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
     public void onPosition(float pos) {
         updateDots(pos);
         updateWallpaperOffset(false);
+        Glass.moved(false);
         float a = Util.clamp(pos, 0f, 1f);
         dockBox.setAlpha(a);
         pill.setAlpha(a);

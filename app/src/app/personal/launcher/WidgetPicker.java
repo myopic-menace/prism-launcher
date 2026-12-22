@@ -42,17 +42,15 @@ public class WidgetPicker extends ListPane {
         if (stack == null) {
             g.add(prismRow(Glyphs.STACK, "Smart Stack", "Several widgets in one place; swipe to flip", "stack"), false);
         }
-        g.add(prismRow(Glyphs.CLOCK, "Clock", "The time and date, big", "clock"), false);
-        g.add(prismRow(Glyphs.NOTE, "Quick Note", "Jot something down, right on Home", "note"), false);
-        g.add(prismRow(Glyphs.RSS, "Feed Headlines", "The newest unread articles", "feed"), false);
+        for (String[] k : PrismCards.KINDS) g.add(prismRow(PrismCards.glyph(k[0]), k[1], k[2], k[0]), false);
         addGroup(g);
     }
 
     private View prismRow(int glyph, String title, String sub, final String what) {
         final Context c = getContext();
         int[] cell = cellPx();
-        boolean note = "note".equals(what), clock = "clock".equals(what);
-        int sx = note ? 2 : clock ? HomeModel.cols() : Math.min(4, HomeModel.cols()), sy = 2;
+        int[] span = PrismCards.span(what);
+        int sx = span[0], sy = span[1];
         LinearLayout r = new LinearLayout(c);
         r.setOrientation(LinearLayout.VERTICAL);
         r.setPadding(Util.dp(c, Rows.IN_DP), Util.dp(c, 14), Util.dp(c, Rows.IN_DP), Util.dp(c, 14));
@@ -91,8 +89,7 @@ public class WidgetPicker extends ListPane {
                 dismiss();
                 HomeSurface hs = HomeActivity.I.surface;
                 if (stack != null) {
-                    hs.addCardToStack(stack, "note".equals(what) ? "note:" + hs.freshNoteId()
-                            : "clock".equals(what) ? PrismCards.CLOCK : PrismCards.FEED);
+                    hs.addCardToStack(stack, "note".equals(what) ? "note:" + hs.freshNoteId() : what);
                     StackEditor.refreshOpen();
                 } else {
                     hs.addPrismWidget(what);

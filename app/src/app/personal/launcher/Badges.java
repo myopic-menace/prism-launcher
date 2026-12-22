@@ -31,6 +31,17 @@ final class Badges {
         redraw();
     }
 
+    /** Opens the phone's screen for notification access (for badges, and for the Music widget). */
+    static void askAccess(HomeActivity a) {
+        android.content.Intent i = new android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS);
+        i.putExtra(android.provider.Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, new ComponentName(a, BadgeService.class).flattenToString());
+        try {
+            a.startActivity(i);
+        } catch (Exception e) {
+            a.startSafely(new android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+        }
+    }
+
     static boolean hasAccess(Context c) {
         try {
             NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);

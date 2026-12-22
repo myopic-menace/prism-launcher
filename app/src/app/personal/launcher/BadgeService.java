@@ -10,7 +10,8 @@ import java.util.Map;
 
 /**
  * Reads which apps have notifications waiting so their icons can show a badge. Only counts are
- * kept, in memory; notification content is never read or stored.
+ * kept, in memory; notification content is never read or stored. The same access lets the Music
+ * widget ({@link MusicCard}) see the phone's media players: what is playing, and its controls.
  */
 public class BadgeService extends NotificationListenerService {
     private final java.util.concurrent.ExecutorService worker = java.util.concurrent.Executors.newSingleThreadExecutor();

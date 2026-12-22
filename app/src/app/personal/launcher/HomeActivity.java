@@ -714,6 +714,11 @@ public class HomeActivity extends Activity {
         Util.toast(this, "Copied " + text);
     }
 
+    /** The Timer widget rings through a notification. */
+    void askNotifications() {
+        requestPerms(new String[]{android.Manifest.permission.POST_NOTIFICATIONS});
+    }
+
     public void requestPerms(String[] perms) {
         requestPermissions(perms, REQ_PERMS);
     }
@@ -743,6 +748,7 @@ public class HomeActivity extends Activity {
     void wallpaperChanged() {
         surface.applyDock();
         surface.drawer.backdrop();
+        Glass.moved(true);
     }
 
     /** Looks up which wallpaper is set, as it may have been changed while Home was away. */
