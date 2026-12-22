@@ -113,7 +113,7 @@ final class FolderView extends FrameLayout {
             }
         }
         int cols = cols();
-        int cellH = Util.dp(c, LauncherApp.I.prefs.iconSizeDp() + 34);
+        int cellH = LauncherApp.I.icons.sizePx + Util.dp(c, 34);
         Ui.FlowGrid g = new Ui.FlowGrid(c, cols, cellH);
         for (int i = 0; i < apps.size(); i++) {
             final AppEntry e = apps.get(i);

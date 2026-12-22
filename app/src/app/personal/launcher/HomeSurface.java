@@ -294,6 +294,11 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         return Math.min(1f, cell * 0.86f / LauncherApp.I.icons.sizePx);
     }
 
+    /** In the Outline dock, Two-tone icons are the drawings alone, with no tiles. */
+    private static int formFor(HomeItem it) {
+        return it.isDock() && DockGlass.bareIcons() ? IconStore.BARE : IconStore.FULL;
+    }
+
     void syncHome(boolean animate) {
         AppRepo repo = LauncherApp.I.apps;
         int need = model.pageCount() + (tempPage ? 1 : 0);
@@ -321,6 +326,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                 }
                 if (v instanceof AppIconView) {
                     ((AppIconView) v).setShowLabel(!it.isDock() && labels);
+                    ((AppIconView) v).setForm(formFor(it));
                     ((AppIconView) v).setArtScale(fitScale(it.isDock()));
                 }
                 if (v instanceof StackView) ((StackView) v).sync();
@@ -538,6 +544,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         for (Map.Entry<HomeItem, View> en : views.entrySet()) {
             View v = en.getValue();
             if (v instanceof AppIconView) {
+                ((AppIconView) v).setForm(formFor(en.getKey()));
                 ((AppIconView) v).setArtScale(fitScale(en.getKey().isDock()));
                 ((AppIconView) v).refreshStyle();
                 ((AppIconView) v).refreshIcon();
@@ -1004,6 +1011,9 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
     /** Rebuilds the dock panel for the dock style, strength and icon look. */
     void applyDock() {
         dockBox.setBackground(DockGlass.make(getContext()));
+        for (Map.Entry<HomeItem, View> en : views.entrySet()) {
+            if (en.getValue() instanceof AppIconView) ((AppIconView) en.getValue()).setForm(formFor(en.getKey()));
+        }
         invalidate();
     }
 
@@ -2122,6 +2132,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
     }
 
     private float travelDrawer() {
+        if (drawer.lettersLayout()) return Util.dpf(getContext(), 420f);
         return Math.max(1f, getHeight() * 0.6f);
     }
 
@@ -2198,7 +2209,10 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                     case DRAWER_OPEN:
                     case DRAWER_CLOSE: {
                         float v = cancel ? 0 : -vy / travelDrawer();
-                        drawerSpring.start(drawerP, (drawerP + v * 0.12f > 0.5f) ? 1f : 0f, v);
+                        // Letters decides after 120 of its 420 dp, or on a quick flick; the others at half way
+                        float past = !drawer.lettersLayout() ? 0.5f : ax == DRAWER_OPEN ? 0.29f : 0.71f;
+                        boolean open = drawerP + v * 0.12f > past;
+                        drawerSpring.start(drawerP, open ? 1f : 0f, v);
                         break;
                     }
                     case SEARCH_OPEN:

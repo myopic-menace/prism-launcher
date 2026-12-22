@@ -12,7 +12,7 @@ public final class Prefs {
     public static final int THEME_CYAN = 0, THEME_MY = 1, THEME_MONO = 2;
     /** Moonglass palettes: Selenite (the default), Moonstone, Holo. The Theme setting offers exactly these. */
     public static final int PAL_SELENITE = 0, PAL_MOONSTONE = 1, PAL_HOLO = 2;
-    public static final int DRAWER_CATEGORIES = 0, DRAWER_ALPHA = 1, DRAWER_CHIPS = 2;
+    public static final int DRAWER_CATEGORIES = 0, DRAWER_ALPHA = 1, DRAWER_CHIPS = 2, DRAWER_WAVE = 3;
 
     private final SharedPreferences sp;
 
@@ -72,6 +72,14 @@ public final class Prefs {
             sp.edit().putBoolean("simple_icons_521", true).remove("uniform_icons").remove("glass_tint")
                     .remove("glass_gradient").remove("icon_pack").putInt("glass_look", offered(look)).apply();
         }
+        // 5.3: the Two-tone icons, the Outline Glass dock and the Letter Wave drawer, once. Everything
+        // they replace is still in Settings.
+        if (!sp.getBoolean("twotone_53", false)) {
+            sp.edit().putBoolean("twotone_53", true).putInt("icon_mode", ICON_GLASS)
+                    .putInt("glass_look", IconStore.LOOK_TWOTONE)
+                    .putInt("dock_style", DOCK_OUTLINE)
+                    .putInt("drawer_mode", DRAWER_WAVE).apply();
+        }
         reloadCache();
         sp.registerOnSharedPreferenceChangeListener(watcher);
     }
@@ -82,7 +90,7 @@ public final class Prefs {
         badges = sp.getInt("badges", 2);
         blur = sp.getBoolean("blur", true);
         tilt = sp.getBoolean("tilt_glass", true);
-        glassLook = offered(sp.getInt("glass_look", IconStore.LOOK_DUSKFALL));
+        glassLook = offered(sp.getInt("glass_look", IconStore.LOOK_TWOTONE));
         depth = sp.getBoolean("icon_depth", true);
         shimmer = Math.max(0, Math.min(100, sp.getInt("shimmer", 50)));
         reflection = Math.max(0, Math.min(100, sp.getInt("reflection", 35)));
@@ -103,9 +111,13 @@ public final class Prefs {
     public boolean searchPill() { return sp.getBoolean("search_pill", true); }
     public void setSearchPill(boolean b) { sp.edit().putBoolean("search_pill", b).apply(); }
 
-    /** The drawer's layout: Chips (one grid with chips above; the default since 5.0), Groups (DRAWER_CATEGORIES) or A–Z. */
-    public int drawerMode() { return Math.max(0, Math.min(2, sp.getInt("drawer_mode", DRAWER_CHIPS))); }
+    /** The drawer's layout: Letters (Letter Wave and Wheel; the default since 5.3), Chips (one grid with chips above), Groups (DRAWER_CATEGORIES) or A–Z. */
+    public int drawerMode() { return Math.max(0, Math.min(3, sp.getInt("drawer_mode", DRAWER_WAVE))); }
     public void setDrawerMode(int m) { sp.edit().putInt("drawer_mode", m).apply(); }
+
+    /** Letters: whether the drawer was last on the Wheel (false: on Letter Wave). */
+    public boolean drawerWheel() { return sp.getBoolean("drawer_wheel", false); }
+    public void setDrawerWheel(boolean b) { sp.edit().putBoolean("drawer_wheel", b).apply(); }
 
     /**
      * Glass and Material You icons use one neutral tile for every app, extracting the glyph from
@@ -212,9 +224,9 @@ public final class Prefs {
     public int shimmer() { return shimmer; }
     /** Floor reflection strength under Home and dock icons, 0 (off) to 100. */
     public int reflection() { return reflection; }
-    /** Dock styles: follow the icon look, the classic smoked panel, no panel, or Discovery's floating panel. */
-    public static final int DOCK_MATCH = 0, DOCK_CLASSIC = 1, DOCK_HIDDEN = 2, DOCK_PANEL = 3;
-    public int dockStyle() { return Math.max(0, Math.min(3, sp.getInt("dock_style", DOCK_PANEL))); }
+    /** Dock styles: follow the icon look, the classic smoked panel, no panel, Discovery's floating panel, or Outline Glass (the default since 5.3). */
+    public static final int DOCK_MATCH = 0, DOCK_CLASSIC = 1, DOCK_HIDDEN = 2, DOCK_PANEL = 3, DOCK_OUTLINE = 4;
+    public int dockStyle() { return Math.max(0, Math.min(4, sp.getInt("dock_style", DOCK_OUTLINE))); }
     /** How strongly the dock panel shows, 0 to 100 (60 is the original). */
     public int dockStrength() { return Math.max(0, Math.min(100, sp.getInt("dock_strength", 60))); }
     /** Each kind of app takes its own part of the gradient. */

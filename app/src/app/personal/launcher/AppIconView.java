@@ -145,6 +145,35 @@ public class AppIconView extends View {
         updateTiltWatch();
     }
 
+    /** Which Two-tone form this view asks for (IconStore.FULL, GLASS or BARE). */
+    private int form = IconStore.FULL, shownForm = IconStore.FULL;
+
+    /** Where this icon sits: on Home (FULL), in the drawer (GLASS), or in the dock or the Wheel (BARE). */
+    void setForm(int f) {
+        form = f;
+        if (entry != null && shownForm != form()) refreshIcon();
+    }
+
+    /** The form in use now: only Two-tone has more than one. */
+    private int form() {
+        if (form == IconStore.FULL || !IconStore.twoTone()) return IconStore.FULL;
+        return form;
+    }
+
+    /** False when the icon it holds was made for another size, look or form. */
+    boolean current() {
+        return icon != null && shownForm == form() && icon.getWidth() == LauncherApp.I.icons.sizePx
+                && loadedGen == LauncherApp.I.icons.generation();
+    }
+
+    private int loadedGen = -1;
+
+    private Bitmap load(AppEntry e) {
+        loadedGen = LauncherApp.I.icons.generation();
+        shownForm = form();
+        return LauncherApp.I.icons.get(e, LauncherApp.I.prefs.iconMode(), shownForm);
+    }
+
     private boolean depthOn() {
         // an engraved glyph is cut into the glass, so it doesn't float
         return depth && LauncherApp.I.prefs.depth() && LauncherApp.I.prefs.tilt() && IconStore.layered()
@@ -155,7 +184,8 @@ public class AppIconView extends View {
         @Override
         public void onLayers(AppEntry e, IconStore.Layers l) {
             if (e != entry) return; // rebound to another app meanwhile
-            if (l.tile.getWidth() != LauncherApp.I.icons.sizePx) return; // made for an old icon size
+            if (l.glyph.getWidth() != LauncherApp.I.icons.sizePx) return; // made for an old icon size
+            if ((l.tile == null) != (form() == IconStore.BARE)) return; // asked for before it moved in or out of the dock
             layers = l;
             invalidate();
         }
@@ -165,10 +195,10 @@ public class AppIconView extends View {
         layers = null;
         layersAsked = false;
         if (entry == null || !depthOn()) return;
-        layers = LauncherApp.I.icons.cachedLayers(entry);
+        layers = LauncherApp.I.icons.cachedLayers(entry, form());
         if (layers == null) {
             layersAsked = true;
-            LauncherApp.I.icons.requestLayers(entry, layersReady);
+            LauncherApp.I.icons.requestLayers(entry, form(), layersReady);
         }
     }
 
@@ -190,7 +220,7 @@ public class AppIconView extends View {
         shownLabel = null;
         lastBadge = -1;
         this.showLabel = showLabel;
-        icon = LauncherApp.I.icons.get(e);
+        icon = load(e);
         folderLayers = null;
         askLayers();
         setContentDescription(e.label);
@@ -265,7 +295,7 @@ public class AppIconView extends View {
             folderSig = null;
             bindFolder(item, showLabel);
         } else if (entry != null) {
-            icon = LauncherApp.I.icons.get(entry);
+            icon = load(entry);
             askLayers();
             updateTiltWatch();
             invalidate();
@@ -301,6 +331,11 @@ public class AppIconView extends View {
         invalidate();
     }
 
+    @Override
+    public boolean hasOverlappingRendering() {
+        return false; // faded (the drawer's Letter Wave fades many at once), it needs no layer of its own
+    }
+
     // ------------------------------------------------------------------ drawing
 
     @Override
@@ -318,7 +353,7 @@ public class AppIconView extends View {
         if (a != 1f) c.scale(a, a, cx, top + sz);
         c.scale(scale, scale, cx, top + sz / 2f);
         IconStore.Layers l = depthOn() ? (entry != null ? layers : folderLayers) : null;
-        if (l != null && l.tile.getWidth() != sz) l = null;
+        if (l != null && l.glyph.getWidth() != sz) l = null;
         if (depth && glass) drawReflection(c, left, top, sz);
         float gx = left, gy = top;
         if (l != null) {
@@ -327,7 +362,7 @@ public class AppIconView extends View {
             float k = sz * 0.035f;
             gx = left - Tilt.I.x * k;
             gy = top - Tilt.I.y * k;
-            c.drawBitmap(l.tile, left, top, iconPaint);
+            if (l.tile != null) c.drawBitmap(l.tile, left, top, iconPaint);
             int gs = c.save();
             if (launchP > 0f) {
                 // opening: the glyph rises off the glass and swells
@@ -350,7 +385,7 @@ public class AppIconView extends View {
             c.restoreToCount(gs);
         }
         // Duskfall tiles keep one neutral sheen: no tilt light or shimmer band over them
-        boolean dusk = LauncherApp.I.prefs.glassLook() == IconStore.LOOK_DUSKFALL;
+        boolean dusk = still();
         if (glass && !dusk && LauncherApp.I.prefs.tilt()) drawLight(c, left, top, sz);
         if (glass && !dusk && (depth || shine) && launchP == 0f) drawShimmer(c, left, top, sz, l, gx, gy);
         if (glass && press > 0.01f && touchX >= 0) drawTouch(c, left, top, sz);
@@ -365,6 +400,12 @@ public class AppIconView extends View {
             }
             c.drawText(shownLabel, 0, shownLabel.length(), cx, top + sz + g + lh - baseInset, textPaint);
         }
+    }
+
+    /** Duskfall and Two-tone tiles hold still: no moving light and no mirror image. */
+    private static boolean still() {
+        int look = LauncherApp.I.prefs.glassLook();
+        return look == IconStore.LOOK_DUSKFALL || look == IconStore.LOOK_TWOTONE;
     }
 
     // ------------------------------------------------------------------ launch lift
@@ -493,7 +534,7 @@ public class AppIconView extends View {
     /** A soft mirror image under the icon, as if it hovered over polished glass. */
     private void drawReflection(Canvas c, float left, float top, int sz) {
         int str = LauncherApp.I.prefs.reflection();
-        if (str == 0 || LauncherApp.I.prefs.glassLook() == IconStore.LOOK_DUSKFALL) return; // Duskfall: raised tiles cast shadows, not mirror images
+        if (str == 0 || still()) return; // Duskfall: raised tiles cast shadows, not mirror images
         
         if (refl == null || reflFor != icon || refl.getWidth() != sz) {
             refl = makeReflection(icon, sz);
@@ -743,7 +784,7 @@ public class AppIconView extends View {
         touchM.setTranslate(x, y);
         touchShader.setLocalMatrix(touchM);
         touchPaint.setAlpha(Math.round(255 * Util.clamp(press, 0f, 1f)));
-        Bitmap tm = LauncherApp.I.icons.glassMask();
+        Bitmap tm = entry != null && shownForm == IconStore.BARE ? null : LauncherApp.I.icons.glassMask();
         if (tm != null) c.drawBitmap(tm, left, top, touchPaint);
     }
 
@@ -764,6 +805,10 @@ public class AppIconView extends View {
         if (lastBadge >= 0 && n > lastBadge) post(startPulse);
         lastBadge = n;
         if (n <= 0) return;
+        // Two-tone leaves room for the tile's shadow around it: the badge sits on the tile's corner
+        float in = IconStore.twoTone() ? sz * (entry != null && shownForm == IconStore.BARE ? 0.14f : 0.07f) : 0f;
+        left -= in;
+        top += in;
         float ps = pulse > 0f && pulse < 1f ? 1f + 0.3f * (float) Math.sin(Math.PI * pulse) : 1f;
         float right = left + sz - sz * 0.02f;
         float h = Math.max(badgeMinH, sz * 0.34f);

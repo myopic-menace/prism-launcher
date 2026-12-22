@@ -205,7 +205,7 @@ final class ColoursPane extends ListPane {
         // dock
         body.addView(Rows.sectionHeader(c, pal, "Dock"));
         Rows.Group dg = new Rows.Group(c, pal);
-        dg.add(Rows.segRow(c, pal, "Style", new String[]{"Match look", "Classic", "Hidden", "Panel"},
+        dg.add(Rows.segRow(c, pal, "Style", new String[]{"Match", "Classic", "Hidden", "Panel", "Outline"},
                 p.dockStyle(), new Rows.Choice() {
             @Override
             public void onChoice(int i) {

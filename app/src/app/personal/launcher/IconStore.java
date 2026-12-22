@@ -21,7 +21,7 @@ import android.util.LruCache;
 /** Renders and caches icon bitmaps for the three icon styles. */
 public final class IconStore {
     private final Context ctx;
-    private final LruCache<String, Bitmap> cache = new LruCache<String, Bitmap>(20 * 1024 * 1024) {
+    private final LruCache<String, Bitmap> cache = new LruCache<String, Bitmap>(48 * 1024 * 1024) {
         @Override
         protected int sizeOf(String key, Bitmap b) {
             return b.getByteCount();
@@ -47,7 +47,7 @@ public final class IconStore {
 
     public IconStore(Context c) {
         ctx = c.getApplicationContext();
-        sizePx = Util.dp(ctx, LauncherApp.I.prefs.iconSizeDp());
+        sizePx = wantedSize();
         disk = new IconDisk(new java.io.File(ctx.getCacheDir(), "icons"));
         diskWork.execute(new Runnable() {
             @Override
@@ -57,9 +57,35 @@ public final class IconStore {
         });
     }
 
+    /**
+     * The square an icon is drawn in. A Two-tone tile keeps the room its shadow needs outside the size
+     * you set, so its tile is about 62 dp at the usual 60 dp setting, as designed.
+     */
+    private int wantedSize() {
+        return Util.dp(ctx, LauncherApp.I.prefs.iconSizeDp() * (twoTone() ? 1.32f : 1f));
+    }
+
+    /** True when icons are drawn in the Two-tone look. */
+    static boolean twoTone() {
+        return LauncherApp.I.prefs.glassLook() == LOOK_TWOTONE && layered();
+    }
+
+    /**
+     * How a Two-tone icon is drawn: on its raised tile (Home, search, folders), on clear glass (the
+     * drawer), or as the drawing alone (the Outline dock and the Wheel). Other looks have one form.
+     */
+    static final int FULL = 0, GLASS = 1, BARE = 2;
+    /** How much of a BARE icon's square its art covers (icons in other looks fill most of theirs). */
+    static float artFraction() {
+        return twoTone() ? TWO_BARE : 0.86f;
+    }
+
+    /** The form being rendered (only touched while holding renderLock). */
+    private int form;
+
     /** Re-reads the icon size setting. */
     public void applySize() {
-        sizePx = Util.dp(ctx, LauncherApp.I.prefs.iconSizeDp());
+        sizePx = wantedSize();
         clear();
     }
 
@@ -118,14 +144,19 @@ public final class IconStore {
     }
 
     public Bitmap get(AppEntry e, int mode) {
+        return get(e, mode, FULL);
+    }
+
+    /** As above, in one of the Two-tone forms (FULL for every other look). */
+    Bitmap get(AppEntry e, int mode, int form) {
         boolean night = Util.isNight(ctx);
         int size = sizePx;
-        String key = keyFor(e, mode, night, size);
+        String key = keyFor(e, mode, night, size, form);
         Bitmap b = cache.get(key);
         if (b != null) return b;
         b = fromDisk(e, mode, night, size, key);
         if (b != null) return b;
-        return renderCached(e, mode, night, size, key);
+        return renderCached(e, mode, night, size, key, form);
     }
 
     // ---------------------------------------------------------------- kept between runs
@@ -207,14 +238,14 @@ public final class IconStore {
      * Keeps a freshly drawn icon for next time. Not at once: a few seconds on, and only if it is
      * still the icon in use, so dragging a colour slider doesn't write every shade it passes.
      */
-    private void keepOnDisk(final AppEntry e, final int mode, final boolean night, final int size, final String key, final Bitmap b, final boolean glass) {
+    private void keepOnDisk(final AppEntry e, final int mode, final boolean night, final int size, final String key, final Bitmap b, final boolean glass, final int form) {
         if (e.isPrivate) return;
         LauncherApp.I.main.postDelayed(new Runnable() {
             @Override
             public void run() {
                 try {
                     if (cache.get(key) != b || size != sizePx || night != Util.isNight(ctx)
-                            || !key.equals(keyFor(e, mode, night, size))) return;
+                            || !key.equals(keyFor(e, mode, night, size, form))) return;
                     final int gen = clearGen;
                     final String dk = diskKey(e, key, mode, night);
                     diskWork.execute(new Runnable() {
@@ -240,18 +271,20 @@ public final class IconStore {
     }
 
     /** Everything that changes how this app's icon looks. */
-    private String keyFor(AppEntry e, int mode, boolean night, int size) {
+    private String keyFor(AppEntry e, int mode, boolean night, int size, int form) {
         Prefs p = LauncherApp.I.prefs;
         return e.componentKey() + "#v" + e.stamp + "#" + mode + "#" + (night ? 1 : 0) + "#" + (p.uniformIcons() ? 1 : 0) + "#" + size
                 + (mode == Prefs.ICON_GLASS && p.glassTint() ? "#t" + Tint.signature()
                         + (p.glassGradient() ? "g" : "") + "s" + Customize.glyphStyle(e) + "l" + p.glassLook()
-                        + (p.categoryHues() ? "c" + e.category : "") + "m" + Aurora.palette() : "");
+                        + (p.categoryHues() ? "c" + e.category : "") + "m" + Aurora.palette()
+                        + (p.glassLook() == LOOK_TWOTONE ? "d" + IconDrawings.of(e) + "f" + form : "") : "");
     }
 
     // ---------------------------------------------------------------- layers
 
     /** A smoked-glass icon in two parts, so the glyph can float above the glass. */
     public static final class Layers {
+        /** The tile is null for a Two-tone drawing with none (the Outline dock). */
         public final Bitmap tile, glyph;
 
         Layers(Bitmap tile, Bitmap glyph) {
@@ -260,7 +293,7 @@ public final class IconStore {
         }
 
         int bytes() {
-            return tile.getAllocationByteCount() + glyph.getAllocationByteCount();
+            return (tile == null ? 0 : tile.getAllocationByteCount()) + glyph.getAllocationByteCount();
         }
     }
 
@@ -275,21 +308,21 @@ public final class IconStore {
     }
 
     /** Cached layers, or null. */
-    public Layers cachedLayers(AppEntry e) {
+    public Layers cachedLayers(AppEntry e, int form) {
         if (!layered()) return null;
-        return layerCache.get(keyFor(e, Prefs.ICON_GLASS, Util.isNight(ctx), sizePx));
+        return layerCache.get(keyFor(e, Prefs.ICON_GLASS, Util.isNight(ctx), sizePx, form));
     }
 
     /**
      * Makes an icon's layers in the background and hands them over on the main thread. Icons whose
      * art fills the tile (no separate glyph) never get any, and the callback isn't called.
      */
-    public void requestLayers(final AppEntry e, final LayersReady cb) {
+    public void requestLayers(final AppEntry e, final int form, final LayersReady cb) {
         if (!layered()) return;
         wantLayers.add(e.componentKey());
         final boolean night = Util.isNight(ctx);
         final int size = sizePx;
-        final String key = keyFor(e, Prefs.ICON_GLASS, night, size);
+        final String key = keyFor(e, Prefs.ICON_GLASS, night, size, form);
         Layers l = layerCache.get(key);
         if (l != null) {
             cb.onLayers(e, l);
@@ -299,7 +332,7 @@ public final class IconStore {
         warm.execute(new Runnable() {
             @Override
             public void run() {
-                final Layers got = layersFor(e, night, size, key);
+                final Layers got = layersFor(e, night, size, key, form);
                 if (got == null) return;
                 LauncherApp.I.main.post(new Runnable() {
                     @Override
@@ -317,25 +350,28 @@ public final class IconStore {
         wantLayers.add(e.componentKey());
         boolean night = Util.isNight(ctx);
         int size = sizePx;
-        String key = keyFor(e, Prefs.ICON_GLASS, night, size);
+        String key = keyFor(e, Prefs.ICON_GLASS, night, size, FULL);
         Layers l = layerCache.get(key);
         if (l != null || noLayers.contains(key)) return l;
-        return layersFor(e, night, size, key);
+        return layersFor(e, night, size, key, FULL);
     }
 
-    private Layers layersFor(AppEntry e, boolean night, int size, String key) {
+    private Layers layersFor(AppEntry e, boolean night, int size, String key, int form) {
         synchronized (renderLock) {
             Layers got = layerCache.get(key);
             if (got != null || noLayers.contains(key)) return got;
             // asked for before the size or colours changed: that icon is gone, don't make it
-            if (size != sizePx || !layered() || !key.equals(keyFor(e, Prefs.ICON_GLASS, night, size))) return null;
+            if (size != sizePx || !layered() || !key.equals(keyFor(e, Prefs.ICON_GLASS, night, size, form))) return null;
             int gen = clearGen;
             lastLayers = null;
+            this.form = form;
             try {
                 Bitmap b = render(e, Prefs.ICON_GLASS, night, size);
                 if (gen == clearGen && cache.get(key) == null) cache.put(key, b);
             } catch (Throwable t) {
                 lastLayers = null;
+            } finally {
+                this.form = FULL;
             }
             got = lastLayers;
             lastLayers = null;
@@ -381,7 +417,7 @@ public final class IconStore {
     private final java.util.Set<String> loggedFailures = java.util.Collections.newSetFromMap(
             new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
 
-    private Bitmap renderCached(AppEntry e, int mode, boolean night, int size, String key) {
+    private Bitmap renderCached(AppEntry e, int mode, boolean night, int size, String key, int form) {
         Bitmap b;
         // one render at a time: icon drawables share state that isn't safe to draw from two threads
         synchronized (renderLock) {
@@ -391,6 +427,7 @@ public final class IconStore {
             lastLayers = null;
             lastPlain = false;
             boolean failed = false;
+            this.form = form;
             try {
                 b = render(e, mode, night, size);
             } catch (Throwable t) {
@@ -400,15 +437,17 @@ public final class IconStore {
                 markGlass(e, mode, false); // a blank stand-in shouldn't get the glass lighting
                 // once per app: the next time it's shown it tries again instead of staying blank
                 if (loggedFailures.add(e.componentKey())) ErrorLog.record("Icon for " + e.pkg, t);
+            } finally {
+                this.form = FULL;
             }
             if (gen == clearGen && !failed) {
                 cache.put(key, b);
                 // keep the parts too when something will draw them separately
-                if (mode == Prefs.ICON_GLASS && wantLayers.contains(e.componentKey())) {
+                if (mode == Prefs.ICON_GLASS && form != GLASS && wantLayers.contains(e.componentKey())) {
                     if (lastLayers != null) layerCache.put(key, lastLayers);
                     else if (layered()) noLayers.add(key);
                 }
-                if (lastPlain) keepOnDisk(e, mode, night, size, key, b, mode == Prefs.ICON_GLASS && glassKeys.contains(e.componentKey()));
+                if (lastPlain) keepOnDisk(e, mode, night, size, key, b, mode == Prefs.ICON_GLASS && glassKeys.contains(e.componentKey()), form);
             }
             lastLayers = null;
         }
@@ -451,21 +490,28 @@ public final class IconStore {
         int look = layered() ? LauncherApp.I.prefs.glassLook() : LOOK_SMOKED;
         if (bareLook(look)) return null; // nothing for light to play on
         Bitmap m = mask;
-        if (m != null && m.getWidth() == s && maskLook == roundLook(look)) return m;
+        if (m != null && m.getWidth() == s && maskLook == look) return m;
         Bitmap a = Bitmap.createBitmap(s, s, Bitmap.Config.ALPHA_8);
         Canvas c = new Canvas(a);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setColor(0xFFFFFFFF);
         c.drawPath(tilePath(s, look), p);
         mask = a;
-        maskLook = roundLook(look);
+        maskLook = look;
         return a;
     }
 
-    private boolean maskLook;
+    private int maskLook = -1;
 
     /** The tile's outline for a look: a squircle, or a circle for the round looks. */
     private static Path tilePath(int s, int look) {
+        if (look == LOOK_TWOTONE) {
+            Path p = new Path();
+            float w = s * (1f - 2 * DUSK_INSET), in = s * DUSK_INSET;
+            p.addRoundRect(new RectF(in - s * 0.012f, in - s * 0.016f, in + w - s * 0.012f, in + w - s * 0.016f),
+                    w * TWO_CORNER, w * TWO_CORNER, Path.Direction.CW);
+            return p;
+        }
         float inset = s * 0.045f;
         if (roundLook(look)) {
             Path p = new Path();
@@ -491,6 +537,9 @@ public final class IconStore {
      * time (or after changing the icon style) doesn't stutter while dozens of icons are drawn.
      */
     public void prewarm(final java.util.List<AppEntry> apps) {
+        // the drawer shows every app, in its own form of the Two-tone icons; Home asks for its few itself
+        final boolean two = twoTone();
+        final boolean wheel = LauncherApp.I.prefs.drawerMode() == Prefs.DRAWER_WAVE && LauncherApp.I.prefs.drawerWheel();
         final int g = ++warmGen;
         final java.util.List<AppEntry> list = new java.util.ArrayList<AppEntry>(apps);
         warm.execute(new Runnable() {
@@ -499,7 +548,7 @@ public final class IconStore {
                 for (AppEntry e : list) {
                     if (g != warmGen) return;
                     try {
-                        get(e);
+                        get(e, LauncherApp.I.prefs.iconMode(), !two ? FULL : wheel ? BARE : GLASS);
                     } catch (Throwable ignored) {
                     }
                 }
@@ -517,6 +566,11 @@ public final class IconStore {
             Path clip = new Path();
             clip.addRoundRect(new RectF(0, 0, s, s), s * 0.225f, s * 0.225f, Path.Direction.CW);
             c.save();
+            if (mode == Prefs.ICON_GLASS && look() == LOOK_TWOTONE) {
+                // the size of the tiles or drawings around it: those leave room for a shadow
+                float k = form == BARE ? TWO_BARE : 1f - 2 * DUSK_INSET;
+                c.scale(k, k, s / 2f, s / 2f);
+            }
             c.clipPath(clip);
             drawOriginal(c, custom, s);
             c.restore();
@@ -1014,15 +1068,15 @@ public final class IconStore {
     /** Looks for the tinted glass icons (a setting; see Colours & Gradient). */
     public static final int LOOK_SMOKED = 0, LOOK_CLEAR = 1, LOOK_FROSTED = 2, LOOK_NEON = 3, LOOK_HOLO = 4,
             LOOK_CHROME = 5, LOOK_ORBS = 6, LOOK_HUD = 7, LOOK_ENGRAVED = 8, LOOK_FLOATING = 9, LOOK_PRISM = 10,
-            LOOK_FLOAT_GLASS = 11, LOOK_SKYGLASS = 12, LOOK_DUSKFALL = 13;
+            LOOK_FLOAT_GLASS = 11, LOOK_SKYGLASS = 12, LOOK_DUSKFALL = 13, LOOK_TWOTONE = 14;
     public static final String[] LOOK_NAMES = {"Smoked", "Clear", "Frosted", "Neon", "Holographic", "Chrome", "Orbs",
-            "HUD", "Engraved", "Floating", "Prism", "Floating Glass", "Skyglass", "Duskfall"};
+            "HUD", "Engraved", "Floating", "Prism", "Floating Glass", "Skyglass", "Duskfall", "Two-tone"};
     /**
      * The looks offered in Colours, in order. Orbs, HUD and Engraved are no longer offered (5.0);
      * nor are Smoked, Clear, Frosted, Holographic, Floating and Prism (5.2.1): anyone still on one
      * of those is moved to Chrome (see Prefs).
      */
-    public static final int[] LOOK_ORDER = {LOOK_DUSKFALL, LOOK_SKYGLASS, LOOK_FLOAT_GLASS, LOOK_NEON, LOOK_CHROME};
+    public static final int[] LOOK_ORDER = {LOOK_TWOTONE, LOOK_DUSKFALL, LOOK_SKYGLASS, LOOK_FLOAT_GLASS, LOOK_NEON, LOOK_CHROME};
     /** Skyglass's aurora: mint, blue, violet. */
     // Skyglass icon look (5.0), recoloured by Moonglass (5.1): the glyph takes the palette gradient (see Aurora)
 
@@ -1093,11 +1147,18 @@ public final class IconStore {
      * every icon looks equally large, and is kept as a separate layer for icon depth.
      */
     private void drawSmoked(Canvas c, Drawable d, Src src, AppEntry e, final int s) {
+        if (look() == LOOK_TWOTONE && IconDrawings.of(e) >= 0) {
+            drawTwoTone(c, e, s, null, 0);
+            return;
+        }
         final float inset = s * 0.045f;
         boolean adaptive = d instanceof AdaptiveIconDrawable;
         boolean uniform = LauncherApp.I.prefs.uniformIcons();
         final Bitmap keyed = uniform && src.tile != null ? keyTile(src.layer, src.tile) : null;
-        boolean letterFallback = uniform && src.tile != null && keyed == null && Util.luminance(src.tileColor) < 0.25f;
+        final int look = look();
+        // Two-tone has no recoloured pictures: art with no glyph to take out of it becomes a letter
+        boolean letterFallback = uniform && src.tile != null && keyed == null
+                && (look == LOOK_TWOTONE || Util.luminance(src.tileColor) < 0.25f);
         boolean fillTile = src.tile != null && keyed == null && !letterFallback;
         boolean grad = LauncherApp.I.prefs.glassGradient();
         int startCol = Tint.start();
@@ -1113,7 +1174,6 @@ public final class IconStore {
         int bottom = end;
         int dir = grad ? Tint.direction() : Tint.VERTICAL;
 
-        final int look = look();
         if (fillTile) {
             // the art is its own tile: map it into the tint inside the glass (it has no separate glyph)
             Bitmap art = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
@@ -1190,6 +1250,10 @@ public final class IconStore {
                 }
             };
         }
+        if (look == LOOK_TWOTONE) {
+            drawTwoTone(c, e, s, kind == KIND_LETTER ? null : art, kind);
+            return;
+        }
         Bitmap glyph = balancedGlyph(art, kind, s);
         int style = styleOverride >= 0 ? styleOverride : Customize.glyphStyle(e);
         if (style == STYLE_AUTO) style = autoStyle(glyph, kind);
@@ -1212,6 +1276,157 @@ public final class IconStore {
         if (!e.isWork) lastLayers = new Layers(tile, glyph);
     }
 
+    // ------------------------------------------------------------------ Two-tone look (5.3)
+
+    /** The tile's corner, and how much of the icon's square the 48-unit drawing covers on a tile and on its own. */
+    private static final float TWO_CORNER = 0.274f, TWO_ART = 0.66f * (1f - 2 * 0.11f), TWO_BARE = 0.633f;
+
+    /** An app in two tones: its drawing if it has one, else its own glyph ({@code art}), else its first letter. */
+    private void drawTwoTone(Canvas c, AppEntry e, int s, GlyphArt art, int kind) {
+        float size = s * (form == BARE ? TWO_BARE : TWO_ART);
+        // the raised tile sits a touch up and left of the middle, leaving room for its shadow
+        float cx = s / 2f - (form == FULL ? s * 0.012f : 0f), cy = s / 2f - (form == FULL ? s * 0.016f : 0f);
+        Bitmap glyph = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+        Canvas g = new Canvas(glyph);
+        g.translate(cx - size / 2f, cy - size / 2f);
+        g.scale(size / TwoTone.GRID, size / TwoTone.GRID);
+        int id = IconDrawings.of(e);
+        if (id >= 0) TwoTone.draw(g, id);
+        else {
+            int style = styleOverride >= 0 ? styleOverride : Customize.glyphStyle(e);
+            Bitmap[] parts = art == null ? null : silhouette(art, kind, style, s, Math.max(24, Math.round(size)));
+            if (parts == null) TwoTone.drawLetter(g, e.label);
+            else TwoTone.drawGlyph(g, parts[0], parts[1]);
+        }
+        Bitmap tile = form == BARE ? null : form == GLASS ? TwoTone.glassTile(s, DUSK_INSET, TWO_CORNER) : duskTile(s, TWO_CORNER);
+        if (tile != null) c.drawBitmap(tile, 0, 0, null);
+        c.drawBitmap(glyph, 0, 0, new Paint(Paint.FILTER_BITMAP_FLAG));
+        if (!e.isWork) lastLayers = new Layers(tile, glyph);
+    }
+
+    /**
+     * An app's glyph (art drawn for an s x s icon) as a silhouette, n x n pixels for the whole 48-unit grid, and (or null) the parts
+     * that stand out inside it, such as the symbol on a badge. Null when the art says nothing as a
+     * silhouette: a plain disc or square, or a picture that fills its frame.
+     */
+    private static Bitmap[] silhouette(GlyphArt art, int kind, int style, int s, int n) {
+        Bitmap raw = paintArt(art, s, null);
+        int[] px = new int[s * s];
+        raw.getPixels(px, 0, s, 0, 0, s, s);
+        raw.recycle();
+        int x0 = s, y0 = s, x1 = -1, y1 = -1;
+        double ink = 0;
+        for (int y = 0; y < s; y++) {
+            for (int x = 0; x < s; x++) {
+                int a = px[y * s + x] >>> 24;
+                ink += a / 255.0;
+                if (a <= 40) continue;
+                if (x < x0) x0 = x;
+                if (x > x1) x1 = x;
+                if (y < y0) y0 = y;
+                if (y > y1) y1 = y;
+            }
+        }
+        if (x1 < x0) return null;
+        float w = x1 - x0 + 1, h = y1 - y0 + 1, max = Math.max(w, h);
+        if (max < s * 0.06f) return null;
+        // as big as the drawings: about 30 of the 48 units, thin shapes a little larger, solid ones a little smaller
+        float dense = (float) Math.sqrt(ink / (max * max));
+        float k = Util.clamp(33.5f - 6.5f * dense, 27.5f, 32.5f) * n / TwoTone.GRID / max;
+        android.graphics.Matrix m = new android.graphics.Matrix();
+        m.setTranslate(-(x0 + x1 + 1) / 2f, -(y0 + y1 + 1) / 2f);
+        m.postScale(k, k);
+        m.postTranslate(n / 2f, n / 2f);
+        Bitmap b = paintArt(art, n, m);
+        int[] q = new int[n * n];
+        b.getPixels(q, 0, n, 0, 0, n, n);
+        b.recycle();
+        if (style == STYLE_OUTLINE) {
+            outlineAlpha(q, n, n);
+            return new Bitmap[]{alphaBitmap(q, n), null};
+        }
+        // a glyph drawn faintly (a monochrome layer with shades) still counts as a solid shape
+        int top = 0;
+        for (int p : q) top = Math.max(top, p >>> 24);
+        if (top < 24) return null;
+        int[] cut = null;
+        if (style != STYLE_SOLID && kind != KIND_MONO) {
+            cut = new int[q.length];
+            int verdict = standsOut(q, cut, n, (float) (ink / (w * h)), style == STYLE_DETAIL);
+            if (verdict < 0 && style == STYLE_AUTO) return null;
+            if (verdict <= 0) cut = null;
+        }
+        if (top < 250) for (int i = 0; i < q.length; i++) q[i] = Math.min(255, (q[i] >>> 24) * 255 / top) << 24;
+        return new Bitmap[]{alphaBitmap(q, n), cut == null ? null : alphaBitmap(cut, n)};
+    }
+
+    /**
+     * Finds what stands out from a shape's own main colour (into {@code cut}, as alpha). 1: something
+     * does. 0: nothing worth showing, but the outline speaks for itself. -1: a plain or busy block,
+     * no use as a silhouette.
+     */
+    private static int standsOut(int[] px, int[] cut, int n, float fill, boolean asked) {
+        int[] mode = dominant(px);
+        // a disc, a square, a shield: nothing about the outline itself says which app this is
+        boolean block = fill > 0.76f && solidity(px, n) > 0.965f;
+        if (mode == null) return block ? -1 : 0;
+        int solid = 0, out = 0, busy = 0;
+        for (int y = 0; y < n; y++) {
+            for (int x = 0; x < n; x++) {
+                int i = y * n + x, p = px[i], a = p >>> 24;
+                if (a < 40) continue;
+                float t = Util.clamp((colourDistance(p, mode[0], mode[1], mode[2]) - 0.16f) / 0.18f, 0f, 1f);
+                t = t * t * (3f - 2f * t);
+                cut[i] = Math.round(a * t) << 24;
+                if (a <= 200) continue;
+                solid++;
+                if (t > 0.5f) out++;
+                if (x + 1 < n && (px[i + 1] >>> 24) > 200 && Math.abs(Util.luminance(p) - Util.luminance(px[i + 1])) > 0.14f) busy++;
+            }
+        }
+        if (solid < 20) return block ? -1 : 0;
+        float part = out / (float) solid;
+        if (asked) return part > 0.01f ? 1 : 0;
+        if (busy / (float) solid > 0.2f) return block ? -1 : 0;
+        if (part > 0.03f && part < (block ? 0.58f : 0.42f)) return 1;
+        return block ? -1 : 0;
+    }
+
+    /** How much of its own convex outline a shape fills: 1 for a disc or a square, less with a hole or a notch. */
+    private static float solidity(int[] px, int n) {
+        int[] hx = new int[2 * n + 2], hy = new int[2 * n + 2];
+        long area = 0;
+        double hull = 0;
+        for (int side = 0; side < 2; side++) {
+            int k = 0;
+            // the outermost pixel edge of every row, down one side, keeping only the turns outward
+            for (int y = 0; y < n; y++) {
+                int l = -1, r = -1;
+                for (int x = 0; x < n; x++) {
+                    if ((px[y * n + x] >>> 24) < 128) continue;
+                    if (l < 0) l = x;
+                    r = x;
+                    if (side == 0) area++;
+                }
+                if (l < 0) continue;
+                int e = side == 0 ? -l : r + 1; // mirrored on the left, so both sides turn the same way
+                while (k >= 2 && (long) (hx[k - 1] - hx[k - 2]) * (y - hy[k - 2]) <= (long) (e - hx[k - 2]) * (hy[k - 1] - hy[k - 2])) k--;
+                hx[k] = e;
+                hy[k++] = y;
+            }
+            for (int i = 1; i < k; i++) hull += (hx[i] + hx[i - 1]) / 2.0 * (hy[i] - hy[i - 1]);
+            if (k > 0) hull += (hx[0] + hx[k - 1]) / 2.0; // the first and last half rows
+        }
+        return hull <= 0 ? 1f : (float) (area / hull);
+    }
+
+    private static Bitmap alphaBitmap(int[] px, int n) {
+        Bitmap b = Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888);
+        Bitmap a = b.extractAlpha();
+        b.recycle();
+        return a;
+    }
+
     /**
      * The glass itself, in the chosen look: shadow, body (tinted toward the wallpaper when the
      * colours follow it), top light, a bevel that gives the slab thickness, an inner rim, then the
@@ -1221,6 +1436,7 @@ public final class IconStore {
      */
     private static Bitmap smokedTile(int s, Bitmap inner, Bitmap glyph, int top, int bottom, boolean grad, int end, int look) {
         if (look == LOOK_DUSKFALL) return duskTile(s);
+        if (look == LOOK_TWOTONE) return duskTile(s, TWO_CORNER);
         Bitmap out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(out);
         int mid = Util.mix(top, bottom, 0.5f);
@@ -1464,11 +1680,15 @@ public final class IconStore {
      * card size so it stays inside the icon's square).
      */
     static Bitmap duskTile(int s) {
+        return duskTile(s, DUSK_CORNER);
+    }
+
+    private static Bitmap duskTile(int s, float corner) {
         Bitmap out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(out);
         float in = s * DUSK_INSET, w = s - 2 * in;
         RectF r = new RectF(in - s * 0.012f, in - s * 0.016f, s - in - s * 0.012f, s - in - s * 0.016f);
-        float rad = w * DUSK_CORNER;
+        float rad = w * corner;
         float u = w / 54f * 0.36f; // one dp of the standard's shadow geometry, scaled to fit
         Path shape = new Path();
         shape.addRoundRect(r, rad, rad, Path.Direction.CW);
