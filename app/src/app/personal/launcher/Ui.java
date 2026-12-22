@@ -11,7 +11,6 @@ import android.text.TextUtils;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /** Small view toolkit: text, buttons, switch, grid. */
@@ -83,10 +82,6 @@ public final class Ui {
         if (full > min) {
             t.setAutoSizeTextTypeUniformWithConfiguration(min, full, 1, android.util.TypedValue.COMPLEX_UNIT_PX);
         }
-    }
-
-    public static LinearLayout.LayoutParams lp(int w, int h) {
-        return new LinearLayout.LayoutParams(w, h);
     }
 
     public static View space(Context c, int wDp, int hDp) {
@@ -191,22 +186,13 @@ public final class Ui {
         private boolean on;
         private float t; // 0..1
         private Listener listener;
-        private final int onColor, offColor;
-        private float gradW = -1;
-        /** Thumb colour when on (blended in as it slides); white unless set. */
-        private int thumbOn = Color.WHITE;
-        private String gradSig;
-        private boolean gradOn;
-        private android.graphics.Shader gradShader;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF track = new RectF();
 
-        public IosSwitch(Context c, boolean on, int onColor, int offColor) {
+        public IosSwitch(Context c, boolean on) {
             super(c);
             this.on = on;
             this.t = on ? 1f : 0f;
-            this.onColor = onColor;
-            this.offColor = offColor;
             setClickable(true);
             setOnClickListener(new OnClickListener() {
                 @Override
@@ -230,29 +216,8 @@ public final class Ui {
             listener = l;
         }
 
-        /** A thumb colour for the on state, for accents too light for a white thumb (Noctilucent Glow). */
-        public IosSwitch thumbOn(int color) {
-            thumbOn = color;
-            return this;
-        }
-
-        private boolean solid;
-
-        /** A plain track that never takes the accent gradient (the Aurora look keeps toggles plain). */
-        public IosSwitch solid() {
-            solid = true;
-            return this;
-        }
-
-        private boolean aurora;
-        private android.graphics.Shader auroraShader;
-        private float auroraW = -1;
-
-        /** Duskfall: the original 54 x 32 switch: white knob, muted track when off, periwinkle to lilac when on. */
-        public IosSwitch aurora() {
-            aurora = true;
-            return this;
-        }
+        private android.graphics.Shader fill;
+        private float fillW = -1;
 
         public boolean isChecked() {
             return on;
@@ -265,15 +230,15 @@ public final class Ui {
                 invalidate();
                 return;
             }
-            if (aurora && !Moon.motion()) {
+            if (!Moon.motion()) {
                 t = v ? 1f : 0f; // reduced motion: the final state at once
                 invalidate();
                 return;
             }
             ValueAnimator va = ValueAnimator.ofFloat(t, v ? 1f : 0f);
             // Duskfall: the knob glides across in 0.24s on the glide curve; no spark, no bounce
-            va.setDuration(aurora ? 240 : 220);
-            if (aurora) va.setInterpolator(Moon.FLOAT);
+            va.setDuration(240);
+            va.setInterpolator(Moon.FLOAT);
             va.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
                 @Override
                 public void onAnimationUpdate(ValueAnimator a) {
@@ -286,7 +251,7 @@ public final class Ui {
 
         @Override
         protected void onMeasure(int w, int h) {
-            setMeasuredDimension(Util.dp(getContext(), aurora ? 54 : 51), Util.dp(getContext(), aurora ? 32 : 31));
+            setMeasuredDimension(Util.dp(getContext(), 54), Util.dp(getContext(), 32));
         }
 
         @Override
@@ -295,53 +260,18 @@ public final class Ui {
             Paint p = paint;
             p.clearShadowLayer();
             track.set(0, 0, w, h);
-            if (aurora) {
-                drawAurora(c, w, h);
-                return;
-            }
-            if (HomeActivity.I != null && (gradW != w || gradOn != Gfx.gradientOn() || !Tint.signature().equals(gradSig))) {
-                gradW = w;
-                gradSig = Tint.signature();
-                gradOn = Gfx.gradientOn();
-                gradShader = Gfx.accentShader(HomeActivity.I.pal, 0, w);
-            }
-            android.graphics.Shader grad = solid ? null : gradShader;
-            if (grad != null) {
-                // on: the accent gradient fades in over the off track
-                p.setColor(offColor);
-                c.drawRoundRect(track, h / 2f, h / 2f, p);
-                p.setShader(grad);
-                p.setAlpha(Math.round(255 * t));
-                c.drawRoundRect(track, h / 2f, h / 2f, p);
-                p.setShader(null);
-                p.setAlpha(255);
-            } else {
-                p.setColor(Util.mix(offColor, onColor, t));
-                c.drawRoundRect(track, h / 2f, h / 2f, p);
-            }
-            float pad = Util.dpf(getContext(), 2f);
-            float r = h / 2f - pad;
-            float cx = pad + r + t * (w - 2 * pad - 2 * r);
-            // over the gradient the thumb stays white; over a plain accent it takes thumbOn
-            p.setColor(grad == null && thumbOn != Color.WHITE ? Util.mix(Color.WHITE, thumbOn, t) : Color.WHITE);
-            p.setShadowLayer(Util.dpf(getContext(), 2f), 0, Util.dpf(getContext(), 1f), 0x40000000);
-            c.drawCircle(cx, h / 2f, r, p);
-        }
-
-        private void drawAurora(Canvas c, float w, float h) {
-            Paint p = paint;
             p.setStyle(Paint.Style.FILL);
             p.setShader(null);
             p.setColor(Aurora.TRACK);
             c.drawRoundRect(track, h / 2f, h / 2f, p);
             if (t > 0f) {
-                if (auroraShader == null || auroraW != w) {
-                    auroraW = w;
-                    auroraShader = new android.graphics.LinearGradient(0, 0, w, 0, Aurora.A2, Aurora.A3,
+                if (fill == null || fillW != w) {
+                    fillW = w;
+                    fill = new android.graphics.LinearGradient(0, 0, w, 0, Aurora.A2, Aurora.A3,
                             android.graphics.Shader.TileMode.CLAMP);
                 }
                 p.setColor(0xFFFFFFFF);
-                p.setShader(auroraShader);
+                p.setShader(fill);
                 p.setAlpha(Math.round(255 * t));
                 c.drawRoundRect(track, h / 2f, h / 2f, p);
                 p.setShader(null);

@@ -15,8 +15,6 @@ public abstract class Pane extends FrameLayout implements Ui.InsetsAware {
     private Spring anim;
     private boolean closing;
     private float shown;
-    /** Set by {@link #instantly()}: the next {@link #animateIn()} shows the pane without animating. */
-    private boolean instant;
     /** The layer beneath this pane; nudged sideways during a push transition. */
     public View below;
 
@@ -25,7 +23,7 @@ public abstract class Pane extends FrameLayout implements Ui.InsetsAware {
         this.style = style;
         this.pal = HomeActivity.I.panePal;
         setClickable(true);
-        if (pal.disc) Aurora.fonts(this); // Duskfall: Jost everywhere
+        Aurora.fonts(this); // Duskfall: Jost everywhere
     }
 
     public int style() {
@@ -72,18 +70,8 @@ public abstract class Pane extends FrameLayout implements Ui.InsetsAware {
         HomeActivity.I.popPane(this);
     }
 
-    /** Show without the slide-in, e.g. when Settings is rebuilt after a theme change. */
-    public Pane instantly() {
-        instant = true;
-        return this;
-    }
-
     public boolean isClosing() {
         return closing;
-    }
-
-    protected float springRatio() {
-        return 1f;
     }
 
     /** The column whose blocks rise in as the screen opens (none by default). */
@@ -207,14 +195,6 @@ public abstract class Pane extends FrameLayout implements Ui.InsetsAware {
     public void animateIn() {
         // a pane closed the instant it opened must not come back and get stuck on screen
         if (closing) return;
-        if (instant) {
-            instant = false;
-            setVisibility(VISIBLE);
-            show(1f);
-            announced = true;
-            onShown();
-            return;
-        }
         show(0f);
         setVisibility(VISIBLE);
         if (anim != null) anim.cancel();

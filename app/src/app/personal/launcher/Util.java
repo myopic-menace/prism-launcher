@@ -8,7 +8,6 @@ import android.view.View;
 import android.widget.Toast;
 
 import java.net.URI;
-import java.util.Locale;
 
 public final class Util {
     private Util() {}
@@ -36,12 +35,6 @@ public final class Util {
     public static boolean isNight(Context c) {
         return (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
-    }
-
-    /** Multiplies the alpha channel of a colour by f. */
-    public static int alpha(int color, float f) {
-        int a = Math.round(Color.alpha(color) * f);
-        return (color & 0x00ffffff) | (clampi(a, 0, 255) << 24);
     }
 
     public static int withAlpha(int color, int a) {
@@ -138,10 +131,6 @@ public final class Util {
             if (!Character.isLetter(tld.charAt(i))) return false;
         }
         return rest.indexOf('@') < 0;
-    }
-
-    public static String lower(String s) {
-        return s == null ? "" : s.toLowerCase(Locale.ROOT);
     }
 
     public static String ensureScheme(String url) {

@@ -81,8 +81,8 @@ public final class Rows {
         r.setPadding(Util.dp(c, p.disc ? IN_DP : 16), Util.dp(c, p.disc ? 12 : 8), Util.dp(c, p.disc ? IN_DP : 16), Util.dp(c, p.disc ? 12 : 8));
         if (glyph != 0) {
             // Duskfall: single-colour line icons with no tile behind them, everywhere
-            int bg = p.disc || p.night ? SKY_TILE : destructive ? Util.withAlpha(p.danger, 0x2E) : p.accentSoft;
-            int fg = destructive ? p.danger : p.disc || p.night ? p.text : p.accent;
+            int bg = SKY_TILE;
+            int fg = destructive ? p.danger : p.text;
             int size = p.disc ? 28 : 30;
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Util.dp(c, size), Util.dp(c, size));
             lp.rightMargin = Util.dp(c, 14);
@@ -140,39 +140,16 @@ public final class Rows {
     }
 
     public static View sectionHeader(Context c, Pal p, String t) {
-        if (p.disc) {
-            TextView v = Aurora.cardTitle(c, t);
-            // on the same left edge as the page title and the cards
-            v.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 8), Util.dp(c, Aurora.PAD_DP), Util.dp(c, 12));
-            heading(v);
-            return v;
-        }
-        TextView v = Ui.text(c, t.toUpperCase(), 12.5f, p.text3, Ui.semibold());
-        v.setLetterSpacing(0.04f);
-        v.setPadding(Util.dp(c, 32), Util.dp(c, 22), Util.dp(c, 16), Util.dp(c, 8));
+        TextView v = Aurora.cardTitle(c, t);
+        // on the same left edge as the page title and the cards
+        v.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 8), Util.dp(c, Aurora.PAD_DP), Util.dp(c, 12));
         heading(v);
         return v;
     }
 
-    /** Title case for headings ("App drawer" becomes "App Drawer"); small joining words stay lower case. */
-    static String titleCase(String s) {
-        if (s == null) return "";
-        String[] w = s.split(" ");
-        StringBuilder b = new StringBuilder();
-        for (int i = 0; i < w.length; i++) {
-            String x = w[i];
-            if (i > 0) b.append(' ');
-            if (x.isEmpty()) continue;
-            boolean small = i > 0 && (x.equals("and") || x.equals("or") || x.equals("of") || x.equals("to") || x.equals("in")
-                    || x.equals("on") || x.equals("the") || x.equals("a") || x.equals("for") || x.equals("with"));
-            b.append(small ? x : Character.toUpperCase(x.charAt(0)) + x.substring(1));
-        }
-        return b.toString();
-    }
-
     public static View footer(Context c, Pal p, String t) {
-        TextView v = Ui.text(c, t, p.disc ? 13f : 12.5f, p.text3, null);
-        v.setPadding(Util.dp(c, p.disc ? Aurora.PAD_DP : 32), Util.dp(c, 8), Util.dp(c, p.disc ? Aurora.PAD_DP : 24), Util.dp(c, 4));
+        TextView v = Ui.text(c, t, 13f, p.text3, null);
+        v.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 8), Util.dp(c, Aurora.PAD_DP), Util.dp(c, 4));
         v.setLineSpacing(0, 1.1f);
         return v;
     }
@@ -214,23 +191,20 @@ public final class Rows {
     }
 
     /**
-     * Rounded translucent container; dividers are added between children automatically. In the
-     * Aurora look (Open) there is no box: rows sit on the backdrop between full-width hairlines.
+     * Rounded translucent container; dividers are added between children automatically.
      */
     public static final class Group extends LinearLayout {
         private final Pal pal;
-        private final int dividerLeft;
 
         public Group(Context c, Pal p) {
             super(c);
             pal = p;
-            dividerLeft = 60;
             setOrientation(VERTICAL);
             // Duskfall: a raised card (22dp corners, shadow stack, diagonal sheen) with hairlines
             // between its rows; not clipped to its outline, so its shadows show
-            setBackground(p.disc ? Aurora.glass(c, Aurora.R_CARD) : Gfx.glassCard(c, p, 16f));
-            if (p.disc) setPadding(0, Util.dp(c, 4), 0, Util.dp(c, 4));
-            final float radius = p.disc ? Aurora.R_CARD : 16f;
+            setBackground(Aurora.glass(c, Aurora.R_CARD));
+            setPadding(0, Util.dp(c, 4), 0, Util.dp(c, 4));
+            final float radius = Aurora.R_CARD;
             setOutlineProvider(new android.view.ViewOutlineProvider() {
                 @Override
                 public void getOutline(View view, android.graphics.Outline o) {
@@ -245,7 +219,7 @@ public final class Rows {
         }
 
         public Group add(View v, boolean withIcon) {
-            if (getChildCount() > 0) addView(divider(getContext(), pal, pal.disc ? IN_DP : withIcon ? dividerLeft : 16));
+            if (getChildCount() > 0) addView(divider(getContext(), pal, IN_DP));
             addView(v, new LinearLayout.LayoutParams(-1, -2));
             return this;
         }
@@ -261,12 +235,10 @@ public final class Rows {
     /** Side margins for a group in this palette: Aurora's rows line up with its 24dp titles. */
     public static LinearLayout.LayoutParams groupLp(Context c, Pal p) {
         LinearLayout.LayoutParams lp = groupLp(c);
-        if (p.disc) {
-            // Duskfall: 20dp gutters and 20dp between cards
-            lp.leftMargin = Util.dp(c, Aurora.PAD_DP);
-            lp.rightMargin = Util.dp(c, Aurora.PAD_DP);
-            lp.bottomMargin = Util.dp(c, Aurora.GAP_DP);
-        }
+        // Duskfall: 20dp gutters and 20dp between cards
+        lp.leftMargin = Util.dp(c, Aurora.PAD_DP);
+        lp.rightMargin = Util.dp(c, Aurora.PAD_DP);
+        lp.bottomMargin = Util.dp(c, Aurora.GAP_DP);
         return lp;
     }
 
@@ -371,8 +343,7 @@ public final class Rows {
             LinearLayout r = Rows.row(c, p, glyph, title, sub, false);
             row = r;
             // Duskfall: the original 54 x 32 switch, white knob, periwinkle-to-lilac track when on
-            sw = new Ui.IosSwitch(c, on, p.disc ? p.accent : 0xFF34C759, p.disc ? 0x1AFFFFFF : Util.withAlpha(p.text, 0x30));
-            if (p.disc) sw.aurora();
+            sw = new Ui.IosSwitch(c, on);
             sw.setListener(l);
             addTrailing(r, sw);
             r.setOnClickListener(new OnClickListener() {
@@ -402,12 +373,12 @@ public final class Rows {
     static LinearLayout segRow(Context c, Pal p, String label, String[] opts, int sel, Choice ch) {
         LinearLayout r = new LinearLayout(c);
         r.setOrientation(LinearLayout.VERTICAL);
-        r.setPadding(Util.dp(c, p.disc ? IN_DP : 16), Util.dp(c, p.disc ? 14 : 12), Util.dp(c, p.disc ? IN_DP : 16), Util.dp(c, p.disc ? 6 : 12));
-        r.addView(Ui.text(c, label, p.disc ? 15f : 16f, p.text, p.disc ? Fonts.jost(400) : Ui.medium()));
+        r.setPadding(Util.dp(c, IN_DP), Util.dp(c, 14), Util.dp(c, IN_DP), Util.dp(c, 6));
+        r.addView(Ui.text(c, label, 15f, p.text, Fonts.jost(400)));
         Segmented sg = new Segmented(c, p, opts, sel, ch);
         sg.name = label;
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = Util.dp(c, p.disc ? 2 : 10);
+        lp.topMargin = Util.dp(c, 2);
         r.addView(sg, lp);
         return r;
     }
@@ -418,7 +389,6 @@ public final class Rows {
         private int selected;
         private float anim; // fractional selected position
         private final Choice listener;
-        private final Pal pal;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rf = new RectF();
         /** What is being chosen ("Columns"), for screen readers. */
@@ -430,7 +400,6 @@ public final class Rows {
             this.selected = selected;
             this.anim = selected;
             this.listener = l;
-            this.pal = p;
             setClickable(true);
         }
 
@@ -455,53 +424,37 @@ public final class Rows {
 
         public void select(int i) {
             selected = i;
-            android.animation.ValueAnimator va = android.animation.ValueAnimator.ofFloat(anim, i);
             // Duskfall: the underline slides to the choice, its length never changing; a quick
             // second tap retargets from wherever it is
-            if (pal.disc) {
-                fromX = lineX;
-                if (travel != null) travel.cancel();
-                if (!Moon.motion()) {
-                    anim = i;
-                    t = 1f;
-                    invalidate();
-                    return;
-                }
-                android.animation.ValueAnimator tv = android.animation.ValueAnimator.ofFloat(0f, 1f);
-                travel = tv;
-                tv.setDuration(Moon.TAB_MS);
-                tv.setInterpolator(Moon.FLOAT);
-                t = 0f;
+            fromX = lineX;
+            if (travel != null) travel.cancel();
+            if (!Moon.motion()) {
                 anim = i;
-                tv.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
-                    @Override
-                    public void onAnimationUpdate(android.animation.ValueAnimator a) {
-                        t = (Float) a.getAnimatedValue();
-                        invalidate();
-                    }
-                });
-                tv.start();
+                t = 1f;
+                invalidate();
                 return;
             }
-            va.setDuration(220);
-            va.setInterpolator(Moon.FLOAT);
-            va.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
+            android.animation.ValueAnimator tv = android.animation.ValueAnimator.ofFloat(0f, 1f);
+            travel = tv;
+            tv.setDuration(Moon.TAB_MS);
+            tv.setInterpolator(Moon.FLOAT);
+            t = 0f;
+            anim = i;
+            tv.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
                 @Override
                 public void onAnimationUpdate(android.animation.ValueAnimator a) {
-                    anim = (Float) a.getAnimatedValue();
+                    t = (Float) a.getAnimatedValue();
                     invalidate();
                 }
             });
-            va.start();
+            tv.start();
         }
 
         @Override
         protected void onMeasure(int w, int h) {
-            int width = MeasureSpec.getSize(w), height = Util.dp(getContext(), pal.disc ? 48 : 34);
-            if (pal.disc) {
-                textPx = fit(width);
-                height = Math.max(height, Math.round(textPx * 1.25f + Util.dpf(getContext(), 29f)));
-            }
+            int width = MeasureSpec.getSize(w), height = Util.dp(getContext(), 48);
+            textPx = fit(width);
+            height = Math.max(height, Math.round(textPx * 1.25f + Util.dpf(getContext(), 29f)));
             setMeasuredDimension(width, height);
         }
 
@@ -527,33 +480,7 @@ public final class Rows {
                     listener.onChoice(i);
                 }
             }
-            return super.onTouchEvent(e) || true;
-        }
-
-        @Override
-        protected void onDraw(Canvas c) {
-            if (pal.disc) {
-                drawOpen(c);
-                return;
-            }
-            float w = getWidth(), h = getHeight();
-            float pad = Util.dpf(getContext(), 2.5f);
-            paint.setColor(pal.field);
-            paint.setStyle(Paint.Style.FILL);
-            rf.set(0, 0, w, h);
-            c.drawRoundRect(rf, h / 2f, h / 2f, paint);
-            float sw = (w - 2 * pad) / labels.length;
-            paint.setColor(pal.disc ? pal.accent : pal.night ? 0x66FFFFFF : 0xFFFFFFFF);
-            rf.set(pad + anim * sw, pad, pad + (anim + 1) * sw, h - pad);
-            c.drawRoundRect(rf, h / 2f, h / 2f, paint);
-            paint.setTextAlign(Paint.Align.CENTER);
-            paint.setTextSize(Util.dpf(getContext(), 13.5f));
-            paint.setTypeface(Ui.semibold());
-            for (int i = 0; i < labels.length; i++) {
-                float t = Util.clamp(1f - Math.abs(anim - i), 0f, 1f);
-                paint.setColor(Util.mix(pal.text2, pal.disc ? pal.onAccent : pal.night ? 0xFFFFFFFF : 0xFF000000, t));
-                c.drawText(labels[i], pad + sw * (i + 0.5f), h / 2f + Util.dpf(getContext(), 4.7f), paint);
-            }
+            return true;
         }
 
         /** Travel, 0 to 1; the underline's centre where it started from and where it is now. */
@@ -567,7 +494,8 @@ public final class Rows {
          * colour, the others secondary) over a 3dp gradient underline that slides to the choice
          * at a constant length. No pill, no chosen tile, nothing shifts.
          */
-        private void drawOpen(Canvas c) {
+        @Override
+        protected void onDraw(Canvas c) {
             Context ctx = getContext();
             float w = getWidth(), h = getHeight();
             paint.setShader(null);
@@ -609,12 +537,10 @@ public final class Rows {
             void onStop(int v);
         }
 
-        private android.graphics.Shader fillShader, auroraShader;
+        private android.graphics.Shader fill;
         private float shX0 = -1, shX1 = -1;
-        private String shSig;
         private final int min, max;
         private int value, startValue;
-        private final Pal pal;
         private Listener listener;
         /** What it sets and in what unit, for screen readers. */
         String name, unit = "";
@@ -626,7 +552,6 @@ public final class Rows {
             this.min = min;
             this.max = max;
             this.value = value;
-            this.pal = p;
             setClickable(true);
         }
 
@@ -662,7 +587,7 @@ public final class Rows {
 
         @Override
         protected void onMeasure(int w, int h) {
-            setMeasuredDimension(MeasureSpec.getSize(w), Util.dp(getContext(), pal.disc ? 44 : 34));
+            setMeasuredDimension(MeasureSpec.getSize(w), Util.dp(getContext(), 44));
         }
 
         private int valueAt(float x) {
@@ -701,43 +626,19 @@ public final class Rows {
         protected void onDraw(Canvas c) {
             float pad = Util.dpf(getContext(), 14f);
             float cy = getHeight() / 2f;
-            float th = Util.dpf(getContext(), 4f);
             float x0 = pad, x1 = getWidth() - pad;
             float t = (value - min) / (float) Math.max(1, max - min);
             float x = x0 + (x1 - x0) * t;
-            if (pal.disc) {
-                // Duskfall: the original slider, a 6dp track filled with the gradient only before the white thumb
-                float ah = Util.dpf(getContext(), 6f);
-                if (auroraShader == null || shX0 != x0 || shX1 != x1) {
-                    shX0 = x0;
-                    shX1 = x1;
-                    auroraShader = Aurora.thick(x0, x1);
-                }
-                rf.set(x0, cy - ah / 2, x1, cy + ah / 2);
-                Aurora.bar(getContext(), c, paint, rf, x, auroraShader);
-                Aurora.knob(getContext(), c, paint, x, cy);
-                return;
-            }
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(pal.field);
-            rf.set(x0, cy - th / 2, x1, cy + th / 2);
-            c.drawRoundRect(rf, th, th, paint);
-            paint.setColor(pal.accent);
-            if (fillShader == null ? Gfx.gradientOn() : (shX0 != x0 || shX1 != x1 || !Tint.signature().equals(shSig) || !Gfx.gradientOn())) {
+            // Duskfall: the original slider, a 6dp track filled with the gradient only before the white thumb
+            float ah = Util.dpf(getContext(), 6f);
+            if (fill == null || shX0 != x0 || shX1 != x1) {
                 shX0 = x0;
                 shX1 = x1;
-                shSig = Tint.signature();
-                fillShader = Gfx.accentShader(pal, x0, x1);
+                fill = Aurora.thick(x0, x1);
             }
-            paint.setShader(fillShader);
-            rf.set(x0, cy - th / 2, x, cy + th / 2);
-            c.drawRoundRect(rf, th, th, paint);
-            paint.setShader(null);
-            float r = Util.dpf(getContext(), 11f);
-            paint.setColor(0x33000000);
-            c.drawCircle(x, cy + Util.dpf(getContext(), 1.2f), r + 1, paint);
-            paint.setColor(0xFFFFFFFF);
-            c.drawCircle(x, cy, r, paint);
+            rf.set(x0, cy - ah / 2, x1, cy + ah / 2);
+            Aurora.bar(getContext(), c, paint, rf, x, fill);
+            Aurora.knob(getContext(), c, paint, x, cy);
         }
     }
 
@@ -746,12 +647,12 @@ public final class Rows {
             final Slider.Listener l) {
         LinearLayout r = new LinearLayout(c);
         r.setOrientation(LinearLayout.VERTICAL);
-        r.setPadding(Util.dp(c, p.disc ? IN_DP : 16), Util.dp(c, p.disc ? 14 : 12), Util.dp(c, p.disc ? IN_DP : 16), Util.dp(c, 6));
+        r.setPadding(Util.dp(c, IN_DP), Util.dp(c, 14), Util.dp(c, IN_DP), Util.dp(c, 6));
         LinearLayout top = new LinearLayout(c);
         top.setOrientation(LinearLayout.HORIZONTAL);
-        top.addView(Ui.text(c, title, p.disc ? 15f : 16f, p.text, p.disc ? Fonts.jost(400) : Ui.medium()), new LinearLayout.LayoutParams(0, -2, 1f));
+        top.addView(Ui.text(c, title, 15f, p.text, Fonts.jost(400)), new LinearLayout.LayoutParams(0, -2, 1f));
         final TextView val = Ui.text(c, value + unit, 15f, p.text2, null);
-        if (p.disc) val.setFontFeatureSettings("tnum");
+        val.setFontFeatureSettings("tnum");
         top.addView(val);
         r.addView(top, new LinearLayout.LayoutParams(-1, -2));
         Slider sl = new Slider(c, p, min, max, value);
@@ -769,7 +670,7 @@ public final class Rows {
                 l.onStop(v);
             }
         });
-        r.addView(sl, trackLp(c, p.disc ? 44 : 34));
+        r.addView(sl, trackLp(c, 44));
         return r;
     }
 

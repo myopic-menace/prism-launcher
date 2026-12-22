@@ -31,7 +31,6 @@ public class AppIconView extends View {
     /** Icon depth (Home only): the tile and glyph drawn separately, the glyph shifting with tilt. */
     private boolean depth;
     private IconStore.Layers layers;
-    private boolean layersAsked;
     private String label = "";
     private boolean showLabel = true;
     private boolean glass;
@@ -176,8 +175,7 @@ public class AppIconView extends View {
 
     private boolean depthOn() {
         // an engraved glyph is cut into the glass, so it doesn't float
-        return depth && LauncherApp.I.prefs.depth() && LauncherApp.I.prefs.tilt() && IconStore.layered()
-                && LauncherApp.I.prefs.glassLook() != IconStore.LOOK_ENGRAVED;
+        return depth && LauncherApp.I.prefs.depth() && LauncherApp.I.prefs.tilt() && IconStore.layered();
     }
 
     private final IconStore.LayersReady layersReady = new IconStore.LayersReady() {
@@ -193,11 +191,9 @@ public class AppIconView extends View {
 
     private void askLayers() {
         layers = null;
-        layersAsked = false;
         if (entry == null || !depthOn()) return;
         layers = LauncherApp.I.icons.cachedLayers(entry, form());
         if (layers == null) {
-            layersAsked = true;
             LauncherApp.I.icons.requestLayers(entry, form(), layersReady);
         }
     }
@@ -662,16 +658,12 @@ public class AppIconView extends View {
         float w;
         int[] cols;
         float[] pos = null;
-        if (look == IconStore.LOOK_HOLO || look == IconStore.LOOK_PRISM) {
-            w = sz * 0.9f;
-            cols = new int[]{0x00FF4F7A, 0xB8FF4F7A, 0xB8FFD54A, 0xB86BFF9A, 0xB84AE3FF, 0xB86A7BFF, 0xB8E56BFF, 0x00E56BFF};
-            bodyK = look == IconStore.LOOK_HOLO ? 0.6f : 0.22f;
-        } else if (look == IconStore.LOOK_CHROME) {
+        if (look == IconStore.LOOK_CHROME) {
             w = sz * 0.45f;
             cols = new int[]{0x00FFFFFF, 0x40FFFFFF, 0xFFFFFFFF, 0x30FFFFFF, 0x00FFFFFF, 0x8CFFFFFF, 0x00FFFFFF};
             pos = new float[]{0f, 0.28f, 0.40f, 0.50f, 0.62f, 0.74f, 0.9f};
             bodyK = 0.65f;
-        } else if (look == IconStore.LOOK_NEON || look == IconStore.LOOK_HUD) {
+        } else if (look == IconStore.LOOK_NEON) {
             int a = Tint.start(), b = Tint.end();
             w = sz * 0.55f;
             cols = new int[]{Util.withAlpha(a, 0), Util.withAlpha(a, 0xC0), 0xF0FFFFFF, Util.withAlpha(b, 0xC0), Util.withAlpha(b, 0)};
@@ -680,7 +672,7 @@ public class AppIconView extends View {
             w = sz * 0.6f;
             int warm = Util.mix(0xFFFFFFFF, Tint.start(), 0.18f);
             cols = new int[]{0x00FFFFFF, Util.withAlpha(warm, 0x55), 0xE6FFFFFF, Util.withAlpha(warm, 0x55), 0x00FFFFFF};
-            bodyK = IconStore.glassGlyphLook(look) || look == IconStore.LOOK_FLOATING ? 0.5f : 0.32f;
+            bodyK = IconStore.glassGlyphLook(look) ? 0.5f : 0.32f;
         }
         band = new LinearGradient(-w, 0, w, 0, cols, pos, Shader.TileMode.CLAMP);
         shPaint.setShader(band);

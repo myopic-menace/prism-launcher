@@ -2,7 +2,6 @@ package app.personal.launcher;
 
 import android.app.Activity;
 import android.graphics.Insets;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.Gravity;
@@ -69,19 +68,10 @@ public class QuickNoteActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setClickable(true); // taps inside don't reach root
-        if (pal.disc) {
-            box.setBackground(Aurora.panel(this, Util.dpf(this, Aurora.R_CARD), false)); // Duskfall's raised surface over the blurred app behind
-        } else {
-            GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(Util.dpf(this, Aurora.R_CARD));
-            bg.setColor(Util.withAlpha(pal.surface, 0xF5));
-            bg.setStroke(Math.max(1, Util.dp(this, 1)), pal.divider);
-            box.setBackground(bg);
-        }
+        box.setBackground(Aurora.panel(this, Util.dpf(this, Aurora.R_CARD), false)); // Duskfall's raised surface over the blurred app behind
         box.setPadding(Util.dp(this, 18), Util.dp(this, 16), Util.dp(this, 18), Util.dp(this, 18));
-        if (!pal.disc) box.setElevation(Util.dpf(this, 12)); // the raised surface draws its own shadow
 
-        TextView title = pal.disc ? Aurora.label(this, "Quick note") : Ui.text(this, "Quick note", 13f, pal.text2, Ui.semibold());
+        TextView title = Aurora.label(this, "Quick note");
         title.setPadding(0, 0, 0, Util.dp(this, 10));
         box.addView(title);
 
@@ -150,7 +140,7 @@ public class QuickNoteActivity extends Activity {
         bl.setMargins(m, up, m, up);
         root.addView(box, bl);
         setContentView(root);
-        if (pal.disc) Aurora.fonts(root);
+        Aurora.fonts(root);
         field.requestFocus();
         box.setAlpha(0f);
         box.setTranslationY(Util.dpf(this, 24));

@@ -8,7 +8,6 @@ import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -154,7 +153,4 @@ public final class Prompts {
         return s;
     }
 
-    public static FrameLayout.LayoutParams fl(int w, int h) {
-        return new FrameLayout.LayoutParams(w, h);
-    }
 }

@@ -3,7 +3,6 @@ package app.personal.launcher;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
-import android.net.Uri;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
@@ -38,7 +37,6 @@ public class SettingsView extends ListPane {
 
     /** Whether this view shows the named part of Settings. */
     private boolean shows(String name) {
-        if (!pal.disc) return true;
         return name.equals(page);
     }
 
@@ -145,41 +143,30 @@ public class SettingsView extends ListPane {
         LinearLayout grid = new LinearLayout(c);
         grid.setOrientation(LinearLayout.VERTICAL);
         grid.setPadding(Util.dp(c, 16), Util.dp(c, 4), Util.dp(c, 16), Util.dp(c, 4));
-        if (pal.disc) grid.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 4), Util.dp(c, Aurora.PAD_DP), Util.dp(c, 8));
+        grid.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 4), Util.dp(c, Aurora.PAD_DP), Util.dp(c, 8));
         LinearLayout row = null;
         for (int i = 0; i < PAGES.length; i++) {
             if (i % 2 == 0) {
                 row = new LinearLayout(c);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);
-                if (i > 0) rl.topMargin = Util.dp(c, pal.disc ? Aurora.GAP_DP : 10);
+                if (i > 0) rl.topMargin = Util.dp(c, Aurora.GAP_DP);
                 grid.addView(row, rl);
             }
             final String name = PAGES[i][0];
             LinearLayout t = new LinearLayout(c);
             t.setOrientation(LinearLayout.VERTICAL);
             t.setPadding(Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 15));
-            if (pal.disc) {
-                // Moonglass (Settings A): a glass tile with the icon and the name, nothing else
-                t.setPadding(Util.dp(c, 20), Util.dp(c, 18), Util.dp(c, 12), Util.dp(c, 18));
-                t.setBackground(Aurora.glass(c, Aurora.R_CARD));
-                LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(Util.dp(c, 26), Util.dp(c, 26));
-                gl.leftMargin = -Util.dp(c, 5); // the glyph's own edge sits over the first letter of the name
-                t.addView(new Rows.Tile(c, PAGE_GLYPHS[i], 0, pal.accent), gl);
-            } else {
-                t.setBackground(new GlassDrawable(0xFF1F2B42, pal.cardStroke, Util.dpf(c, 1f), Util.dpf(c, 14f)));
-                t.addView(new Rows.Tile(c, PAGE_GLYPHS[i], pal.accentSoft, pal.accent), new LinearLayout.LayoutParams(Util.dp(c, 30), Util.dp(c, 30)));
-            }
-            TextView n = Ui.text(c, name, 15f, pal.text, pal.disc ? Fonts.bai(600) : Ui.semibold());
-            n.setPadding(0, Util.dp(c, pal.disc ? 14 : 9), 0, 0);
+            // Moonglass (Settings A): a glass tile with the icon and the name, nothing else
+            t.setPadding(Util.dp(c, 20), Util.dp(c, 18), Util.dp(c, 12), Util.dp(c, 18));
+            t.setBackground(Aurora.glass(c, Aurora.R_CARD));
+            LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(Util.dp(c, 26), Util.dp(c, 26));
+            gl.leftMargin = -Util.dp(c, 5); // the glyph's own edge sits over the first letter of the name
+            t.addView(new Rows.Tile(c, PAGE_GLYPHS[i], 0, pal.accent), gl);
+            TextView n = Ui.text(c, name, 15f, pal.text, Fonts.bai(600));
+            n.setPadding(0, Util.dp(c, 14), 0, 0);
             t.addView(n);
-            if (!pal.disc) {
-                TextView d = Ui.ellipsized(c, PAGES[i][1], 13f, pal.text2, null, 2);
-                d.setPadding(0, Util.dp(c, 2), 0, 0);
-                t.addView(d);
-            } else {
-                t.setContentDescription(name + ". " + PAGES[i][1]);
-            }
+            t.setContentDescription(name + ". " + PAGES[i][1]);
             t.setClickable(true);
             Rows.dim(t);
             t.setOnClickListener(new View.OnClickListener() {
@@ -189,7 +176,7 @@ public class SettingsView extends ListPane {
                 }
             });
             LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, -1, 1f);
-            if (i % 2 == 1) tl.leftMargin = Util.dp(c, pal.disc ? Aurora.GAP_DP : 10);
+            if (i % 2 == 1) tl.leftMargin = Util.dp(c, Aurora.GAP_DP);
             row.addView(t, tl);
         }
         return grid;
@@ -201,7 +188,7 @@ public class SettingsView extends ListPane {
         final HomeActivity act = HomeActivity.I;
 
         // ---------------------------------------------------------- Aurora: tiles that open each page
-        if (pal.disc && page == null) body.addView(pageTiles(c));
+        if (page == null) body.addView(pageTiles(c));
 
         // ---------------------------------------------------------- icons
         if (shows("Icons")) {
@@ -213,7 +200,7 @@ public class SettingsView extends ListPane {
                 LinearLayout card = styleCard(mode);
                 styleCards[i] = card;
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
-                int edge = pal.disc ? Aurora.PAD_DP : 16;
+                int edge = Aurora.PAD_DP;
                 lp.leftMargin = Util.dp(c, i == 0 ? edge : 5);
                 lp.rightMargin = Util.dp(c, i == 2 ? edge : 5);
                 styles.addView(card, lp);
@@ -292,7 +279,6 @@ public class SettingsView extends ListPane {
             body.addView(section(c, "Home screen"));
             Rows.Group hg = new Rows.Group(c, pal);
             // Duskfall has one palette and no theme picker, and its backdrop has no glow, so the
-            // Moonglass Theme and Sky glow settings are gone (the saved choices stay, unused)
             // 5.0: the clock is a widget now (Add widget › Clock), so it has no switch here
             hg.add(new Rows.SwitchRow(c, pal, Glyphs.TILT, "Tilt-reactive glass", "Light moves across glass as you tilt the phone",
                     p.getBool("tilt_glass", true), new Ui.IosSwitch.Listener() {
@@ -783,13 +769,9 @@ public class SettingsView extends ListPane {
     private android.graphics.drawable.Drawable styleBg(int mode) {
         Context c = getContext();
         boolean sel = LauncherApp.I.prefs.iconMode() == mode;
-        if (pal.disc) {
-            // Aurora: open choices; the chosen one gets a teal ring and a faint teal wash, like a lit toggle
-            return Gfx.stroked(sel ? pal.accentSoft : 0, sel ? pal.accent : 0x1FFFFFFF,
-                    sel ? Util.dpf(c, 1.5f) : Util.dpf(c, 1f), Util.dpf(c, Aurora.R_CARD));
-        }
-        return Gfx.stroked(sel ? pal.accentSoft : pal.card, sel ? pal.accent : pal.cardStroke,
-                sel ? Util.dpf(c, 2f) : Util.dpf(c, 0.8f), Util.dpf(c, 18f));
+        // Aurora: open choices; the chosen one gets a teal ring and a faint teal wash, like a lit toggle
+        return Gfx.stroked(sel ? pal.accentSoft : 0, sel ? pal.accent : 0x1FFFFFFF,
+                sel ? Util.dpf(c, 1.5f) : Util.dpf(c, 1f), Util.dpf(c, Aurora.R_CARD));
     }
 
     private LinearLayout styleCard(int mode) {
@@ -952,8 +934,6 @@ public class SettingsView extends ListPane {
 
     /** A setting to scroll to and highlight once the pane is open (from search). */
     String pendingFocus;
-    /** Scroll position to return to after the activity is recreated from Settings (theme, Glow). */
-    int restoreScrollY = -1;
     private View hiddenRow, foldersRow, feedsRow;
     private Rows.SwitchRow noteBarRow;
 
@@ -963,16 +943,6 @@ public class SettingsView extends ListPane {
         if (pendingFocus != null) {
             focusOn(pendingFocus);
             pendingFocus = null;
-        }
-        if (restoreScrollY >= 0) {
-            final int y = restoreScrollY;
-            restoreScrollY = -1;
-            scroll.post(new Runnable() {
-                @Override
-                public void run() {
-                    scroll.scrollTo(0, y);
-                }
-            });
         }
     }
 

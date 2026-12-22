@@ -37,27 +37,17 @@ final class Aurora {
     static final int SUB = 0xFFAEB6CC, MUTE = 0xFFAEB6CC, LABEL = 0xFFAEB6CC;
     /** The backdrop: top, middle (at 55%) and bottom. */
     static final int SKY_TOP = 0xFF04091A, SKY_MID = 0xFF141F38, SKY = 0xFF000103;
-    /** Raised surface fill over the backdrop (#050810 at 38%), and the sheet's denser fill. */
-    static final int GLASS_TOP = Raised.FILL, GLASS_BOTTOM = Raised.FILL, SHEET_FILL = 0xF5090D19;
-    /** Kept for older callers: Duskfall has no glows or stars. */
-    static final int GLOW_1 = 0, GLOW_2 = 0, STAR_RGB = 0xFFFFFF;
-
-    /** Switching palettes is gone (Duskfall has one); kept as a no-op for older callers. */
-    static void use(int pal) {
-    }
-
-    static int palette() {
-        return 0;
-    }
+    /** The sheet's dense fill. */
+    static final int SHEET_FILL = 0xF5090D19;
 
     // ------------------------------------------------------------------ fixed tokens
 
     /** Content and headlines (#F4F6FA). */
     static final int TITLE = 0xFFF4F6FA, TEXT = 0xFFF4F6FA;
     /** Status colours, for status only and always with text or shape: good, close, behind or error. */
-    static final int OK = 0xFF9FFFE6, NEAR = 0xFFC3D4FF, LOW = 0xFFFFB0C8;
+    static final int OK = 0xFF9FFFE6, LOW = 0xFFFFB0C8;
     /** Hairline between rows (white 10%); a faint edge for small controls (white 12.5%). */
-    static final int LINE = 0x1AFFFFFF, EDGE = 0x20FFFFFF, TOPLINE = 0x00FFFFFF, INNER = 0x00FFFFFF;
+    static final int LINE = 0x1AFFFFFF, EDGE = 0x20FFFFFF;
     /** A surface where nothing can be blurred behind it (#0A0E18). */
     static final int GLASS_SOLID = Raised.SOLID;
     /** The empty part of a slider, progress bar or off switch (white 16%). */
@@ -65,7 +55,7 @@ final class Aurora {
     /** Screen gutters, and the padding and gap of cards. */
     static final int PAD_DP = 20, GAP_DP = 20;
     /** Corners: cards, bars and sheet tops 22dp, buttons fully round (Duskfall 2.1), fields, chips and tiles 12dp, reading pages 14dp (they keep their 1.1 look), checkboxes 7dp. */
-    static final float R_PILL = 999f, R_CARD = 22f, R_NAV = 22f, R_READ = 14f, R_SHEET = 22f, R_BTN = 12f, R_CHECK = 7f, INNER_DP = 6f;
+    static final float R_PILL = 999f, R_CARD = 22f, R_NAV = 22f, R_READ = 14f, R_SHEET = 22f, R_BTN = 12f;
     /** Button and list row heights. */
     static final int BTN_DP = 54, ROW_DP = 58;
 
@@ -179,11 +169,6 @@ final class Aurora {
 
     /** A raised card on Prism's own screens (see {@link Raised}). */
     static Drawable glass(Context c, float radiusDp) {
-        return Raised.card(c, radiusDp);
-    }
-
-    /** The same: Duskfall has no glare, so every raised surface is still. */
-    static Drawable stillGlass(Context c, float radiusDp) {
         return Raised.card(c, radiusDp);
     }
 

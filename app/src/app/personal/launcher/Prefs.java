@@ -101,10 +101,6 @@ public final class Prefs {
     public int iconMode() { return iconMode; }
     public void setIconMode(int m) { iconMode = m; sp.edit().putInt("icon_mode", m).apply(); }
 
-    /** The Moonglass palette: Selenite (default), Moonstone or Holo (Settings › Home Screen › Theme). */
-    public int palette() { return Math.max(0, Math.min(2, sp.getInt("palette", PAL_SELENITE))); }
-    public void setPalette(int t) { sp.edit().putInt("palette", t).apply(); }
-
     public boolean clockHeader() { return sp.getBoolean("clock_header", true); }
     public void setClockHeader(boolean b) { sp.edit().putBoolean("clock_header", b).apply(); }
 
@@ -128,18 +124,6 @@ public final class Prefs {
     public boolean drawerWheel() { return sp.getBoolean("drawer_wheel", false); }
     public void setDrawerWheel(boolean b) { sp.edit().putBoolean("drawer_wheel", b).apply(); }
 
-    /**
-     * Glass and Material You icons use one neutral tile for every app, extracting the glyph from
-     * tile-style icons. Always on since 5.2.1 (it was a switch, Uniform tiles).
-     */
-    public boolean uniformIcons() { return true; }
-    /** Glass tiles with every glyph drawn in the accent colour. Always on since 5.2.1 (was Tinted glyphs). */
-    public boolean glassTint() { return true; }
-    /** Noctilucent Glow behind Prism's own screens (dark mode only). */
-    public boolean glow() { return sp.getBoolean("glow", true); }
-    public void setGlow(boolean b) { sp.edit().putBoolean("glow", b).apply(); }
-    /** Tinted glyphs blend the accent into a second hue. Always on since 5.2.1 (was Gradient glyphs). */
-    public boolean glassGradient() { return true; }
     // glyph colours (see Tint)
     public int glyphHueA() { return sp.getInt("glyph_hue_a", -1); }
     public int glyphHueB() { return sp.getInt("glyph_hue_b", -1); }
@@ -225,8 +209,6 @@ public final class Prefs {
     }
     /** The drawer groups apps into categories with chips (off: one grid of all apps). */
     public boolean drawerCategories() { return sp.getBoolean("drawer_categories", true); }
-    /** The aurora glows behind the feed, drawer and search drift slowly (off: they stay still). */
-    public boolean auroraMotion() { return sp.getBoolean("aurora_motion", true); }
     /** Drawer rows rise in a short wave as it opens. */
     public boolean drawerWave() { return sp.getBoolean("drawer_wave", true); }
     /** Tilt shimmer strength, 0 (off) to 100: a band of light sweeps the icons as the phone moves. */

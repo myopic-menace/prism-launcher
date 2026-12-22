@@ -43,11 +43,6 @@ final class Customize {
         drawings = null;
     }
 
-    static synchronized String label(AppEntry key) {
-        load();
-        return labels.optString(own(labels, key), null);
-    }
-
     /**
      * The key {@code e}'s setting is stored under in {@code map}: its own, or, for an app in the private
      * space or a work profile that has none of its own, the same app's in the main profile. So the

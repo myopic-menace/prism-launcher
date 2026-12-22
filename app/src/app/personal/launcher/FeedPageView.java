@@ -3,7 +3,6 @@ package app.personal.launcher;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Rect;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -42,25 +41,19 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
     private float pull;
     private float lastY;
     private boolean pulling;
-    private int insetTop, insetBottom;
     private static long lastAuto;
     private boolean attached;
 
     private static final String[] FILTERS = {"Unread", "All", "Saved"};
-    /** The Moonglass sky behind the feed. */
-    private AuroraSky sky;
 
     public FeedPageView(Context c) {
         super(c);
         act = HomeActivity.I;
         // Prism's own screen: Northlight in dark mode (same look as Settings), the user's theme otherwise
         pal = Pal.pane(c);
-        // Moonglass: the night sky; it only moves while the feed is the page on screen
-        if (pal.disc) setBackground(sky = new AuroraSky(c, pal.glow, true));
-        else if (pal.night) setBackground(new Gfx.Orbs(c, 0xF2090C13, Gfx.gradA(pal), Gfx.gradB(pal)).drift());
-        else setBackgroundColor(pal.surface);
+        setBackground(new AuroraSky());
 
-        if (pal.disc) Aurora.fonts(this);
+        Aurora.fonts(this);
         column = new LinearLayout(c);
         column.setOrientation(LinearLayout.VERTICAL);
         addView(column, new FrameLayout.LayoutParams(-1, -1));
@@ -69,13 +62,13 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 6), Util.dp(c, 8), 0);
-        title = pal.disc ? Aurora.title(c, "Feed", 24f) : Ui.text(c, "Feed", 32f, pal.text, Ui.bold());
+        title = Aurora.title(c, "Feed", 24f);
         title.setSingleLine(true);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         title.setGravity(Gravity.CENTER_VERTICAL);
         Rows.heading(title);
         // what you search for shows here, in smaller letters: the row keeps its height
-        title.setTextSize(pal.disc ? 24f : 32f);
+        title.setTextSize(24f);
         title.setMinHeight(title.getLineHeight());
         countV = Ui.text(c, "", 12.5f, pal.accent, Ui.medium());
         LinearLayout titleCol = new LinearLayout(c);
@@ -286,8 +279,8 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
     private void setQuery(String q) {
         query = q;
         String tt = query.length() == 0 ? "Feed" : "“" + query + "”";
-        title.setText(pal.disc ? tt.toUpperCase(java.util.Locale.ROOT) : tt);
-        title.setTextSize(pal.disc ? (query.length() == 0 ? 24f : 18f) : (query.length() == 0 ? 32f : 24f));
+        title.setText(tt.toUpperCase(java.util.Locale.ROOT));
+        title.setTextSize(query.length() == 0 ? 24f : 18f);
         searchBtn.set(query.length() == 0 ? Glyphs.SEARCH : Glyphs.CLOSE, false);
         searchBtn.setContentDescription(query.length() == 0 ? "Search articles" : "Clear search");
         list.setSelection(0);
@@ -318,8 +311,6 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
 
     @Override
     public void onInsets(int top, int bottom, int left, int right, int ime) {
-        insetTop = top;
-        insetBottom = bottom;
         column.setPadding(left, top, right, 0);
         list.setPadding(0, Util.dp(getContext(), 4), 0, bottom + Util.dp(getContext(), 48));
     }
@@ -328,14 +319,7 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
     /** Known from the last load, so the arrival check needn't query on the UI thread. */
     private boolean hasFeeds;
 
-    /** Whether the feed was the page on screen at the last settle. */
-    private boolean settledOn;
-
     public void onSettled(boolean visible) {
-        if (sky != null) sky.setActive(visible);
-        // arriving on the feed: the glare passes once across its cards (not on every small drag)
-        if (visible && !settledOn) Moon.arrived();
-        settledOn = visible;
         if (!visible) {
             // articles read during the last visit drop out of Unread the next time you come back
             if (FeedDb.clearKept()) staleKept = true;
@@ -438,7 +422,6 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
     }
 
     private void buildChips(List<Feed> feeds, List<String> cats) {
-        Context c = getContext();
         chips.removeAllViews();
         String scope = LauncherApp.I.prefs.getString("feed_scope", "");
         boolean feedGone = false;
@@ -462,7 +445,7 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
 
     private void addChip(String label, final String scope, boolean selected, final boolean muted) {
         Context c = getContext();
-        int fg = pal.disc ? (selected ? pal.onAccent : (muted ? pal.text3 : pal.text)) : (selected ? pal.onAccent : (muted ? pal.text3 : pal.text));
+        int fg = selected ? pal.onAccent : muted ? pal.text3 : pal.text;
         TextView t = Ui.ellipsized(c, label, 14f, fg, Ui.medium(), 1);
         t.setMaxWidth(Util.dp(c, 180));
         if (muted) {
@@ -471,20 +454,17 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
             t.setContentDescription(label + ", muted in All");
         }
         t.setPadding(Util.dp(c, 16), Util.dp(c, 7), Util.dp(c, 16), Util.dp(c, 7));
-        if (pal.disc) {
-            // Duskfall chips: 12dp corners, a quiet white-6% fill; the chosen one carries the gradient
-            // (an active marker) with dark ink on it
-            t.setMinHeight(Util.dp(c, 44));
-            t.setGravity(Gravity.CENTER_VERTICAL);
-            t.setSelected(selected);
-            if (!muted) t.setTypeface(Fonts.bai(selected ? 600 : 500));
-            t.setBackground(selected ? Aurora.stillFill(Util.dpf(c, Aurora.R_BTN)) : Aurora.chipOff(c));
-        } else t.setBackground(selected ? Gfx.accentPill(c, pal) : Gfx.pill(c, pal.field));
+        // Duskfall chips: 12dp corners, a quiet white-6% fill; the chosen one carries the gradient
+        // (an active marker) with dark ink on it
+        t.setMinHeight(Util.dp(c, 44));
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setSelected(selected);
+        if (!muted) t.setTypeface(Fonts.bai(selected ? 600 : 500));
+        t.setBackground(selected ? Aurora.stillFill(Util.dpf(c, Aurora.R_BTN)) : Aurora.chipOff(c));
         t.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
                 Util.tick(v);
-                if (pal.disc && !selected) Moon.spark(v, v.getHeight() / 2f);
                 LauncherApp.I.prefs.putString("feed_scope", scope);
                 FeedDb.clearKept();
                 list.setSelection(0);
@@ -939,7 +919,6 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
             if (convert == null) {
                 Context c = parent.getContext();
                 FrameLayout wrap = new FrameLayout(c);
-                if (!pal.disc) wrap.setPadding(Util.dp(c, 12), Util.dp(c, 5), Util.dp(c, 12), Util.dp(c, 5));
                 card = new Card(c, getItemViewType(i) == 1);
                 wrap.addView(card, new FrameLayout.LayoutParams(-1, -2));
                 wrap.setTag(card);
@@ -948,7 +927,7 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
                 card = (Card) convert.getTag();
             }
             card.bind(items.get(i));
-            if (pal.disc) card.place(i == 0, i == items.size() - 1);
+            card.place(i == 0, i == items.size() - 1);
             return convert;
         }
     }
@@ -972,20 +951,13 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
             super(c);
             this.hero = hero;
             setOrientation(hero ? VERTICAL : HORIZONTAL);
-            if (pal.disc) {
-                // all the articles on one card, a line between them, the picture on the right
-                setBackground(surface = Raised.card(c, Aurora.R_CARD));
-                setPadding(Util.dp(c, 20), Util.dp(c, 18), Util.dp(c, 20), Util.dp(c, 18));
-            } else setBackground(new GlassDrawable(pal.night ? 0x14FFFFFF : pal.card, pal.night ? 0x29FFFFFF : pal.cardStroke,
-                    Util.dpf(c, 0.8f), Util.dpf(c, hero ? 22f : 18f)));
-            if (!pal.disc) {
-                if (hero) setPadding(Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 14));
-                else setPadding(Util.dp(c, 12), Util.dp(c, 12), Util.dp(c, 12), Util.dp(c, 12));
-            }
+            // all the articles on one card, a line between them, the picture on the right
+            setBackground(surface = Raised.card(c, Aurora.R_CARD));
+            setPadding(Util.dp(c, 20), Util.dp(c, 18), Util.dp(c, 20), Util.dp(c, 18));
             textCol = new LinearLayout(c);
             textCol.setOrientation(VERTICAL);
             metaV = Ui.ellipsized(c, "", hero ? 12f : 11.5f, pal.text3, Ui.medium(), 1);
-            titleV = Ui.ellipsized(c, "", hero ? 18f : (pal.disc ? 15.5f : 14.5f), pal.text, Ui.semibold(), (hero ? 3 : 2) + (Ui.bigText(c) ? 2 : 0));
+            titleV = Ui.ellipsized(c, "", hero ? 18f : 15.5f, pal.text, Ui.semibold(), (hero ? 3 : 2) + (Ui.bigText(c) ? 2 : 0));
             titleV.setLineSpacing(0, 1.08f);
             summaryV = Ui.ellipsized(c, "", 13.5f, pal.text2, null, 2);
             if (hero) {
@@ -1023,7 +995,7 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
                 addView(textCol, new LinearLayout.LayoutParams(-1, -2));
             } else {
                 addView(textCol, new LinearLayout.LayoutParams(0, -2, 1f));
-                int ts = Util.dp(c, pal.disc ? 64 : 60);
+                int ts = Util.dp(c, 64);
                 LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(ts, ts);
                 il.leftMargin = Util.dp(c, 12);
                 il.gravity = Gravity.CENTER_VERTICAL;
@@ -1038,17 +1010,12 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
             if (a.saved) m.append("  ·  Saved");
             metaV.setText(m.toString());
             titleV.setText(a.title == null ? "(untitled)" : a.title);
-            if (pal.disc) {
-                // new articles have a bold white title (no dot); read ones step down to regular
-                // weight in the secondary grey, which stays easy to read; no fading
-                titleV.setTextColor(a.read ? pal.text2 : pal.text);
-                titleV.setTypeface(Fonts.bai(a.read ? 400 : 600));
-                metaV.setTextColor(a.read ? pal.text3 : pal.text2);
-                thumb.setAlpha(a.read ? 0.7f : 1f);
-            } else {
-                setAlpha(a.read ? 0.58f : 1f);
-                metaV.setTextColor(a.read ? pal.text3 : pal.accent);
-            }
+            // new articles have a bold white title (no dot); read ones step down to regular
+            // weight in the secondary grey, which stays easy to read; no fading
+            titleV.setTextColor(a.read ? pal.text2 : pal.text);
+            titleV.setTypeface(Fonts.bai(a.read ? 400 : 600));
+            metaV.setTextColor(a.read ? pal.text3 : pal.text2);
+            thumb.setAlpha(a.read ? 0.7f : 1f);
             String sum = a.summary == null ? "" : a.summary.trim();
             summaryV.setText(sum);
             summaryV.setVisibility(hero && sum.length() > 0 ? VISIBLE : GONE);

@@ -32,7 +32,6 @@ public class PageDots extends View {
     private final float[] wd = new float[MAX];
     private float left, right;
     private float gradL = -1, gradR = -1;
-    private boolean gradOn;
     private String gradSig;
     private android.graphics.Shader gradShader;
 
@@ -132,12 +131,10 @@ public class PageDots extends View {
         float r = dp(2.6f);
         float cy = getHeight() / 2f;
         int accent = HomeActivity.I != null ? HomeActivity.I.pal.homeAccent : 0xFF7FE3EA;
-        if (HomeActivity.I != null && (gradL != left || gradR != right || gradOn != Gfx.gradientOn() || !Tint.signature().equals(gradSig))) {
+        if (HomeActivity.I != null && (gradL != left || gradR != right || !Tint.signature().equals(gradSig))) {
             gradSig = Tint.signature();
             gradL = left;
             gradR = right;
-            gradOn = Gfx.gradientOn();
-            Pal pal = HomeActivity.I.pal;
             // Duskfall: the current page's capsule is an active marker, so it takes the Duskfall gradient
             gradShader = Aurora.thick(left, right);
         }

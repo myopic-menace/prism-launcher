@@ -166,7 +166,6 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
     // --------------------------------------------------------------- chrome
 
     private View makePill(final Context a) {
-        Pal pal = HomeActivity.I.pal;
         LinearLayout row = new LinearLayout(a);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -530,12 +529,6 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                 for (HomeItem i : old) deleteWidgetsOf(i);
             }
         });
-    }
-
-    void resumeAurora() {
-        Gfx.resume(feedPage);
-        drawer.resumeAurora();
-        search.resumeAurora();
     }
 
     /** Called when the icon style changes. */

@@ -352,12 +352,12 @@ final class WheelView extends ViewGroup implements Choreographer.FrameCallback {
 
     // ------------------------------------------------------------------ touch
 
-    private float downY, downPos, lastY;
+    private float downY, downPos;
     private boolean dragging;
     private VelocityTracker vt;
 
     private void begin(MotionEvent e) {
-        downY = lastY = e.getY();
+        downY = e.getY();
         downPos = pos;
         if (vt == null) vt = VelocityTracker.obtain();
         else vt.clear();

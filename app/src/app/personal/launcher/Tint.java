@@ -207,10 +207,6 @@ final class Tint {
         return now().hueB;
     }
 
-    static float saturation() {
-        return now().sat;
-    }
-
     /** Start colour, for use on dark glass and the wallpaper. */
     static int start() {
         return now().start;

@@ -33,7 +33,7 @@
           <systemPropertyVariables>
             <robolectric.offline>true</robolectric.offline>
             <robolectric.dependency.dir>${settings.localRepository}/org/robolectric/android-all-instrumented/${robo.sdk}-i7</robolectric.dependency.dir>
-            <shots.out>${shots.out}</shots.out><shots.screens>${shots.screens}</shots.screens><shots.palette>${shots.palette}</shots.palette><shots.font>${shots.font}</shots.font>
+            <shots.out>${shots.out}</shots.out><shots.screens>${shots.screens}</shots.screens><shots.font>${shots.font}</shots.font>
           </systemPropertyVariables>
         </configuration></plugin>
     </plugins>

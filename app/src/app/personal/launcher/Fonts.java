@@ -30,15 +30,6 @@ final class Fonts {
         return jost(400);
     }
 
-    /** Headings: Jost 400 (Duskfall sets titles at 400, in capitals with 0.16em tracking). */
-    static Typeface display() {
-        return jost(400);
-    }
-
-    static float displaySpacing() {
-        return 0.16f;
-    }
-
     /** The big Home clock: Jost Light (300), as Duskfall sets numbers. */
     static Typeface clock() {
         return jost(300);
@@ -46,12 +37,6 @@ final class Fonts {
 
     static float clockSpacing() {
         return 0f;
-    }
-
-    /** Numbers: Jost Light with tabular figures, so digits line up and don't shift as they change. */
-    static void numbers(android.widget.TextView t) {
-        t.setTypeface(jost(300));
-        t.setFontFeatureSettings("tnum");
     }
 
     // ------------------------------------------------------------------ Duskfall (bundled, OFL)

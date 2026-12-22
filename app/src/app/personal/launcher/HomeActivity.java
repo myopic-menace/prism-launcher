@@ -39,14 +39,10 @@ public class HomeActivity extends Activity {
     private static final int HOST_ID = 1024;
 
     public Pal pal;
-    /** Colours for Prism's own screens: Noctilucent Glow when on (see {@link Pal#pane}). */
+    /** Colours for Prism's own screens (see {@link Pal#pane}). */
     public Pal panePal;
     /** Waiting for the notification permission before turning on the quick-note notification. */
     private boolean pendingNoteBar;
-    /** Settings scroll position to come back to after {@link #recreateInSettings}; -1 for none. */
-    private static int reopenSettingsY = -1;
-    /** The Settings page (Aurora) to come back to with it; null for the tile page. */
-    private static String reopenSettingsPage;
     public int insetTop, insetBottom, insetLeft, insetRight, imeBottom;
     public HomeSurface surface;
     public AppWidgetHost widgetHost;
@@ -105,7 +101,7 @@ public class HomeActivity extends Activity {
 
         root = new FrameLayout(this);
         scrimView = new View(this);
-        scrimView.setBackgroundColor(pal.night ? Color.BLACK : Color.WHITE);
+        scrimView.setBackgroundColor(Color.BLACK);
         scrimView.setVisibility(View.GONE);
         root.addView(scrimView, new FrameLayout.LayoutParams(-1, -1));
         surface = new HomeSurface(this);
@@ -226,28 +222,6 @@ public class HomeActivity extends Activity {
         setBlur(0f);
         Torch.listen(this);
         handleIntent(getIntent(), false);
-        if (reopenSettingsY >= 0) {
-            // recreated after a theme change from Settings: put Settings back where it was
-            SettingsView sv = new SettingsView(this);
-            if (reopenSettingsPage != null && panePal.disc) {
-                // back on the page the change was made from, with the tile page under it
-                sv.instantly();
-                pushPane(sv);
-                sv = new SettingsView(this, reopenSettingsPage);
-            }
-            sv.restoreScrollY = reopenSettingsY;
-            reopenSettingsY = -1;
-            reopenSettingsPage = null;
-            sv.instantly();
-            pushPane(sv);
-        }
-    }
-
-    /** Recreates the activity (for a theme change) and reopens Settings at this scroll position. */
-    void recreateInSettings(String page, int scrollY) {
-        reopenSettingsY = Math.max(0, scrollY);
-        reopenSettingsPage = page;
-        recreate();
     }
 
     /** Turns on the quick-note notification, asking for the notification permission first if needed. */
@@ -453,7 +427,7 @@ public class HomeActivity extends Activity {
         if (surface == null) return;
         boolean darkText = wallpaperWantsDarkText();
         boolean paneOpen = topPane() != null && topPane().style() == Pane.PUSH;
-        if (paneOpen || surface.coversWallpaper()) darkText = !pal.night;
+        if (paneOpen || surface.coversWallpaper()) darkText = false;
         if (topPane() instanceof ReaderView) darkText = ((ReaderView) topPane()).lightTheme();
         if (hud != null) hud.setOverPane(paneOpen);
         updateTilt();
@@ -549,7 +523,6 @@ public class HomeActivity extends Activity {
         Pane top = topPane();
         if (p.style() == Pane.PUSH) p.below = top != null ? top : surface;
         panes.add(p);
-        if (p.style() == Pane.PUSH) Gfx.driftPaused = true;
         paneLayer.addView(p, new FrameLayout.LayoutParams(-1, -1));
         readOnlyTop();
         p.onInsets(insetTop, insetBottom, insetLeft, insetRight, imeBottom);
@@ -573,7 +546,6 @@ public class HomeActivity extends Activity {
                 paneLayer.removeView(p);
                 panes.remove(p);
                 readOnlyTop();
-                updateAurora();
                 updateSystemBars();
                 Pane top = topPane();
                 if (top != null) top.onUncovered();
@@ -599,16 +571,6 @@ public class HomeActivity extends Activity {
         paneLayer.removeView(p);
         readOnlyTop();
         p.onHidden();
-        updateAurora();
-    }
-
-    /** Aurora backgrounds move only while no full-screen pane covers them. */
-    private void updateAurora() {
-        boolean covered = false;
-        for (Pane q : panes) if (q.style() == Pane.PUSH) covered = true;
-        boolean was = Gfx.driftPaused;
-        Gfx.driftPaused = covered;
-        if (was && !covered && surface != null) surface.resumeAurora();
     }
 
     private void dismissPanes() {
@@ -632,7 +594,7 @@ public class HomeActivity extends Activity {
             return;
         }
         // Aurora: Settings is split into pages; open the tile page, then the page that holds the setting
-        String page = panePal.disc ? SettingsView.pageOf(this, title) : null;
+        String page = SettingsView.pageOf(this, title);
         // searching for a setting while its page is open scrolls it instead of stacking a second copy
         Pane top = topPane();
         if (top instanceof SettingsView && (page == null || page.equals(((SettingsView) top).page))) {
@@ -939,10 +901,6 @@ public class HomeActivity extends Activity {
     }
 
     // ------------------------------------------------------------------ widgets
-
-    public void addWidget(AppWidgetProviderInfo info, int sx, int sy) {
-        addWidget(info, sx, sy, null);
-    }
 
     /** @param stack when non-null, the widget goes into this Smart Stack instead of onto Home */
     public void addWidget(AppWidgetProviderInfo info, int sx, int sy, HomeItem stack) {
