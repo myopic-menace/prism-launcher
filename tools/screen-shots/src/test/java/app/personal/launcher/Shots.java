@@ -817,6 +817,8 @@ public class Shots {
         return out;
     }
     static void open_timerset(HomeActivity a) { TimerCard.set(a); }
+
+    static void open_lockclock(HomeActivity a) { SettingsView.lockClockTip(a); }
     static void open_wallpapers(HomeActivity a) { WallpaperSheet.show(a); }
     static void open_drawings(HomeActivity a) { CustomizeSheet.drawings(a, LauncherApp.I.apps.all().get(2)); }
 }

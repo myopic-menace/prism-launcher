@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 
 NS = "http://schemas.android.com/apk/res/android"
 RID = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "rid.json")))
-T_REF, T_STR, T_INT, T_HEX, T_BOOL = 0x01, 0x03, 0x10, 0x11, 0x12
+T_REF, T_STR, T_DIM, T_INT, T_HEX, T_BOOL = 0x01, 0x03, 0x05, 0x10, 0x11, 0x12
 LOCAL = {}  # "type/name" -> resource id of the app's own resources (set from restable.json)
 
 BOOL = {"exported","enabled","allowBackup","supportsRtl","resizeableActivity","stateNotNeeded",
@@ -16,8 +16,12 @@ BOOL = {"exported","enabled","allowBackup","supportsRtl","resizeableActivity","s
         "allowTaskReparenting","multiprocess","debuggable","isGame","hasCode","extractNativeLibs",
         "fullBackupOnly","autoRemoveFromRecents","relinquishTaskIdentity","immersive"}
 INT = {"versionCode","minSdkVersion","targetSdkVersion","maxSdkVersion","priority","compileSdkVersion",
-       "versionCodeMajor"}
+       "versionCodeMajor","targetCellWidth","targetCellHeight","updatePeriodMillis"}
+DIMEN = {"minWidth","minHeight","minResizeWidth","minResizeHeight"}  # whole dp only
+IDS = {"icon": 0x01020006}  # android.R.id
 ENUM = {
+ "layout_width": {"match_parent":-1,"wrap_content":-2}, "layout_height": {"match_parent":-1,"wrap_content":-2},
+ "scaleType": {"fitCenter":3},
  "screenOrientation": {"unspecified":-1,"landscape":0,"portrait":1,"user":2,"behind":3,"sensor":4,
     "nosensor":5,"sensorLandscape":6,"sensorPortrait":7,"reverseLandscape":8,"reversePortrait":9,
     "fullSensor":10,"userLandscape":11,"userPortrait":12,"fullUser":13,"locked":14},
@@ -25,6 +29,8 @@ ENUM = {
  "documentLaunchMode": {"none":0,"intoExisting":1,"always":2,"never":3},
 }
 FLAGS = {
+ "resizeMode": {"none":0,"horizontal":1,"vertical":2},
+ "widgetCategory": {"home_screen":1,"keyguard":2,"searchbox":4,"not_keyguard":8},
  "configChanges": {"mcc":1,"mnc":2,"locale":4,"touchscreen":8,"keyboard":0x10,"keyboardHidden":0x20,
     "navigation":0x40,"orientation":0x80,"screenLayout":0x100,"uiMode":0x200,"screenSize":0x400,
     "smallestScreenSize":0x800,"density":0x1000,"layoutDirection":0x2000,"colorMode":0x4000,
@@ -55,7 +61,7 @@ def typed(name, value):
                 return (T_REF, LOCAL[body], False)
             raise SystemExit("unknown app resource: " + value)
         kind, _, nm = body[len("android:"):].partition("/")
-        table = RID.get(kind)
+        table = IDS if kind == "id" else RID.get(kind)
         key = nm.replace(".", "_")
         if table is None or key not in table:
             raise SystemExit("unknown framework resource: " + value)
@@ -66,6 +72,10 @@ def typed(name, value):
         return (T_BOOL, 0xffffffff if value == "true" else 0, False)
     if name in INT:
         return (T_INT, int(value) & 0xffffffff, False)
+    if name in DIMEN:
+        if not value.endswith("dp"):
+            raise SystemExit("bad size for %s: %s" % (name, value))
+        return (T_DIM, int(value[:-2]) << 8 | 1, False)
     if name in ENUM:
         if value not in ENUM[name]:
             raise SystemExit("bad enum for %s: %s" % (name, value))

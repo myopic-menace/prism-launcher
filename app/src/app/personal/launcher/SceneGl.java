@@ -18,12 +18,20 @@ final class SceneGl {
             + "uniform sampler2D A,B;uniform float k;out vec4 o;\n"
             + "void main(){ivec2 p=ivec2(gl_FragCoord.xy);o=mix(texelFetch(A,p,0),texelFetch(B,p,0),k);}";
 
+    /** A picture laid over the scene, its corners at box (left, top, right, bottom in the screen's own -1 to 1). */
+    private static final String OVER_VERTEX = "#version 300 es\nuniform vec4 box;out vec2 p;\n"
+            + "void main(){p=vec2(gl_VertexID&1,gl_VertexID>>1);gl_Position=vec4(mix(box.xy,box.zw,p),0.,1.);}";
+    private static final String OVER = "#version 300 es\nprecision mediump float;\n"
+            + "uniform sampler2D A;uniform float k;in vec2 p;out vec4 o;void main(){o=texture(A,p)*k;}";
+
     private final Context ctx;
     private EGLDisplay display = EGL14.EGL_NO_DISPLAY;
     private EGLContext context = EGL14.EGL_NO_CONTEXT;
     private EGLSurface out = EGL14.EGL_NO_SURFACE;
     private final int[] programs = new int[Scenes.NAMES.length];
-    private int mix;
+    private int mix, over;
+    private final int[] clock = new int[1];
+    private android.graphics.Bitmap clockOf;
     /** Two pictures to draw into besides the screen, and their sizes. */
     private final int[] tex = new int[2], fbo = new int[2], tw = new int[2], th = new int[2];
 
@@ -55,17 +63,17 @@ final class SceneGl {
 
     /** The scene's program, made the first time it's needed. */
     boolean has(int scene) {
-        if (programs[scene] == 0) programs[scene] = program(Scenes.shader(ctx, scene));
+        if (programs[scene] == 0) programs[scene] = program(VERTEX, Scenes.shader(ctx, scene));
         return programs[scene] != 0;
     }
 
-    private static int program(String fragment) {
+    private static int program(String vertex, String fragment) {
         int p = GLES30.glCreateProgram();
         int[] ok = new int[1];
         int[] parts = {GLES30.GL_VERTEX_SHADER, GLES30.GL_FRAGMENT_SHADER};
         for (int i = 0; i < 2; i++) {
             int s = GLES30.glCreateShader(parts[i]);
-            GLES30.glShaderSource(s, i == 0 ? VERTEX : fragment);
+            GLES30.glShaderSource(s, i == 0 ? vertex : fragment);
             GLES30.glCompileShader(s);
             GLES30.glGetShaderiv(s, GLES30.GL_COMPILE_STATUS, ok, 0);
             if (ok[0] == 0) {
@@ -110,10 +118,46 @@ final class SceneGl {
         return true;
     }
 
+    /** The lock screen's clock over whatever the screen already holds, k from 0 to 1 opaque. */
+    void clock(LockClock c, float k, int w, int h) {
+        if (over == 0) over = program(OVER_VERTEX, OVER);
+        if (over == 0) return;
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
+        GLES30.glViewport(0, 0, w, h);
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
+        if (clockOf != c.picture) {
+            noClock();
+            GLES30.glGenTextures(1, clock, 0);
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, clock[0]);
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR);
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR);
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE);
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE);
+            android.opengl.GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, c.picture, 0);
+            clockOf = c.picture;
+        }
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, clock[0]);
+        GLES30.glUseProgram(over);
+        float l = 2f * c.x / w - 1, t = 1 - 2f * c.y / h;
+        GLES30.glUniform4f(GLES30.glGetUniformLocation(over, "box"), l, t, l + 2f * c.picture.getWidth() / w, t - 2f * c.picture.getHeight() / h);
+        GLES30.glUniform1f(GLES30.glGetUniformLocation(over, "k"), k);
+        GLES30.glUniform1i(GLES30.glGetUniformLocation(over, "A"), 0);
+        GLES30.glEnable(GLES30.GL_BLEND);
+        GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA); // Android's pictures come with their colours already multiplied
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);
+        GLES30.glDisable(GLES30.GL_BLEND);
+    }
+
+    void noClock() {
+        if (clock[0] != 0) GLES30.glDeleteTextures(1, clock, 0);
+        clock[0] = 0;
+        clockOf = null;
+    }
+
     /** Draws two scenes to fade between. */
     boolean keep(int a, int b, float u, int w, int h) {
         if (!has(a) || !has(b)) return false;
-        if (mix == 0) mix = program(MIX);
+        if (mix == 0) mix = program(VERTEX, MIX);
         if (mix == 0 || !target(0, w, h)) return false;
         paint(a, u, w, h);
         if (!target(1, w, h)) return false;
