@@ -735,7 +735,7 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
             card.setOrientation(LinearLayout.VERTICAL);
             card.setBackground(Aurora.glass(c, Aurora.R_CARD));
             card.setPadding(Util.dp(c, 4), Util.dp(c, 6), Util.dp(c, 4), Util.dp(c, 6));
-            final Ui.FlowGrid grid = new Ui.FlowGrid(c, 4, Util.dp(c, 92));
+            final Ui.FlowGrid grid = new Ui.FlowGrid(c, 4, Math.max(Util.dp(c, 92), LauncherApp.I.icons.sizePx + Util.dp(c, 34)));
             final List<AppEntry> allHits = starts;
             for (final AppEntry e : hits) grid.addView(appIcon(e));
             card.addView(grid, new LinearLayout.LayoutParams(-1, -2));

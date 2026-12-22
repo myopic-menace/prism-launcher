@@ -33,7 +33,7 @@ public final class Glyphs {
         p.setAntiAlias(true);
         p.setColor(color);
         p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(2f);
+        p.setStrokeWidth(2.1f);
         p.setStrokeCap(Paint.Cap.ROUND);
         p.setStrokeJoin(Paint.Join.ROUND);
         c.save();

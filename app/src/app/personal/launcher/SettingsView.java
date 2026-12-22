@@ -152,7 +152,7 @@ public class SettingsView extends ListPane {
                 row = new LinearLayout(c);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);
-                if (i > 0) rl.topMargin = Util.dp(c, 10);
+                if (i > 0) rl.topMargin = Util.dp(c, pal.disc ? Aurora.GAP_DP : 10);
                 grid.addView(row, rl);
             }
             final String name = PAGES[i][0];
@@ -161,7 +161,7 @@ public class SettingsView extends ListPane {
             t.setPadding(Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 15));
             if (pal.disc) {
                 // Moonglass (Settings A): a glass tile with the icon and the name, nothing else
-                t.setPadding(Util.dp(c, 16), Util.dp(c, 16), Util.dp(c, 12), Util.dp(c, 16));
+                t.setPadding(Util.dp(c, 20), Util.dp(c, 18), Util.dp(c, 12), Util.dp(c, 18));
                 t.setBackground(Aurora.glass(c, Aurora.R_CARD));
                 LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(Util.dp(c, 26), Util.dp(c, 26));
                 gl.leftMargin = -Util.dp(c, 5); // the glyph's own edge sits over the first letter of the name
@@ -189,7 +189,7 @@ public class SettingsView extends ListPane {
                 }
             });
             LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, -1, 1f);
-            if (i % 2 == 1) tl.leftMargin = Util.dp(c, pal.disc ? 12 : 10);
+            if (i % 2 == 1) tl.leftMargin = Util.dp(c, pal.disc ? Aurora.GAP_DP : 10);
             row.addView(t, tl);
         }
         return grid;
