@@ -107,14 +107,14 @@ public class ReaderView extends Pane {
         if (aurora()) {
             // Moonglass's no-blur glass (solid #111522, edge, top line, inner line): the article's text
             // scrolls underneath, so it must not show through the icons. No glare: the page stays calm.
-            bar.setBackground(new GlassDrawable(Aurora.GLASS_SOLID, Aurora.EDGE, Util.dpf(c, 1f), Util.dpf(c, Aurora.R_NAV))
+            bar.setBackground(new GlassDrawable(Aurora.GLASS_SOLID, Aurora.EDGE, Util.dpf(c, 1f), Util.dpf(c, Aurora.R_READ))
                     .moonglass(Aurora.GLASS_SOLID, Util.dpf(c, Aurora.INNER_DP)));
         } else {
             // the bar in the page's own colour, a shade apart from it, on Paper, Sepia and Black
             android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
             g.setColor(Util.mix(bgc, tx, 0.07f));
             g.setStroke(Math.max(1, Util.dp(c, 1f)), Util.withAlpha(tx, 0x24));
-            g.setCornerRadius(Util.dpf(c, Aurora.R_NAV));
+            g.setCornerRadius(Util.dpf(c, Aurora.R_READ));
             bar.setBackground(g);
         }
         if (aurora()) {

@@ -227,7 +227,7 @@ public final class Rows {
             pal = p;
             dividerLeft = 60;
             setOrientation(VERTICAL);
-            // Duskfall: a raised card (14dp corners, shadow stack, diagonal sheen) with hairlines
+            // Duskfall: a raised card (22dp corners, shadow stack, diagonal sheen) with hairlines
             // between its rows; not clipped to its outline, so its shadows show
             setBackground(p.disc ? Aurora.glass(c, Aurora.R_CARD) : Gfx.glassCard(c, p, 16f));
             final float radius = p.disc ? Aurora.R_CARD : 16f;
@@ -262,7 +262,7 @@ public final class Rows {
     public static LinearLayout.LayoutParams groupLp(Context c, Pal p) {
         LinearLayout.LayoutParams lp = groupLp(c);
         if (p.disc) {
-            // Duskfall: 20dp gutters, 26dp between cards
+            // Duskfall: 20dp gutters and 20dp between cards
             lp.leftMargin = Util.dp(c, Aurora.PAD_DP);
             lp.rightMargin = Util.dp(c, Aurora.PAD_DP);
             lp.bottomMargin = Util.dp(c, Aurora.GAP_DP);

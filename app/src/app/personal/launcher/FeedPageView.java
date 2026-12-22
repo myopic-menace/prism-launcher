@@ -939,7 +939,7 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
             if (convert == null) {
                 Context c = parent.getContext();
                 FrameLayout wrap = new FrameLayout(c);
-                if (pal.disc) wrap.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 5), Util.dp(c, Aurora.PAD_DP), Util.dp(c, 5));
+                if (pal.disc) wrap.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 10), Util.dp(c, Aurora.PAD_DP), Util.dp(c, 10));
                 else wrap.setPadding(Util.dp(c, 12), Util.dp(c, 5), Util.dp(c, 12), Util.dp(c, 5));
                 card = new Card(c, getItemViewType(i) == 1);
                 wrap.addView(card, new FrameLayout.LayoutParams(-1, -2));
@@ -964,9 +964,9 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
             this.hero = hero;
             setOrientation(hero ? VERTICAL : HORIZONTAL);
             if (pal.disc) {
-                // Moonglass (Feed C): each article on its own Frosted Satin card, the picture on the right
+                // each article on its own raised card, the picture on the right
                 setBackground(Aurora.glass(c, Aurora.R_CARD));
-                setPadding(Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 14), Util.dp(c, 14));
+                setPadding(Util.dp(c, 20), Util.dp(c, 18), Util.dp(c, 20), Util.dp(c, 18));
             } else setBackground(new GlassDrawable(pal.night ? 0x14FFFFFF : pal.card, pal.night ? 0x29FFFFFF : pal.cardStroke,
                     Util.dpf(c, 0.8f), Util.dpf(c, hero ? 22f : 18f)));
             if (!pal.disc) {

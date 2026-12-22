@@ -12,7 +12,7 @@ import android.view.View;
 import android.widget.TextView;
 
 /**
- * Duskfall 1.1 (Dec 2026, replaces Moonglass), Ev's look for all his apps, on Prism's own screens:
+ * Duskfall 2.0 (Dec 2026), Ev's look for all his apps, on Prism's own screens:
  * one dark palette over a quiet vertical backdrop ({@link AuroraSky}), raised surfaces with soft
  * diagonal light and a shadow stack ({@link Raised}), Jost for all text, and one light, the
  * horizontal gradient #BAF8F0 to #B4C0FF (55%) to #E4C0F4, kept for primary actions, key numbers,
@@ -63,9 +63,9 @@ final class Aurora {
     /** The empty part of a slider, progress bar or off switch (white 16%). */
     static final int TRACK = 0x29FFFFFF;
     /** Screen gutters, and the padding and gap of cards. */
-    static final int PAD_DP = 20, GAP_DP = 26;
-    /** Corners: cards and navigation 14dp, buttons, fields, chips and tiles 12dp, sheet tops 22dp, checkboxes 7dp. */
-    static final float R_CARD = 14f, R_NAV = 14f, R_SHEET = 22f, R_BTN = 12f, R_CHECK = 7f, INNER_DP = 6f;
+    static final int PAD_DP = 20, GAP_DP = 20;
+    /** Corners: cards, bars and sheet tops 22dp, buttons, fields, chips and tiles 12dp, reading pages 14dp (they keep their 1.1 look), checkboxes 7dp. */
+    static final float R_CARD = 22f, R_NAV = 22f, R_READ = 14f, R_SHEET = 22f, R_BTN = 12f, R_CHECK = 7f, INNER_DP = 6f;
     /** Button and list row heights. */
     static final int BTN_DP = 54, ROW_DP = 58;
 
