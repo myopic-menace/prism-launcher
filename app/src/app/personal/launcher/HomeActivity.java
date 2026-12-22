@@ -319,6 +319,7 @@ public class HomeActivity extends Activity {
         surface.onReturn();
         LauncherApp.I.apps.catchUp();
         checkWallpaper();
+        openWallpaperScene(0);
         if (stopped) {
             // back from an app, or just unlocked
             stopped = false;
@@ -749,6 +750,18 @@ public class HomeActivity extends Activity {
         surface.applyDock();
         surface.drawer.backdrop();
         Glass.moved(true);
+    }
+
+    /** Tells Prism's wallpaper that Home is showing; asks again shortly if the lock screen is still on its way out. */
+    private void openWallpaperScene(final int again) {
+        PrismWallpaper.homeShown();
+        if (again == 4) return;
+        LauncherApp.I.main.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (inFront) openWallpaperScene(again + 1);
+            }
+        }, 120L << again);
     }
 
     /** Looks up which wallpaper is set, as it may have been changed while Home was away. */

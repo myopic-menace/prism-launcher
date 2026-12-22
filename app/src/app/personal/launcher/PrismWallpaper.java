@@ -2,7 +2,6 @@ package app.personal.launcher;
 
 import android.app.KeyguardManager;
 import android.app.WallpaperColors;
-import android.app.WallpaperManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -11,7 +10,6 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
-import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.SystemClock;
@@ -42,6 +40,11 @@ public class PrismWallpaper extends WallpaperService {
     /** The lock screen clock was switched on or off. */
     static void clockChanged() {
         for (Scene s : live) s.clock();
+    }
+
+    /** Home has come to the front. That is the earliest sure sign of an unlock, and doesn't depend on a broadcast. */
+    static void homeShown() {
+        for (Scene s : live) s.unlockIfOpen();
     }
 
     @Override
@@ -81,7 +84,9 @@ public class PrismWallpaper extends WallpaperService {
                 };
                 IntentFilter f = new IntentFilter(Intent.ACTION_USER_PRESENT);
                 f.addAction(Intent.ACTION_SCREEN_OFF);
-                registerReceiver(power, f, Context.RECEIVER_NOT_EXPORTED);
+                // USER_PRESENT comes from SystemUI, which isn't the system user, so a receiver that isn't
+                // exported never gets it. Only the system may send either of these, so exporting is safe.
+                registerReceiver(power, f, Context.RECEIVER_EXPORTED);
             }
             live.add(this);
         }
@@ -91,19 +96,21 @@ public class PrismWallpaper extends WallpaperService {
             return k != null && k.isKeyguardLocked();
         }
 
-        /** A wallpaper set for the lock screen alone never opens up. */
-        private boolean lockOnly() {
-            return !isPreview() && getWallpaperFlags() == WallpaperManager.FLAG_LOCK;
+        void unlockIfOpen() {
+            if (!home && !locked()) unlock();
         }
 
         private void unlock() {
-            if (home || lockOnly()) return;
+            if (home) return;
             home = true;
             listen(false);
             painter.play();
         }
 
         private void lock() {
+            // the news that the screen went off can come late, after it's on and unlocked again
+            android.os.PowerManager p = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+            if (p != null && p.isInteractive() && !locked()) return;
             home = false;
             painter.hold(0f);
             clock();
@@ -112,6 +119,10 @@ public class PrismWallpaper extends WallpaperService {
         /** Puts the time on the locked picture, or takes it off. */
         private void clock() {
             if (home) return; // on Home it has faded away by itself
+            if (isVisible() && !isPreview() && !locked()) { // unlocked without a word
+                unlock();
+                return;
+            }
             KeyguardManager k = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
             // as the screen goes off the phone may not be locked yet, but by the time it's seen it is
             boolean on = !isPreview() && LockClock.on() && (locked() || (!isVisible() && k != null && k.isKeyguardSecure()));
@@ -143,13 +154,6 @@ public class PrismWallpaper extends WallpaperService {
             scene = s;
             painter.scene(s, isVisible());
             notifyColorsChanged();
-        }
-
-        @Override
-        public Bundle onCommand(String action, int x, int y, int z, Bundle extras, boolean result) {
-            // the system says so a moment before the lock screen starts to leave, which is when to begin
-            if ("android.wallpaper.keyguardgoingaway".equals(action)) unlock();
-            return super.onCommand(action, x, y, z, extras, result);
         }
 
         @Override

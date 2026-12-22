@@ -275,4 +275,78 @@ public class WidgetChecks {
         a.surface.swapClock(now);
         for (HomeItem i : a.surface.model.items) assertFalse(PrismCards.CUT.equals(i.provider));
     }
+
+    private static Object field(Object o, String name) throws Exception {
+        for (Class<?> k = o.getClass(); k != null; k = k.getSuperclass()) {
+            try {
+                java.lang.reflect.Field f = k.getDeclaredField(name);
+                f.setAccessible(true);
+                return f.get(o);
+            } catch (NoSuchFieldException up) {
+                // look in the parent
+            }
+        }
+        throw new NoSuchFieldException(name);
+    }
+
+    private static void put(Object o, Class<?> in, String name, Object v) throws Exception {
+        java.lang.reflect.Field f = in.getDeclaredField(name);
+        f.setAccessible(true);
+        f.set(o, v);
+    }
+
+    /** Runs the drawing thread for a while and says whether the picture is open (u is 1) with no time on it. */
+    private static String picture(Object engine, int ms) throws Exception {
+        Shadows.shadowOf(((android.os.Handler) field(engine, "gl")).getLooper()).idleFor(ms, TimeUnit.MILLISECONDS);
+        Object p = field(engine, "painter");
+        return "u " + field(p, "u") + (field(p, "time") == null ? "" : ", time");
+    }
+
+    /** The lock screen's time leaves on every kind of unlock, also when Android says nothing about it. */
+    @Test
+    public void lockClockLeavesOnUnlock() throws Exception {
+        org.robolectric.shadows.ShadowKeyguardManager key = Shadows.shadowOf((android.app.KeyguardManager) app.getSystemService(Context.KEYGUARD_SERVICE));
+        org.robolectric.shadows.ShadowPowerManager power = Shadows.shadowOf((android.os.PowerManager) app.getSystemService(Context.POWER_SERVICE));
+        key.setIsDeviceSecure(true);
+        key.setIsKeyguardSecure(true);
+        LauncherApp.I.prefs.putBool("lock_clock", true);
+        PrismWallpaper s = Robolectric.buildService(PrismWallpaper.class).create().get();
+        android.service.wallpaper.WallpaperService.Engine e = s.onCreateEngine();
+        Class<?> engine = android.service.wallpaper.WallpaperService.Engine.class;
+        put(e, engine, "mIWallpaperEngine", org.robolectric.util.ReflectionHelpers.newInstance(Class.forName("android.service.wallpaper.WallpaperService$IWallpaperEngineWrapper")));
+        e.onCreate(null);
+
+        boolean told = false;
+        for (org.robolectric.shadows.ShadowApplication.Wrapper w : Shadows.shadowOf((android.app.Application) app).getRegisteredReceivers()) {
+            if (w.intentFilter.hasAction(Intent.ACTION_USER_PRESENT)) told = (w.flags & Context.RECEIVER_EXPORTED) != 0;
+        }
+        assertTrue("SystemUI sends this one, and only an exported receiver hears it", told);
+
+        for (int way = 0; way < 3; way++) {
+            // the screen goes off and the phone locks
+            power.setIsInteractive(false);
+            put(e, engine, "mReportedVisible", false);
+            e.onVisibilityChanged(false);
+            key.setKeyguardLocked(true);
+            app.sendBroadcast(new Intent(Intent.ACTION_SCREEN_OFF));
+            Shots.idle();
+            assertEquals("u 0.0, time", picture(e, 50));
+            // on again, at the lock screen
+            power.setIsInteractive(true);
+            put(e, engine, "mReportedVisible", true);
+            e.onVisibilityChanged(true);
+            PrismWallpaper.homeShown();
+            assertEquals("still locked", "u 0.0, time", picture(e, 3000));
+            // and unlocked: Home shows, or only the broadcast comes, or only a new minute
+            key.setKeyguardLocked(false);
+            if (way == 0) PrismWallpaper.homeShown();
+            else app.sendBroadcast(new Intent(way == 1 ? Intent.ACTION_USER_PRESENT : Intent.ACTION_TIME_TICK));
+            Shots.idle();
+            assertEquals("way " + way, "u 1.0", picture(e, 3000));
+            // late news that the screen went off doesn't lock an open phone again
+            app.sendBroadcast(new Intent(Intent.ACTION_SCREEN_OFF));
+            Shots.idle();
+            assertEquals("u 1.0", picture(e, 100));
+        }
+    }
 }
