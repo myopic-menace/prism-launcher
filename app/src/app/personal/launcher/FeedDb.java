@@ -337,11 +337,13 @@ public final class FeedDb extends SQLiteOpenHelper {
 
     public void deleteFeed(long id) {
         long keep = savedLinksFeedId();
+        // the list of links you saved is Prism's own, not a subscription: deleting it would take every link with it
+        if (keep == id) return;
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransactionNonExclusive();
         try {
             // saved articles outlive the subscription: they move to the saved-links list
-            if (keep > 0 && keep != id) {
+            if (keep > 0) {
                 db.execSQL("UPDATE OR IGNORE articles SET feed_id=" + keep + " WHERE feed_id=" + id + " AND saved=1");
                 // one whose guid the list already holds (another feed's "1") gets a guid of its own instead of
                 // being deleted with the feed (4.5.1)
@@ -394,8 +396,8 @@ public final class FeedDb extends SQLiteOpenHelper {
 
     public void setFeedError(long id, String error) {
         ContentValues v = new ContentValues();
+        // last_fetch stays: at 0 it says the feed was never read, and its first articles are not all news
         v.put("error", error);
-        v.put("last_fetch", System.currentTimeMillis());
         getWritableDatabase().update("feeds", v, "id=?", new String[]{String.valueOf(id)});
     }
 
@@ -562,6 +564,7 @@ public final class FeedDb extends SQLiteOpenHelper {
         Article a = new Article();
         a.id = c.getLong(c.getColumnIndexOrThrow("id"));
         a.feedId = c.getLong(c.getColumnIndexOrThrow("feed_id"));
+        a.savedLink = SAVED_LINKS.equals(c.getString(c.getColumnIndexOrThrow("feed_url")));
         a.guid = c.getString(c.getColumnIndexOrThrow("guid"));
         a.link = c.getString(c.getColumnIndexOrThrow("link"));
         a.title = c.getString(c.getColumnIndexOrThrow("title"));

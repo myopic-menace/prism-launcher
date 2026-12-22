@@ -29,7 +29,8 @@ public final class HtmlBlocks {
     private static final java.util.Map<String, Pattern> ATTRS = new java.util.concurrent.ConcurrentHashMap<String, Pattern>();
     private static final Pattern YOUTUBE = Pattern.compile("youtube(?:-nocookie)?\\.com/embed/([\\w-]{6,})");
 
-    private static String attr(String attrs, String name) {
+    /** The value of an attribute, quoted either way or not at all; null if it isn't there. */
+    static String attr(String attrs, String name) {
         Pattern p = ATTRS.get(name);
         if (p == null) {
             p = Pattern.compile("(?:^|\\s)" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", Pattern.CASE_INSENSITIVE);
@@ -41,25 +42,45 @@ public final class HtmlBlocks {
         return v == null ? null : v.replace("&amp;", "&").trim();
     }
 
-    private static String bestSrcset(String srcset, String base) {
+    private static String bestSrcset(String srcset) {
         String best = null;
         float bestW = -1;
-        for (String part : srcset.split(",")) {
-            String[] bits = part.trim().split("\\s+");
-            if (bits.length == 0 || bits[0].length() == 0) continue;
+        // an address can hold commas of its own (Substack's do): one ends it only when a space follows,
+        // or after the size
+        Matcher m = SRCSET.matcher(srcset);
+        while (m.find()) {
+            String url = m.group(1);
             float w = 1;
-            if (bits.length > 1) {
+            if (url.endsWith(",")) {
+                url = url.replaceAll(",+$", "");
+                m.region(m.end(1), srcset.length());
+            } else if (m.group(2) != null) {
                 try {
-                    w = Float.parseFloat(bits[1].replaceAll("[^0-9.]", ""));
+                    w = Float.parseFloat(m.group(2).trim().replaceAll("[^0-9.]", ""));
                 } catch (Exception ignored) {
                 }
             }
-            if (w > bestW) {
+            if (url.length() > 0 && w > bestW) {
                 bestW = w;
-                best = bits[0];
+                best = url;
             }
         }
         return best;
+    }
+
+    private static final Pattern SRCSET = Pattern.compile("([^\\s,]\\S*)(\\s+[^\\s,]+)?");
+    private static final Pattern TRACKER_FILE = Pattern.compile(
+            "(?:(?:tracking|track|spacer|blank|clear|transparent|open|email)[-_]?)?(?:pixel|tracker|beacon)s?(?:\\.(?:gif|png|php|aspx?))?");
+
+    /** An image nobody is meant to see (one that counts readers), or one Prism can't show. */
+    static boolean unwanted(String src) {
+        String low = src.toLowerCase(Locale.ROOT);
+        if (low.length() == 0 || low.startsWith("data:") || low.contains("/emoji/") || low.contains("feedburner.com/~")) return true;
+        int q = low.indexOf('?');
+        String path = q >= 0 ? low.substring(0, q) : low;
+        if (path.endsWith(".svg") || path.endsWith("1x1.gif") || path.endsWith("1x1.png")) return true;
+        // by the name of the file itself: a photo of a Pixel phone or a fitness tracker is a photo
+        return TRACKER_FILE.matcher(path.substring(path.lastIndexOf('/') + 1)).matches();
     }
 
     public static List<Block> parse(String html, String base) {
@@ -70,7 +91,8 @@ public final class HtmlBlocks {
         int headLevel = 0, quoteDepth = 0;
         boolean inPre = false, inLi = false;
         List<int[]> lists = new ArrayList<int[]>();
-        String liMarker = null;
+        // what stands before the item's next line of text: only its first line has the number or the dot
+        String[] liMarker = {null};
         Matcher m = TOKEN.matcher(html);
         int last = 0;
         while (m.find()) {
@@ -114,12 +136,9 @@ public final class HtmlBlocks {
                 if (src == null) src = attr(attrs, "data-lazy-src");
                 if (src == null) src = attr(attrs, "data-original");
                 String srcset = attr(attrs, "srcset");
-                if (src == null && srcset != null) src = bestSrcset(srcset, base);
-                if (src == null) src = attr(attrs, "src");
-                if (src == null || src.startsWith("data:") || src.length() == 0) continue;
-                String low = src.toLowerCase(Locale.ROOT);
-                if (low.contains("pixel") || low.contains("tracker") || low.contains("1x1") || low.contains("/emoji/")
-                        || low.endsWith(".svg") || low.contains("feedburner.com/~")) continue;
+                if (src == null && srcset != null) src = bestSrcset(srcset);
+                if (src == null || src.startsWith("data:")) src = attr(attrs, "src");
+                if (src == null || unwanted(src)) continue;
                 String w = attr(attrs, "width"), h = attr(attrs, "height");
                 if (isTiny(w) || isTiny(h)) continue;
                 Block b = new Block();
@@ -166,7 +185,7 @@ public final class HtmlBlocks {
                 if (close) {
                     if (!lists.isEmpty()) lists.remove(lists.size() - 1);
                 } else {
-                    lists.add(new int[]{tag.equals("ol") ? 1 : 0, 0});
+                    lists.add(new int[]{tag.equals("ol") ? 1 : 0, number(attr(attrs, "start"), 1) - 1});
                 }
             } else if (tag.equals("li")) {
                 flush(out, buf, headLevel, quoteDepth, inPre, inLi, liMarker, lists.size());
@@ -177,13 +196,13 @@ public final class HtmlBlocks {
                     if (!lists.isEmpty()) {
                         int[] l = lists.get(lists.size() - 1);
                         if (l[0] == 1) {
-                            l[1]++;
-                            liMarker = l[1] + ".";
+                            l[1] = number(attr(attrs, "value"), l[1] + 1);
+                            liMarker[0] = l[1] + ".";
                         } else {
-                            liMarker = "\u2022";
+                            liMarker[0] = "\u2022";
                         }
                     } else {
-                        liMarker = "\u2022";
+                        liMarker[0] = "\u2022";
                     }
                 }
             } else if (isBlockTag(tag)) {
@@ -195,6 +214,63 @@ public final class HtmlBlocks {
         if (last < html.length()) buf.append(html.substring(last));
         flush(out, buf, headLevel, quoteDepth, inPre, inLi, liMarker, lists.size());
         return out;
+    }
+
+    private static int number(String v, int otherwise) {
+        try {
+            return v == null ? otherwise : Integer.parseInt(v);
+        } catch (Exception e) {
+            return otherwise;
+        }
+    }
+
+    /** Blocks written out as HTML again, so that {@link #parse} gives the same ones back. */
+    static String toHtml(List<Block> in) {
+        StringBuilder sb = new StringBuilder();
+        for (Block b : in) {
+            switch (b.type) {
+                case H:
+                    sb.append("<h").append(b.level).append('>').append(b.html).append("</h").append(b.level).append('>');
+                    break;
+                case IMG:
+                    sb.append("<img src=\"").append(quoted(b.url)).append('"');
+                    if (b.alt != null) sb.append(" alt=\"").append(quoted(b.alt)).append('"');
+                    sb.append('>');
+                    break;
+                case QUOTE:
+                    wrap(sb, "blockquote", b.depth, b.html);
+                    break;
+                case LI:
+                    if (b.marker == null || b.marker.length() == 0) {
+                        sb.append("<p>").append(b.html).append("</p>");
+                    } else if (b.marker.endsWith(".")) {
+                        String n = b.marker.substring(0, b.marker.length() - 1);
+                        wrap(sb, "ul", b.depth - 1, "<ol start=\"" + n + "\"><li>" + b.html + "</li></ol>");
+                    } else {
+                        wrap(sb, "ul", b.depth, "<li>" + b.html + "</li>");
+                    }
+                    break;
+                case CODE:
+                    sb.append("<pre>").append(b.html).append("</pre>");
+                    break;
+                case HR:
+                    sb.append("<hr>");
+                    break;
+                default:
+                    sb.append("<p>").append(b.html).append("</p>");
+            }
+        }
+        return sb.toString();
+    }
+
+    private static void wrap(StringBuilder sb, String tag, int times, String html) {
+        for (int i = 0; i < times; i++) sb.append('<').append(tag).append('>');
+        sb.append(html);
+        for (int i = 0; i < times; i++) sb.append("</").append(tag).append('>');
+    }
+
+    private static String quoted(String v) {
+        return v.replace("&", "&amp;").replace("\"", "&quot;").replace(">", "&gt;");
     }
 
     private static boolean isTiny(String v) {
@@ -222,7 +298,7 @@ public final class HtmlBlocks {
     }
 
     private static void flush(List<Block> out, StringBuilder buf, int headLevel, int quoteDepth, boolean inPre,
-                              boolean inLi, String liMarker, int listDepth) {
+                              boolean inLi, String[] liMarker, int listDepth) {
         String text = buf.toString();
         buf.setLength(0);
         if (!inPre) {
@@ -260,7 +336,8 @@ public final class HtmlBlocks {
             b.depth = quoteDepth;
         } else if (inLi) {
             b.type = LI;
-            b.marker = liMarker;
+            b.marker = liMarker[0];
+            liMarker[0] = "";
             b.depth = listDepth;
         } else {
             b.type = P;

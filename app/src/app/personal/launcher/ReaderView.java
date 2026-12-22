@@ -336,7 +336,7 @@ public class ReaderView extends Pane {
 
     private void loadFull(final boolean manual) {
         if (article == null || article.link == null || fullLoaded) {
-            if (manual) Util.toast(getContext(), "Already showing the full article");
+            if (manual) Util.toast(getContext(), article != null && article.link == null ? "This article has no page to load" : "Already showing the full article");
             return;
         }
         fullLoaded = true;
@@ -349,7 +349,6 @@ public class ReaderView extends Pane {
                 try {
                     ArticleExtractor.Extracted x = ArticleExtractor.extract(a.link);
                     List<HtmlBlocks.Block> blocks = HtmlBlocks.parse(x.html, x.base);
-                    if (x.loose) blocks = HtmlBlocks.filterLoose(blocks);
                     final List<Prepared> prep = new ArrayList<Prepared>();
                     for (HtmlBlocks.Block b : blocks) {
                         Prepared p = new Prepared();
@@ -363,7 +362,7 @@ public class ReaderView extends Pane {
                         }
                         prep.add(p);
                     }
-                    final boolean better = !shortText(prep) || shortText(prepared);
+                    final boolean better = !prep.isEmpty() && (!shortText(prep) || shortText(prepared));
                     if (better) LauncherApp.I.feedDb.updateContent(a.id, x.html);
                     LauncherApp.I.main.post(new Runnable() {
                         @Override

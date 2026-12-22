@@ -269,6 +269,11 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         field.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             @Override
             public boolean onEditorAction(TextView v, int actionId, KeyEvent ev) {
+                // with nothing typed there is no best match: Enter only puts the keyboard away
+                if (query.length() == 0) {
+                    hideKeyboard();
+                    return true;
+                }
                 List<AppEntry> r = filtered();
                 if (!r.isEmpty()) {
                     hideKeyboard();

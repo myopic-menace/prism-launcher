@@ -83,6 +83,31 @@ public class Checks {
         assertTrue(FeedFetcher.text(r).contains("Café"));
     }
 
+    /** A picture's caption, or a podcast's own fields, don't stand in for the article's. */
+    @Test
+    public void captionsAreNotTitles() throws Exception {
+        String ns = " xmlns:media=\"http://search.yahoo.com/mrss/\" xmlns:itunes=\"http://www.itunes.com/dtds/podcast-1.0.dtd\"";
+        FeedParser.Result r = feed("<?xml version=\"1.0\"?><rss version=\"2.0\"" + ns + "><channel><title>T</title>"
+                + "<item><title>The story</title><description>What happened</description><guid>1</guid>"
+                + "<media:title>photo.jpg</media:title><media:description>A photo</media:description><itunes:title>Ep</itunes:title><itunes:summary>Ep notes</itunes:summary></item>"
+                + "<item><itunes:title>Episode 2</itunes:title><itunes:summary>Only here</itunes:summary><guid>2</guid></item></channel></rss>");
+        assertEquals("The story", r.items.get(0).title);
+        assertEquals("What happened", r.items.get(0).summary);
+        assertEquals("Episode 2", r.items.get(1).title);
+        assertEquals("Only here", r.items.get(1).summary);
+    }
+
+    /** The links you saved are not a subscription: nothing takes the whole list away. */
+    @Test
+    public void savedLinksStay() {
+        FeedDb db = LauncherApp.I.feedDb;
+        long id = db.saveLink("https://example.com/page", "A page");
+        Article art = db.article(id);
+        assertTrue(art.savedLink);
+        db.deleteFeed(art.feedId);
+        assertNotNull(db.article(id));
+    }
+
     @Test
     public void deletedCategoryCanComeBack() throws Exception {
         Shots.seedFeed();

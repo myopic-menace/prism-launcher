@@ -27,7 +27,6 @@ public final class FeedParser {
     static final String NS_ITUNES = "http://www.itunes.com/dtds/podcast-1.0.dtd";
 
     private static final Pattern IMG = Pattern.compile("<img\\b[^>]*>", Pattern.CASE_INSENSITIVE);
-    private static final Pattern SRC = Pattern.compile("\\bsrc\\s*=\\s*[\"']([^\"']+)[\"']", Pattern.CASE_INSENSITIVE);
     private static final Pattern TINY = Pattern.compile("\\b(width|height)\\s*=\\s*[\"']?[01][\"']?[\\s/>]",
             Pattern.CASE_INSENSITIVE);
 
@@ -176,7 +175,7 @@ public final class FeedParser {
         int d = p.getDepth();
         String title = null, guid = null, link = null, altLink = null, author = null;
         String pub = null, upd = null, summaryRaw = null, contentRaw = null, atomContent = null;
-        String image = null, enclosureImage = null;
+        String image = null, enclosureImage = null, itTitle = null, itSummary = null;
         String about = p.getAttributeValue(null, "about");
         while (true) {
             int ev = p.next();
@@ -189,8 +188,16 @@ public final class FeedParser {
                 if (ns.equals(NS_MEDIA) && image == null) image = mediaImage(p, name);
                 continue;
             }
-            if (name.equals("title")) {
-                title = readInner(p, false);
+            if (name.equals("title") || name.equals("description") || name.equals("summary")) {
+                // a picture's caption is not the article's, and a podcast's own fields only fill a gap
+                String t = readInner(p, false);
+                boolean head = name.equals("title");
+                if (ns.equals(NS_MEDIA)) continue;
+                if (ns.equals(NS_ITUNES)) {
+                    if (head) itTitle = t;
+                    else itSummary = t;
+                } else if (head) title = t;
+                else summaryRaw = t;
             } else if (name.equals("link")) {
                 if (atom || ns.equals(NS_ATOM)) {
                     String href = p.getAttributeValue(null, "href");
@@ -215,8 +222,6 @@ public final class FeedParser {
                 if (pub == null) pub = t;
             } else if (name.equals("updated") || name.equals("modified")) {
                 upd = readInner(p, false);
-            } else if (name.equals("description") || name.equals("summary")) {
-                summaryRaw = readInner(p, false);
             } else if (name.equals("encoded") && ns.equals(NS_CONTENT)) {
                 contentRaw = readInner(p, false);
             } else if (name.equals("content")) {
@@ -243,6 +248,8 @@ public final class FeedParser {
                 if (n.length() > 0 && (author == null || name.equals("creator"))) author = n;
             }
         }
+        if (title == null || title.trim().length() == 0) title = itTitle;
+        if (summaryRaw == null || summaryRaw.trim().length() == 0) summaryRaw = itSummary;
         Article a = new Article();
         String resolvedLink = altLink != null ? altLink : (link != null && link.length() > 0 ? link : about);
         if (resolvedLink != null) resolvedLink = FeedFetcher.resolve(base, resolvedLink.trim());
@@ -301,7 +308,7 @@ public final class FeedParser {
             a.published = Dates.parse(str(it, "date_published", "date_modified"));
             // JSON Feed 1.1 has "authors"; 1.0 feeds still send a single "author".
             JSONArray authors = it.optJSONArray("authors");
-            JSONObject author = authors != null ? authors.optJSONObject(0) : it.optJSONObject("author");
+            JSONObject author = authors != null && authors.length() > 0 ? authors.optJSONObject(0) : it.optJSONObject("author");
             if (author != null) a.author = str(author, "name");
             String img = str(it, "image", "banner_image");
             if (img == null) img = firstImage(a.content, a.link != null ? a.link : baseUrl);
@@ -354,16 +361,11 @@ public final class FeedParser {
         Matcher m = IMG.matcher(html);
         while (m.find()) {
             String tag = m.group();
-            Matcher s = SRC.matcher(tag);
-            if (!s.find()) continue;
-            String src = s.group(1);
-            String low = src.toLowerCase(Locale.ROOT);
-            if (low.startsWith("data:") || low.contains("pixel") || low.contains("tracker")
-                    || low.contains("feedburner.com/~") || low.contains("/emoji/") || low.endsWith(".svg")) {
-                continue;
-            }
+            String src = HtmlBlocks.attr(tag, "data-src");
+            if (src == null) src = HtmlBlocks.attr(tag, "src");
+            if (src == null || HtmlBlocks.unwanted(src)) continue;
             if (TINY.matcher(tag).find()) continue;
-            return src.replace("&amp;", "&");
+            return src;
         }
         return null;
     }

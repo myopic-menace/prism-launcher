@@ -204,9 +204,8 @@ public final class FeedFetcher {
 
     // ----------------------------------------------------------- discovery
 
-    private static final Pattern CHARSET = Pattern.compile("charset=([\\w-]+)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern CHARSET = Pattern.compile("charset=[\"']?([\\w-]+)", Pattern.CASE_INSENSITIVE);
     private static final Pattern META_CHARSET = Pattern.compile("<meta[^>]+charset=[\"']?([\\w-]+)", Pattern.CASE_INSENSITIVE);
-    private static final Pattern HREF = Pattern.compile("href\\s*=\\s*[\"']([^\"']+)[\"']", Pattern.CASE_INSENSITIVE);
     private static final Pattern LINK_TAG = Pattern.compile("<link\\b[^>]*>", Pattern.CASE_INSENSITIVE);
 
     static List<String> findAlternates(String html, String base) {
@@ -217,9 +216,9 @@ public final class FeedFetcher {
             String low = tag.toLowerCase(Locale.ROOT);
             if (!low.contains("alternate")) continue;
             if (!(low.contains("rss+xml") || low.contains("atom+xml") || low.contains("feed+json"))) continue;
-            Matcher h = HREF.matcher(tag);
-            if (!h.find()) continue;
-            String href = resolve(base, h.group(1).replace("&amp;", "&"));
+            String href = HtmlBlocks.attr(tag, "href");
+            if (href == null || href.length() == 0) continue;
+            href = resolve(base, href);
             if (href.toLowerCase(Locale.ROOT).contains("comments")) continue;
             if (!out.contains(href)) out.add(href);
         }

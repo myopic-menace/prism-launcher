@@ -9,6 +9,7 @@ public final class ArticleExtractor {
     private ArticleExtractor() {}
 
     public static final class Extracted {
+        /** html is null when the page has no text that reads like an article. */
         public String title, html, image, byline, base;
         public boolean loose; // true when no clear article container was found
     }
@@ -16,19 +17,20 @@ public final class ArticleExtractor {
     private static final Pattern JUNK = Pattern.compile("<(nav|aside|footer|form|button|dialog|menu|select)\\b.*?</\\1>",
             Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 
-    private static final Pattern CONTENT = Pattern.compile("content\\s*=\\s*[\"']([^\"']*)[\"']", Pattern.CASE_INSENSITIVE);
+    /** A whole meta tag, whatever its quoted values hold ("It's here", "a > b"). */
+    private static final Pattern META = Pattern.compile("<meta\\b((?:[^>\"']+|\"[^\"]*\"|'[^']*')*)>", Pattern.CASE_INSENSITIVE);
     private static final Pattern TITLE = Pattern.compile("<title[^>]*>(.*?)</title>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 
-    private static String meta(String html, String prop) {
-        Matcher m = Pattern.compile("<meta\\b[^>]*(?:property|name)\\s*=\\s*[\"']" + Pattern.quote(prop)
-                + "[\"'][^>]*>", Pattern.CASE_INSENSITIVE).matcher(html);
-        if (m.find()) {
-            Matcher c = CONTENT.matcher(m.group());
-            if (c.find()) return c.group(1).replace("&amp;", "&");
+    /** What the page says about itself under this name, or null. */
+    static String meta(String html, String prop) {
+        Matcher m = META.matcher(html);
+        while (m.find()) {
+            String tag = m.group(1), of = HtmlBlocks.attr(tag, "property");
+            if (!prop.equalsIgnoreCase(of) && !prop.equalsIgnoreCase(HtmlBlocks.attr(tag, "name"))) continue;
+            String v = HtmlBlocks.attr(tag, "content");
+            if (v != null && v.length() > 0) return v;
         }
-        m = Pattern.compile("<meta\\b[^>]*content\\s*=\\s*[\"']([^\"']*)[\"'][^>]*(?:property|name)\\s*=\\s*[\"']"
-                + Pattern.quote(prop) + "[\"']", Pattern.CASE_INSENSITIVE).matcher(html);
-        return m.find() ? m.group(1).replace("&amp;", "&") : null;
+        return null;
     }
 
     private static String largest(String tag, String html) {
@@ -58,7 +60,8 @@ public final class ArticleExtractor {
         e.title = t == null ? null : FeedParser.decode(t);
         String img = meta(head, "og:image");
         e.image = img == null ? null : FeedFetcher.resolve(e.base, img);
-        e.byline = meta(head, "author");
+        String by = meta(head, "author");
+        e.byline = by == null ? null : FeedParser.decode(by);
         String body = largest("article", html);
         if (body == null || body.length() < 700) {
             String main = largest("main", html);
@@ -70,6 +73,12 @@ public final class ArticleExtractor {
         }
         if (body == null) throw new IOException("Could not read this page");
         e.html = JUNK.matcher(body).replaceAll("");
+        if (e.loose) {
+            // the whole page, menus and all: keep only what reads like an article, here, so that what is
+            // stored is what was shown
+            java.util.List<HtmlBlocks.Block> kept = HtmlBlocks.filterLoose(HtmlBlocks.parse(e.html, e.base));
+            e.html = kept.isEmpty() ? null : HtmlBlocks.toHtml(kept);
+        }
         return e;
     }
 }
