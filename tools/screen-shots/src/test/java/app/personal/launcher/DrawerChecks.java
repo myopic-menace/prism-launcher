@@ -325,4 +325,28 @@ public class DrawerChecks {
         assertTrue(Shots.eye(drawer) == null);
         assertTrue(Shots.tap(drawer, "Hidden Apps"));
     }
+
+    /** However Hidden Apps is left, the drawer's next visit starts with every app. */
+    @Test
+    public void hiddenAppsLastOneVisit() throws Exception {
+        Shots.open_drawerbar(a);
+        Shots.idle();
+        View drawer = a.surface.drawer;
+        String hidden = LauncherApp.I.apps.hiddenApps().get(0).label;
+        for (int way = 0; way < 4; way++) {
+            Shots.eye(drawer).performClick();
+            Shots.idle();
+            assertTrue(hasIcon(drawer, hidden));
+            if (way == 0) assertTrue(a.surface.onBack());
+            else if (way == 1) a.surface.goHome();
+            else if (way == 2) a.surface.onLeave(); // an app opened, or the screen went off
+            else a.surface.closeDrawer(); // opened again below before it finishes closing
+            if (way < 3) Shots.idle();
+            if (way != 2) a.surface.openDrawer();
+            Shots.idle();
+            assertEquals(1f, part(a.surface, "drawerP"), 0f);
+            assertFalse("way " + way, hasIcon(drawer, hidden));
+            assertTrue("Show hidden apps".contentEquals(Shots.eye(drawer).getContentDescription()));
+        }
+    }
 }

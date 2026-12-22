@@ -649,6 +649,18 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         }
     }
 
+    /** Back to every app: Hidden Apps or a category is only for the visit it was picked in. */
+    void showStandard() {
+        if (chipCat == -1) return;
+        chipCat = -1;
+        chipScroll.scrollTo(0, 0);
+        scroll.scrollTo(0, 0);
+        dirty = true;
+        removeCallbacks(lazyRebuild);
+        if (progress > 0.001f) rebuild();
+        else postDelayed(lazyRebuild, 600);
+    }
+
     public void onOpening() {
         if (dirty) rebuild();
         scroll.scrollTo(0, 0);
@@ -671,12 +683,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
             unlight.run();
             wheel.jump(0);
         }
-        if (chipCat != -1) {
-            chipCat = -1;
-            dirty = true;
-            removeCallbacks(lazyRebuild);
-            postDelayed(lazyRebuild, 600);
-        }
+        showStandard();
         chipScroll.scrollTo(0, 0);
     }
 
@@ -684,13 +691,14 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         return field.hasFocus() || field.getText().length() > 0;
     }
 
-    /** The launcher went to the background: a finished search should not greet you on return. */
+    /** The launcher went to the background: a finished search or Hidden Apps should not greet you on return. */
     public void onLeave() {
         if (field.getText().length() > 0) {
             field.setText("");
             field.clearFocus();
             hideKeyboard();
         }
+        showStandard();
     }
 
     public boolean onBack() {

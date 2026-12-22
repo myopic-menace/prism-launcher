@@ -1575,6 +1575,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         exitEdit();
         if (searchP > 0.02f) closeSearch();
         dismissMenu();
+        drawer.showStandard(); // even when it is caught before it finished closing
         if (drawerP < 0.02f) drawer.onOpening();
         drawerSpring.start(drawerP, 1f, 0f);
     }
@@ -2084,6 +2085,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
             case DRAWER_OPEN:
                 exitEdit();
                 drawerSpring.cancel();
+                drawer.showStandard();
                 if (drawerP < 0.02f) drawer.onOpening();
                 break;
             case SEARCH_OPEN:
