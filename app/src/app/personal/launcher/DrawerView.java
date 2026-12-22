@@ -283,7 +283,8 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
             @Override
             public void onClick(View v) {
                 Util.tick(v);
-                switchView();
+                if (lettersOn) switchView();
+                else showHidden(chipCat != HIDDEN_CHIP);
             }
         });
         moreBtn.setOnClickListener(new OnClickListener() {
@@ -302,6 +303,29 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
     /** Whether the drawer opens and closes the way the Letters layout does (see HomeSurface). */
     boolean lettersLayout() {
         return LauncherApp.I.prefs.drawerMode() == Prefs.DRAWER_WAVE;
+    }
+
+    /** The eye in the search bar: only the hidden apps, or every app again. */
+    private void showHidden(boolean on) {
+        chipCat = on ? HIDDEN_CHIP : -1;
+        rebuild();
+        scroll.scrollTo(0, 0);
+        fadeIn();
+    }
+
+    /** Shows or hides the eye. It takes the place of the pills when Hidden Apps would be the only one beside All. */
+    private void eye(boolean show) {
+        if (lettersOn) return;
+        Context c = getContext();
+        boolean on = show && chipCat == HIDDEN_CHIP;
+        modeBtn.setVisibility(show ? VISIBLE : GONE);
+        modeBtn.set(on ? Glyphs.EYE : Glyphs.EYEOFF, false);
+        modeBtn.setColor(on ? 0xFFD6F6F2 : pal.text2);
+        modeBtn.setBackground(on ? new android.graphics.drawable.InsetDrawable(Gfx.round(0x33BFEDE6, Util.dpf(c, Aurora.R_BTN)), Util.dp(c, 2), Util.dp(c, 5), Util.dp(c, 2), Util.dp(c, 5)) : null);
+        modeBtn.setPadding(0, 0, 0, 0);
+        modeBtn.setContentDescription(on ? "Show all apps" : "Show hidden apps");
+        field.setHint(on ? "Hidden apps" : "Search apps");
+        field.setPadding(Util.dp(c, 46), 0, Util.dp(c, show ? 102 : 54), 0);
     }
 
     /** From Letter Wave to the Wheel or back, remembered for next time. */
@@ -358,6 +382,8 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         styleField();
         field.setTextSize(on ? 17f : 16f);
         field.setPadding(Util.dp(c, 46), 0, Util.dp(c, on ? 102 : 54), 0);
+        field.setHint("Search apps");
+        modeBtn.setColor(pal.text);
         mag.setColor(pal.night ? 0xFFD6F6F2 : pal.accent);
         modeBtn.setVisibility(on ? VISIBLE : GONE);
         modeSep.setVisibility(GONE);
@@ -942,6 +968,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         list.setGravity(searching ? Gravity.TOP : Gravity.CENTER_VERTICAL);
         if (apps.isEmpty()) {
             chipScroll.setVisibility(GONE);
+            eye(!searching && chipCat == HIDDEN_CHIP);
             TextView t = Ui.text(c, searching ? "No apps match “" + field.getText().toString().trim() + "”" : "No apps", 15f, pal.text2, null);
             t.setGravity(Gravity.CENTER);
             t.setPadding(0, Util.dp(c, 48), 0, 0);
@@ -1087,6 +1114,12 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         if (hidden == 0 && chipCat == HIDDEN_CHIP) chipCat = -1;
         // Letters and A–Z have no chips; Chips and Groups show All, each category (when on) and Hidden Apps
         boolean show = !searching && !lettersOn && LauncherApp.I.prefs.drawerMode() != Prefs.DRAWER_ALPHA && (cats || hidden > 0);
+        // with no categories the only choice is Hidden Apps, and an eye in the search bar is enough for that
+        eye(show && !cats);
+        if (show && !cats) {
+            chipScroll.setVisibility(GONE);
+            return;
+        }
         chipScroll.setVisibility(show ? VISIBLE : GONE);
         if (!show) {
             if (chipCat == HIDDEN_CHIP) chipCat = -1;
