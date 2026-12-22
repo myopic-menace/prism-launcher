@@ -64,7 +64,7 @@ public final class SettingsIndex {
         s("Accounts & sync", "accounts sync backup", "android.settings.SYNC_SETTINGS");
         s("Developer options", "developer options usb debugging adb", "android.settings.APPLICATION_DEVELOPMENT_SETTINGS");
         s("About phone", "about phone device info version build model", "android.settings.DEVICE_INFO_SETTINGS");
-        s("Wallpaper", "wallpaper background", "android.intent.action.SET_WALLPAPER");
+        s("Phone wallpaper", "phone wallpaper background", "android.intent.action.SET_WALLPAPER");
         s("Settings", "settings system", "android.settings.SETTINGS");
         s("Default home app", "default home app launcher", "android.settings.HOME_SETTINGS");
         own("Launcher settings", "launcher settings prism home screen", Glyphs.SLIDERS);
@@ -84,7 +84,7 @@ public final class SettingsIndex {
             {"Search pill", "search pill bar dock"}, {"Columns", "columns grid size"}, {"Rows", "rows grid size"},
             {"Folders", "folders"}, {"Double-tap Home", "double tap home gesture assistant"},
             {"Categories", "categories chips drawer groups"}, {"Search at the bottom", "search bottom drawer bar"},
-            {"Layout", "drawer layout letters letter wave wheel chips groups a-z"}, {"Private space", "private space hidden profile"}, {"Web suggestions", "web suggestions autocomplete"},
+            {"Wallpaper", "wallpaper wallpapers background two fireballs fan star trails aurora"}, {"Layout", "drawer layout letters letter wave wheel chips groups a-z"}, {"Private space", "private space hidden profile"}, {"Web suggestions", "web suggestions autocomplete"},
             {"Folders to search", "folders to search files documents"},
             {"Show images", "feed images pictures"}, {"Settle-in", "settle in animation unlock"},
             {"Wallpaper parallax", "wallpaper parallax scroll"},

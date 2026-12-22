@@ -1463,10 +1463,10 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                 act.openWidgetPicker();
             }
         });
-        s.row(Glyphs.WALLPAPER, "Wallpaper", "Change your wallpaper", false, new Runnable() {
+        s.row(Glyphs.WALLPAPER, "Wallpaper", "Prism’s own, or any picture", false, new Runnable() {
             @Override
             public void run() {
-                act.openWallpaper();
+                WallpaperSheet.show(act);
             }
         });
         s.row(Glyphs.SLIDERS, "Launcher Settings", "Icons, drawer, search and feed", false, new Runnable() {
@@ -1539,7 +1539,8 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
 
     private void updateBlur() {
         float feedReveal = 1f - Util.clamp(pager.position(), 0f, 1f);
-        act.setBlur(Math.max(Math.max(drawerP, searchP), feedReveal));
+        // over one of Prism's wallpapers the drawer brings its own blurred picture, so nothing is blurred live
+        act.setBlur(Math.max(Math.max(Scenes.active() ? 0f : drawerP, searchP), feedReveal));
         boolean cov = coversWallpaper();
         if (cov != lastCovered) {
             lastCovered = cov;

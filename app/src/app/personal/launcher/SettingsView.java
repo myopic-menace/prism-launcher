@@ -604,7 +604,7 @@ public class SettingsView extends ListPane {
             wp.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    act.openWallpaper();
+                    WallpaperSheet.show(act);
                 }
             });
             gg.add(wp);

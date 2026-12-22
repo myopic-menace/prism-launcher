@@ -115,6 +115,12 @@ public final class Prefs {
     public int drawerMode() { return Math.max(0, Math.min(3, sp.getInt("drawer_mode", DRAWER_WAVE))); }
     public void setDrawerMode(int m) { sp.edit().putInt("drawer_mode", m).apply(); }
 
+    /** Which of Prism's own wallpapers was last chosen ({@link Scenes}), and whether one is showing now. */
+    public int scene() { return Math.max(0, Math.min(3, sp.getInt("wall_scene", 0))); }
+    public void setScene(int s) { sp.edit().putInt("wall_scene", s).apply(); }
+    public boolean sceneOn() { return sp.getBoolean("wall_scene_on", false); }
+    public void setSceneOn(boolean b) { sp.edit().putBoolean("wall_scene_on", b).apply(); }
+
     /** Letters: whether the drawer was last on the Wheel (false: on Letter Wave). */
     public boolean drawerWheel() { return sp.getBoolean("drawer_wheel", false); }
     public void setDrawerWheel(boolean b) { sp.edit().putBoolean("drawer_wheel", b).apply(); }
