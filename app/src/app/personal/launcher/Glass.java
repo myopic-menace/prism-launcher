@@ -97,6 +97,11 @@ final class Glass extends Drawable {
         return new Glass(c, 0xF20A0E18, new int[]{0x24D6E2FF, 0x0AA0AAE6}, null, 145f, radiusDp);
     }
 
+    /** A small button by the search bar, over the same scrolling things; the chosen one is lit from within. */
+    static Glass pill(Context c, boolean on, float radiusDp) {
+        return new Glass(c, on ? 0xF2333B5C : 0xF20A0E18, on ? new int[]{0x4DBFEDE6, 0x33B4B4FA, 0x40DCB4F0} : new int[]{0x24D6E2FF, 0x0AA0AAE6}, null, on ? 100f : 145f, radiusDp);
+    }
+
     /** A gradient at a CSS angle (0 up, 90 to the right) across a w by h box. */
     static LinearGradient css(float deg, float x, float y, float w, float h, int[] colours, float[] at) {
         double a = Math.toRadians(deg);

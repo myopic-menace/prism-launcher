@@ -34,6 +34,8 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
     private final android.widget.HorizontalScrollView chipScroll;
     private final LinearLayout chips;
     private final LinearLayout header, dock;
+    /** Darkens what scrolls beneath the search bar, so no labels show round it. */
+    private View fade;
     private boolean bottomBar;
     private View modeSep;
     private int insTop, insBottom, insLeft, insRight, insIme;
@@ -86,8 +88,6 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         fieldBox = new FrameLayout(c);
-        fieldBox.setBackground(pal.night ? GlassDrawable.moon(c, Aurora.R_BTN).frosted()
-                : Gfx.pill(c, pal.field));
         field = new EditText(c);
         if (Fonts.regular() != null) field.setTypeface(Fonts.regular());
         field.setBackground(null);
@@ -223,14 +223,16 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
             }
         });
 
-        // the bottom dock: chips above the search pill, on frosted glass, over the scrolling apps
+        fade = new View(c);
+        android.graphics.drawable.GradientDrawable dark = new android.graphics.drawable.GradientDrawable();
+        dark.setOrientation(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM);
+        dark.setColors(new int[]{0x00030610, 0xE0030610, 0xF5030610, 0xF5030610}, new float[]{0f, 0.28f, 0.45f, 1f});
+        fade.setBackground(dark);
+        fade.setVisibility(GONE);
+        body.addView(fade, new FrameLayout.LayoutParams(-1, 0, Gravity.BOTTOM));
+        // at the bottom, over the scrolling apps: the chips, then the search bar (style() gives them their glass)
         dock = new LinearLayout(c);
         dock.setOrientation(LinearLayout.VERTICAL);
-        // Duskfall: a raised navigation surface (14dp corners, #0A0E18: nothing is blurred behind it)
-        dock.setBackground(new GlassDrawable(Aurora.GLASS_SOLID, Aurora.EDGE, Util.dpf(c, 1f), Util.dpf(c, Aurora.R_NAV))
-                .moonglass(Aurora.GLASS_SOLID, Util.dpf(c, Aurora.INNER_DP)).frosted());
-        dock.setPadding(Util.dp(c, 10), Util.dp(c, 10), Util.dp(c, 10), Util.dp(c, 10));
-        dock.setClickable(true);
         body.addView(dock, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         dock.addOnLayoutChangeListener(new OnLayoutChangeListener() {
             @Override
@@ -348,15 +350,15 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         if (styledFor != null && styledFor == on) return;
         styledFor = on;
         Context c = getContext();
-        int pad = Util.dp(c, on ? 5 : 10);
-        dock.setBackground(on ? Glass.bar(c, 16f)
-                : new GlassDrawable(Aurora.GLASS_SOLID, Aurora.EDGE, Util.dpf(c, 1f), Util.dpf(c, Aurora.R_NAV))
-                .moonglass(Aurora.GLASS_SOLID, Util.dpf(c, Aurora.INNER_DP)).frosted());
+        // one bar in every layout: in Letters the dock is it, elsewhere the field is, with the chips loose above
+        int pad = on ? Util.dp(c, 5) : 0;
+        dock.setBackground(on ? Glass.bar(c, 16f) : null);
+        dock.setClickable(on);
         dock.setPadding(pad, pad, pad, pad);
         styleField();
         field.setTextSize(on ? 17f : 16f);
         field.setPadding(Util.dp(c, 46), 0, Util.dp(c, on ? 102 : 54), 0);
-        mag.setColor(on ? 0xFFD6F6F2 : pal.accent);
+        mag.setColor(pal.night ? 0xFFD6F6F2 : pal.accent);
         modeBtn.setVisibility(on ? VISIBLE : GONE);
         modeSep.setVisibility(GONE);
         modeBtn.setBackground(on ? Gfx.round(0x1AFFFFFF, Util.dpf(c, Aurora.R_BTN)) : null);
@@ -372,7 +374,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
     private void styleField() {
         Context c = getContext();
         if (lettersOn) fieldBox.setBackground(bottomBar ? null : Glass.panel(c, 16f));
-        else fieldBox.setBackground(pal.night ? GlassDrawable.moon(c, Aurora.R_BTN).frosted() : Gfx.pill(c, pal.field));
+        else fieldBox.setBackground(pal.night ? Glass.bar(c, 16f) : Gfx.pill(c, pal.field));
     }
 
     /** Which of the two views shows, and what is in the Wheel. The grid was built just before. */
@@ -698,7 +700,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         if (header.getParent() != null) ((android.view.ViewGroup) header.getParent()).removeView(header);
         if (chipScroll.getParent() != null) ((android.view.ViewGroup) chipScroll.getParent()).removeView(chipScroll);
         if (bottomBar) {
-            chips.setPadding(Util.dp(c, 2), 0, Util.dp(c, 2), Util.dp(c, 8));
+            chips.setPadding(0, 0, 0, Util.dp(c, 5));
             header.setPadding(0, 0, 0, 0);
             dock.addView(chipScroll, new LinearLayout.LayoutParams(-1, -2));
             dock.addView(header, new LinearLayout.LayoutParams(-1, -2));
@@ -735,12 +737,19 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
                 lp.bottomMargin = bm;
                 dock.setLayoutParams(lp);
             }
+            FrameLayout.LayoutParams fl = (FrameLayout.LayoutParams) fade.getLayoutParams();
+            int fh = dock.getHeight() + bm + Util.dp(c, lettersOn ? 8 : 34);
+            if (fl.height != fh) {
+                fl.height = fh;
+                fade.setLayoutParams(fl);
+            }
             // the last row can scroll clear of the dock
             int pb = dock.getHeight() + bm + Util.dp(c, 14);
             setScrollPadding(Util.dp(c, lettersOn ? 4 : 10), pb);
         } else {
             setScrollPadding(0, under + Util.dp(c, 24));
         }
+        fade.setVisibility(bottomBar && pal.night ? VISIBLE : GONE);
         // in Letters the grid stops below the handle rather than sliding under it
         FrameLayout.LayoutParams slp = (FrameLayout.LayoutParams) scroll.getLayoutParams();
         int handleRoom = lettersOn ? Util.dp(c, HANDLE_DP) : 0;
@@ -1094,13 +1103,13 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
     private void addChip(String label, final int cat) {
         Context c = getContext();
         boolean sel = chipCat == cat;
-        TextView t = Ui.text(c, label, bottomBar ? 14.5f : 13.5f, sel ? (pal.night ? Aurora.INK : pal.onAccent) : pal.text,
+        TextView t = Ui.text(c, label, 14f, sel ? (pal.night ? 0xFFFFFFFF : pal.onAccent) : pal.night ? pal.text2 : pal.text,
                 sel ? Fonts.bai(600) : Fonts.bai(500));
-        t.setPadding(Util.dp(c, bottomBar ? 18 : 14), Util.dp(c, bottomBar ? 9 : 7), Util.dp(c, bottomBar ? 18 : 14), Util.dp(c, bottomBar ? 9 : 7));
-        // Duskfall chips: 12dp corners, a quiet white-6% fill; the chosen one carries the gradient
-        if (sel) t.setBackground(selectedChip(c));
-        else t.setBackground(Aurora.chipOff(c));
-        t.setMinHeight(Util.dp(c, 44));
+        // slim outlined pills in a 46dp row, so they stay easy to hit; the chosen one is softly lit
+        int in = Util.dp(c, 5), side = Util.dp(c, 16);
+        t.setBackground(new android.graphics.drawable.InsetDrawable(pal.night ? Glass.pill(c, sel, 18f) : sel ? selectedChip(c) : Aurora.chipOff(c), 0, in, 0, in));
+        t.setPadding(side, in, side, in);
+        t.setMinHeight(Util.dp(c, 46));
         t.setGravity(Gravity.CENTER_VERTICAL);
         t.setSelected(sel);
         Ui.pressable(t);
