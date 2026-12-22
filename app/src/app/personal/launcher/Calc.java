@@ -38,7 +38,7 @@ public final class Calc {
     }
 
     private static final java.util.regex.Pattern NOT_A_SUM = java.util.regex.Pattern.compile(
-            "\\(?\\d{3}\\)?[ -]?\\d{3}-\\d{4}|\\d{4}([-/.])\\d{1,2}\\1\\d{1,2}|\\d{1,2}([-/.])\\d{1,2}\\2\\d{4}|\\d{1,2}/\\d{1,2}/\\d{2}");
+            "(?:\\+?\\d{1,3}[ -]?)?\\(?\\d{3}\\)?[ -]?\\d{3}-\\d{4}|\\d{4}([-/.])\\d{1,2}\\1\\d{1,2}|\\d{1,2}([-/.])\\d{1,2}\\2\\d{4}|\\d{1,2}/\\d{1,2}/\\d{2}");
 
     static String format(double v) {
         if (Math.abs(v - Math.rint(v)) < 1e-9 && Math.abs(v) < 1e15) return String.valueOf((long) Math.rint(v));

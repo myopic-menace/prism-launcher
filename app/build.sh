@@ -21,6 +21,9 @@ javac -nowarn -d "$OUT/icondisk" "$APP/src/app/personal/launcher/IconDisk.java" 
 java -cp "$OUT/icondisk" IconDiskTest | tail -1
 javac -nowarn -d "$OUT/dates" "$APP/src/app/personal/launcher/Dates.java" "$ROOT/tests/DatesTest.java"
 java -cp "$OUT/dates" DatesTest | tail -1
+# what the reader keeps of a page, links in shared text, typed addresses and phone numbers
+javac -nowarn -encoding UTF-8 -cp "$OUT/classes:$AJ" -d "$OUT/reading" "$ROOT/tests/ReadingTest.java"
+java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp "$OUT/reading:$OUT/classes:$AJ" app.personal.launcher.ReadingTest
 jar cf "$OUT/classes.jar" -C "$OUT/classes" .
 java -cp "$TC/bt/common/framework/dx.jar" com.android.dx.command.Main --dex --min-sdk-version=36 --output="$OUT/classes.dex" "$OUT/classes.jar"
 python3 -I "$APP/tools/mkres.py" "$APP/res" "$OUT/resout"

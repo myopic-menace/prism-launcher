@@ -54,7 +54,17 @@ final class Commands {
     private static final Pattern LIGHT = Pattern.compile("^(?:turn (?:the )?)?(?:flashlight|torch)(?: (on|off))?$|^turn (on|off) (?:the )?(?:flashlight|torch)$", Pattern.CASE_INSENSITIVE);
     /** A phone number typed on its own: "555-123-4567", "(555) 123 4567", "+1 555 123 4567". */
     private static final Pattern PHONE = Pattern.compile("^\\+?(?:\\d{1,3}[ .-]?)?\\(?\\d{3}\\)?[ .-]?\\d{3}[ .-]\\d{4}$");
-    private static final Pattern NUMBER = Pattern.compile("^[+\\d][\\d\\s().-]{2,}$");
+    private static final Pattern NUMBER = Pattern.compile("^[+(\\d][\\d\\s().-]{2,}$");
+    /** A phone number with a message after it: "555 123 4567 on my way". */
+    private static final Pattern NUMBER_FIRST = Pattern.compile("^(?:\\+?(?:\\d{1,3}[ .-]?)?\\(?\\d{3}\\)?[ .-]?\\d{3}[ .-]?\\d{4}|\\d{3}[ .-]\\d{4}|\\+\\d[\\d ().-]{6,}\\d)(?=\\s|$)");
+
+    /** The phone number some text starts with, or null. */
+    static String leadingNumber(String s) {
+        Matcher m = NUMBER_FIRST.matcher(s);
+        if (m.find()) return m.group();
+        String first = s.split("\\s+")[0];
+        return NUMBER.matcher(first).matches() ? first : null;
+    }
 
     /** Seconds in "10 min", "1h 30m", "90s", "5" (minutes), or -1. */
     static int duration(String s) {
@@ -202,8 +212,8 @@ final class Commands {
         m = TEXT.matcher(q);
         if (m.find()) {
             String rest = m.group(1).trim();
-            String first = rest.split("\\s+")[0];
-            if (NUMBER.matcher(first).matches()) {
+            final String first = leadingNumber(rest);
+            if (first != null) {
                 final String num = first.replaceAll("[^+\\d]", "");
                 final String msg = rest.substring(first.length()).trim();
                 out.add(new Command(Glyphs.MESSAGE, "Text " + first, msg.length() > 0 ? "“" + msg + "”" : "Messages", new Runnable() {
@@ -636,7 +646,7 @@ final class Commands {
         m = TEXT.matcher(q);
         if (m.find()) {
             String rest = m.group(1).trim();
-            if (NUMBER.matcher(rest.split("\\s+")[0]).matches()) return null;
+            if (leadingNumber(rest) != null) return null;
             PersonQuery p = new PersonQuery();
             p.text = true;
             p.name = rest;

@@ -5,17 +5,12 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.widget.Toast;
 
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-
 /**
  * "Save to Prism" in other apps' share menus. Saves the link straight away (it shows up under
  * Saved in the feed), then reads the page in the background so it opens in the reader.
  * Shared text with no link is added to the quick note instead.
  */
 public class SaveLinkActivity extends Activity {
-    private static final Pattern URL = Pattern.compile("https?://[^\\s<>\"']+", Pattern.CASE_INSENSITIVE);
-
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -24,11 +19,7 @@ public class SaveLinkActivity extends Activity {
         CharSequence cs = i == null ? null : i.getCharSequenceExtra(Intent.EXTRA_SUBJECT);
         String text = ct == null ? null : String.valueOf(ct);
         String subject = cs == null ? null : String.valueOf(cs);
-        String url = null;
-        if (text != null) {
-            Matcher m = URL.matcher(text);
-            if (m.find()) url = m.group().replaceAll("[).,;!?]+$", "");
-        }
+        String url = Util.firstLink(text);
         if (url == null) {
             if (text == null || text.trim().length() == 0) {
                 Toast.makeText(this, "There’s nothing to save in what you shared", Toast.LENGTH_SHORT).show();

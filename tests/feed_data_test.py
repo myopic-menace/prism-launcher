@@ -88,6 +88,8 @@ class FeedDbModel:
     # FeedDb.deleteFeed
     def delete_feed(self, fid):
         keep = self.saved_links_id()
+        if self.fixed and keep == fid:
+            return  # the saved links are Prism's own list, not a subscription
         self.db.execute("UPDATE OR IGNORE articles SET feed_id=%d WHERE feed_id=%d AND saved=1" % (keep, fid))
         if self.fixed:
             # a saved article whose guid is already in the list keeps a guid of its own instead of being dropped
@@ -195,6 +197,16 @@ def unsubscribe_drops_saved(fixed):
     return m.count("saved=1") < 2
 
 
+def saved_links_can_be_unsubscribed(fixed):
+    """Unsubscribing from "Saved links", which a saved link's menu offered, deletes every link you saved (5.7.2)."""
+    m = FeedDbModel(fixed)
+    s = m.saved_links_id()
+    m.insert(s, [{"guid": "https://a.example/1", "title": "A page", "published": T0}], T0)
+    m.db.execute("UPDATE articles SET saved=1")
+    m.delete_feed(s)
+    return m.count("saved=1") == 0
+
+
 def feed_settings_count_drifts(fixed):
     """Feed Settings counts articles hidden by muted words, so it disagrees with the feed's own chip."""
     m = FeedDbModel(fixed)
@@ -206,7 +218,8 @@ def feed_settings_count_drifts(fixed):
 
 
 TESTS = [undated_item_returns_as_new, overflow_items_return_every_sync, future_date_pins_to_top,
-         guid_change_duplicates, unsubscribe_drops_saved, feed_settings_count_drifts]
+         guid_change_duplicates, unsubscribe_drops_saved, saved_links_can_be_unsubscribed,
+         feed_settings_count_drifts]
 GUARDS = [same_link_new_story_still_arrives]
 
 if __name__ == "__main__":

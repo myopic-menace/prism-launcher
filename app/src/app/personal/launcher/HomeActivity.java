@@ -626,6 +626,7 @@ public class HomeActivity extends Activity {
     }
 
     public void replaceReader(final Pane old, long[] ids, int index) {
+        if (topPane() != old) return; // a second tap while the next article is already on its way in
         ReaderView nr = new ReaderView(this, ids, index);
         pushPane(nr);
         nr.below = old.below;

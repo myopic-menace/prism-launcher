@@ -94,6 +94,7 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
             public void onChoice(int index) {
                 LauncherApp.I.prefs.putInt("feed_filter", index);
                 FeedDb.clearKept();
+                list.setSelection(0);
                 load();
             }
         });
@@ -869,7 +870,8 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
                 }
             });
         }
-        if (a.feedId > 0 && a.feedTitle != null && a.feedTitle.trim().length() > 0) {
+        // a link you saved yourself has no subscription behind it
+        if (a.feedId > 0 && !a.savedLink && a.feedTitle != null && a.feedTitle.trim().length() > 0) {
             final String src = a.feedTitle.trim();
             s.row(Glyphs.TRASH, "Unsubscribe from " + src, "Removes this source and its articles; saved ones are kept", true, new Runnable() {
                 @Override

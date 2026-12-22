@@ -115,28 +115,61 @@ public final class Util {
         }
     }
 
+    private static final java.util.regex.Pattern LINK =
+            java.util.regex.Pattern.compile("https?://(?:[^\\s<>\"']|'(?=\\w))+", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /** The first link in some shared text, without the punctuation of the sentence round it; null if there is none. */
+    static String firstLink(String text) {
+        if (text == null) return null;
+        java.util.regex.Matcher m = LINK.matcher(text);
+        if (!m.find()) return null;
+        String u = m.group();
+        while (u.length() > 0) {
+            char end = u.charAt(u.length() - 1);
+            // a closing bracket is the link's own when it was opened there: /wiki/Mercury_(planet)
+            boolean loose = end == ')' ? count(u, ')') > count(u, '(') : ".,;!?".indexOf(end) >= 0;
+            if (!loose) break;
+            u = u.substring(0, u.length() - 1);
+        }
+        return u;
+    }
+
+    private static int count(String s, char c) {
+        int n = 0;
+        for (int i = 0; i < s.length(); i++) if (s.charAt(i) == c) n++;
+        return n;
+    }
+
+    private static boolean hasScheme(String s) {
+        return s.regionMatches(true, 0, "http://", 0, 7) || s.regionMatches(true, 0, "https://", 0, 8);
+    }
+
     public static boolean looksLikeUrl(String s) {
         if (s == null) return false;
         s = s.trim();
         if (s.length() < 4 || s.indexOf(' ') >= 0) return false;
-        if (s.startsWith("http://") || s.startsWith("https://")) return true;
-        int dot = s.lastIndexOf('.');
-        if (dot <= 0 || dot >= s.length() - 2) return false;
-        String tld = s.substring(dot + 1);
-        String rest = s;
-        int slash = tld.indexOf('/');
-        if (slash >= 0) tld = tld.substring(0, slash);
+        if (hasScheme(s)) return true;
+        // the site's name decides, not what follows it: example.com/v1.2, example.com:8080, medium.com/@name
+        int end = 0;
+        while (end < s.length() && "/?#".indexOf(s.charAt(end)) < 0) end++;
+        String host = s.substring(0, end).replaceAll(":\\d{1,5}$", "");
+        if (host.indexOf('@') >= 0 || end == s.length() - 1 && s.charAt(end) == '?') return false;
+        int dot = host.lastIndexOf('.');
+        if (dot <= 0) return false;
+        String tld = host.substring(dot + 1);
         if (tld.length() < 2 || tld.length() > 24) return false;
         for (int i = 0; i < tld.length(); i++) {
             if (!Character.isLetter(tld.charAt(i))) return false;
         }
-        return rest.indexOf('@') < 0;
+        return true;
     }
 
     public static String ensureScheme(String url) {
         String u = url.trim();
-        if (u.startsWith("http://") || u.startsWith("https://")) return u;
-        return "https://" + u;
+        if (!hasScheme(u)) return "https://" + u;
+        // some keyboards write "Https"
+        int colon = u.indexOf(':');
+        return u.substring(0, colon).toLowerCase(java.util.Locale.ROOT) + u.substring(colon);
     }
 
     /**
