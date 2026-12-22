@@ -608,6 +608,15 @@ public class SettingsView extends ListPane {
                 }
             });
             gg.add(wp);
+            gg.add(new Rows.SwitchRow(c, pal, Glyphs.CLOCK, "Lock screen clock", "Cut Glass numerals on the lock screen, with one of Prism’s wallpapers",
+                    p.lockClock(), new Ui.IosSwitch.Listener() {
+                        @Override
+                        public void onChanged(boolean on) {
+                            p.putBool("lock_clock", on);
+                            PrismWallpaper.clockChanged();
+                            if (on) lockClockTip(act);
+                        }
+                    }));
             LinearLayout def = Rows.row(c, pal, Glyphs.HOME, "Default home app", "Make Prism your launcher", false);
             def.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -1054,6 +1063,33 @@ public class SettingsView extends ListPane {
         });
         a.setStartDelay(250);
         a.start();
+    }
+
+    /** What the switch can't do by itself: Android's own clock stays, so it's best made small. */
+    static void lockClockTip(final HomeActivity act) {
+        Sheet s = new Sheet(act, "Lock screen clock");
+        TextView t = Ui.text(act, "Android’s own clock still shows on the lock screen, and no app can remove it. Set it to small "
+                + "so the two don’t overlap." + (Scenes.active() ? "" : " The numerals show once one of Prism’s wallpapers is set."), 15f, act.pal.text2, null);
+        t.setLineSpacing(0, 1.15f);
+        t.setPadding(Util.dp(act, 24), 0, Util.dp(act, 24), Util.dp(act, 14));
+        s.add(t);
+        if (!Scenes.active()) {
+            s.row(Glyphs.WALLPAPER, "Choose a wallpaper", null, false, new Runnable() {
+                @Override
+                public void run() {
+                    WallpaperSheet.show(act);
+                }
+            });
+        }
+        s.row(Glyphs.LOCK, "Lock screen settings", "Android’s clock size, and widgets on the lock screen", false, new Runnable() {
+            @Override
+            public void run() {
+                Intent i = new Intent("android.settings.LOCK_SCREEN_SETTINGS");
+                if (i.resolveActivity(act.getPackageManager()) == null) i = new Intent(Settings.ACTION_DISPLAY_SETTINGS);
+                act.startSafely(i);
+            }
+        });
+        s.show();
     }
 
     /** The row holding a text equal to the title: the child of its settings group (or of the page). */

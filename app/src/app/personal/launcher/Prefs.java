@@ -121,6 +121,9 @@ public final class Prefs {
     public boolean sceneOn() { return sp.getBoolean("wall_scene_on", false); }
     public void setSceneOn(boolean b) { sp.edit().putBoolean("wall_scene_on", b).apply(); }
 
+    /** The Cut Glass numerals on the lock screen, drawn by Prism's own wallpaper. */
+    public boolean lockClock() { return sp.getBoolean("lock_clock", false); }
+
     /** Letters: whether the drawer was last on the Wheel (false: on Letter Wave). */
     public boolean drawerWheel() { return sp.getBoolean("drawer_wheel", false); }
     public void setDrawerWheel(boolean b) { sp.edit().putBoolean("drawer_wheel", b).apply(); }

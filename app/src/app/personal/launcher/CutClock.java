@@ -36,8 +36,16 @@ final class CutClock extends View {
         }
     };
 
+    /** Drawn into a picture for {@link CutGlassWidget}: no card, and no frost, as nobody knows what's behind it. */
+    private final boolean alone;
+
     CutClock(Context c) {
+        this(c, false);
+    }
+
+    CutClock(Context c, boolean alone) {
         super(c);
+        this.alone = alone;
         plain.setColor(CutGlass.PLAIN);
         text.setTypeface(Fonts.jost(500));
         text.setLetterSpacing(0.16f);
@@ -100,7 +108,7 @@ final class CutClock extends View {
         if (w <= 0 || h <= 0) return;
         Context c = getContext();
         float screen = getResources().getDisplayMetrics().widthPixels, dp = Util.dpf(c, 1f);
-        boolean small = w < screen * 0.62f;
+        boolean small = !alone && w < screen * 0.62f;
         if (small != card || (small && getBackground() == null)) {
             card = small;
             setBackground(card ? Glass.card(c) : null);
@@ -128,14 +136,14 @@ final class CutClock extends View {
 
     /** The tint is stronger where there's no frost to see through it, so it follows the wallpaper. */
     private void glass(float dp) {
-        forScene = Scenes.active() ? Scenes.current() : -1;
+        forScene = !alone && Scenes.active() ? Scenes.current() : -1;
         glass = cut.glassBitmap(margin, forScene >= 0, Math.max(0.8f, Math.min(1.4f, 1.4f * cut.size / (176 * dp) * 1.2f)) * dp);
     }
 
     @Override
     protected void onDraw(Canvas c) {
         if (cut == null) return;
-        int s = Scenes.active() ? Scenes.current() : -1;
+        int s = !alone && Scenes.active() ? Scenes.current() : -1;
         if ((s >= 0) != (forScene >= 0)) glass(Util.dpf(getContext(), 1f));
         r.set(x - margin, y - margin, x + cut.w + margin, y + cut.h + margin);
         r.right = r.left + shadow.getWidth() * 4;
@@ -143,7 +151,7 @@ final class CutClock extends View {
         c.drawBitmap(shadow, null, r, pic);
         c.save();
         c.translate(x, y);
-        if (frost.place(this, x, y)) c.drawPath(cut.all, frost.paint);
+        if (!alone && frost.place(this, x, y)) c.drawPath(cut.all, frost.paint);
         else c.drawPath(cut.all, plain);
         c.restore();
         c.drawBitmap(glass, x - margin, y - margin, null);

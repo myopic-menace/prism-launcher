@@ -201,4 +201,54 @@ public class WidgetChecks {
         Shots.save(out, "sizes");
         PrismTimer.stop(app);
     }
+
+    /** The lock screen's numerals over each wallpaper, and the same clock as an Android widget. */
+    @Test
+    public void lockScreen() throws Exception {
+        assertFalse("off until it's switched on", LauncherApp.I.prefs.lockClock());
+        int w = 1080, h = 2424;
+        String[] times = {"10:28", "7:05", "12:47", "23:59"};
+        Bitmap out = Bitmap.createBitmap(4 * w, h, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(out);
+        for (int s = 0; s < 4; s++) {
+            Bitmap b = Scenes.still(app, s);
+            c.drawBitmap(b, null, new android.graphics.RectF(s * w, 0, s * w + w, b.getHeight() * w / (float) b.getWidth()), new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG));
+            LockClock k = new LockClock(app, times[s], s, w, h);
+            assertEquals("in the middle", w, 2 * k.x + k.picture.getWidth(), 3);
+            c.drawBitmap(k.picture, s * w + k.x, k.y, null);
+            if (s == 0) {
+                Shots.save(k.picture, "lockclock");
+                System.out.println("SHOT lockclock at " + k.x + "," + k.y);
+            }
+        }
+        Shots.save(out, "lock");
+    }
+
+    @Test
+    public void androidWidget() throws Exception {
+        android.appwidget.AppWidgetManager m = android.appwidget.AppWidgetManager.getInstance(app);
+        org.robolectric.shadows.ShadowAppWidgetManager sm = Shadows.shadowOf(m);
+        int layout = app.getResources().getIdentifier("cut_glass", "layout", app.getPackageName());
+        assertTrue("the widget's layout is packed", layout != 0);
+        assertTrue(app.getResources().getIdentifier("cut_glass_widget", "xml", app.getPackageName()) != 0);
+        int id = sm.createWidget(CutGlassWidget.class, layout);
+        AlarmManager am = (AlarmManager) app.getSystemService(Context.ALARM_SERVICE);
+        java.util.List<org.robolectric.shadows.ShadowAlarmManager.ScheduledAlarm> next = Shadows.shadowOf(am).getScheduledAlarms();
+        assertEquals("one alarm, for the next minute", 1, next.size());
+        assertEquals(0, next.get(0).getTriggerAtMs() % 60000);
+        assertEquals(AlarmManager.RTC, next.get(0).getType());
+        android.widget.ImageView v = (android.widget.ImageView) sm.getViewFor(id);
+        assertNotNull(v.getDrawable());
+        assertTrue(v.getContentDescription().length() > 5);
+        new CutGlassWidget().onDisabled(app);
+        assertEquals("no widget, no alarm", 0, Shadows.shadowOf(am).getScheduledAlarms().size());
+        Bitmap a42 = CutGlassWidget.picture(new CutClock(app, true), 1080, 540), a21 = CutGlassWidget.picture(new CutClock(app, true), 480, 270);
+        Bitmap out = Bitmap.createBitmap(1650, 600, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(out);
+        c.drawColor(0xFF6E7F9A);
+        c.drawBitmap(a42, 30, 30, null);
+        c.drawBitmap(a21, 1140, 30, null);
+        Shots.save(out, "androidwidget");
+        Shots.save(a42, "widgetpreview");
+    }
 }

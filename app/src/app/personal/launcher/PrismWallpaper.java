@@ -28,6 +28,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * Prism's live wallpaper: one of the four {@link Scenes}. It plays once on unlock (u from 0 to 1 in
  * 1.5s), then holds still and draws nothing at all until the next lock, a new scene or a new size.
+ * With {@link LockClock} on, the lock screen's picture has the time in it, redrawn each minute it's seen.
  */
 public class PrismWallpaper extends WallpaperService {
     /** Every wallpaper on screen (and the preview in the phone's own picker). Main thread. */
@@ -36,6 +37,11 @@ public class PrismWallpaper extends WallpaperService {
     /** Another scene was chosen: each wallpaper fades over to it. */
     static void sceneChanged() {
         for (Scene s : live) s.show(Scenes.current());
+    }
+
+    /** The lock screen clock was switched on or off. */
+    static void clockChanged() {
+        for (Scene s : live) s.clock();
     }
 
     @Override
@@ -48,6 +54,8 @@ public class PrismWallpaper extends WallpaperService {
         private Handler gl;
         private Painter painter;
         private BroadcastReceiver power;
+        /** Listens for the next minute, only while the lock screen with the clock is in sight. */
+        private BroadcastReceiver minute;
         /** Showing (or on the way to) the finished picture, rather than the locked one. */
         private boolean home;
         private int scene;
@@ -91,12 +99,43 @@ public class PrismWallpaper extends WallpaperService {
         private void unlock() {
             if (home || lockOnly()) return;
             home = true;
+            listen(false);
             painter.play();
         }
 
         private void lock() {
             home = false;
             painter.hold(0f);
+            clock();
+        }
+
+        /** Puts the time on the locked picture, or takes it off. */
+        private void clock() {
+            if (home) return; // on Home it has faded away by itself
+            KeyguardManager k = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+            // as the screen goes off the phone may not be locked yet, but by the time it's seen it is
+            boolean on = !isPreview() && LockClock.on() && (locked() || (!isVisible() && k != null && k.isKeyguardSecure()));
+            painter.clock(on ? CutGlass.now(PrismWallpaper.this) : null);
+            listen(on && isVisible());
+        }
+
+        private void listen(boolean on) {
+            if (on == (minute != null)) return;
+            if (!on) {
+                unregisterReceiver(minute);
+                minute = null;
+                return;
+            }
+            minute = new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context c, Intent i) {
+                    clock();
+                }
+            };
+            IntentFilter f = new IntentFilter(Intent.ACTION_TIME_TICK);
+            f.addAction(Intent.ACTION_TIME_CHANGED);
+            f.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+            registerReceiver(minute, f, Context.RECEIVER_NOT_EXPORTED);
         }
 
         void show(int s) {
@@ -116,6 +155,7 @@ public class PrismWallpaper extends WallpaperService {
         @Override
         public void onVisibilityChanged(boolean visible) {
             super.onVisibilityChanged(visible);
+            clock(); // first, so an old time is never the one that shows
             painter.visible(visible);
             // Home came up without an unlock the system told of (no lock is set, or the screen was only off)
             if (visible && !home && (isPreview() || !locked())) unlock();
@@ -147,6 +187,7 @@ public class PrismWallpaper extends WallpaperService {
         @Override
         public void onDestroy() {
             live.remove(this);
+            listen(false);
             if (power != null) unregisterReceiver(power);
             painter.surfaceGone();
             painter.end();
@@ -157,7 +198,7 @@ public class PrismWallpaper extends WallpaperService {
 
     /** Draws a scene on its own thread. Every method may be called from the main thread. */
     static final class Painter implements Choreographer.FrameCallback {
-        private static final long PLAY_MS = 1500, FADE_MS = 700;
+        private static final long PLAY_MS = 1500, FADE_MS = 700, CLOCK_MS = 260;
         private final Context ctx;
         private final Handler h;
 
@@ -169,6 +210,10 @@ public class PrismWallpaper extends WallpaperService {
         private float u;
         private long playAt, fadeAt, lastFrame;
         private int frames, slow;
+        /** The time on the lock screen, and how much of it shows; null on Home. */
+        private String time;
+        private LockClock clock;
+        private float clockOn = 1f;
         /** Moving pictures are drawn at half size, or a third on a phone that can't keep up. */
         private int shrink = 2;
 
@@ -247,6 +292,35 @@ public class PrismWallpaper extends WallpaperService {
             });
         }
 
+        /** The time to show over the scene, or null for none. The same time again draws nothing. */
+        void clock(final String t) {
+            h.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (t == null ? time == null : t.equals(time)) return;
+                    if (t == null) clockGone();
+                    time = t;
+                    clockOn = 1f;
+                    fresh();
+                }
+            });
+        }
+
+        /** The numerals over the frame just drawn, made when first needed or for a new time or size. */
+        private void time() {
+            if (time == null || clockOn <= 0) return;
+            if (clock == null || !clock.time.equals(time) || clock.w != w || clock.h != ht) clock = new LockClock(ctx, time, scene, w, ht);
+            if (gl != null) gl.clock(clock, clockOn, w, ht);
+        }
+
+        /** Unlocked: the clock is gone until the next lock. */
+        private void clockGone() {
+            time = null;
+            clock = null;
+            LockClock.forget();
+            if (gl != null) gl.noClock();
+        }
+
         /** The unlock: u from 0 to 1. */
         void play() {
             h.post(new Runnable() {
@@ -254,6 +328,7 @@ public class PrismWallpaper extends WallpaperService {
                 public void run() {
                     if (!Moon.motion()) {
                         u = 1f;
+                        clockGone();
                         fresh();
                         return;
                     }
@@ -280,7 +355,7 @@ public class PrismWallpaper extends WallpaperService {
             h.post(new Runnable() {
                 @Override
                 public void run() {
-                    boolean soft = fade && playAt == 0 && gl != null && !failed && Moon.motion();
+                    boolean soft = fade && playAt == 0 && time == null && gl != null && !failed && Moon.motion();
                     from = scene;
                     scene = s;
                     if (soft && gl.keep(from, scene, u, w, ht)) {
@@ -311,6 +386,11 @@ public class PrismWallpaper extends WallpaperService {
             if (playAt > 0) {
                 float t = Math.min(1f, (now - playAt) / (float) PLAY_MS);
                 u = t * t * t * (t * (6 * t - 15) + 10);
+                if (time != null) {
+                    // the numerals leave with the lock screen, well before Home has settled
+                    clockOn = Math.max(0f, 1f - (now - playAt) / (float) CLOCK_MS);
+                    if (clockOn == 0f) clockGone();
+                }
                 if (t >= 1f) {
                     stop();
                     fresh();
@@ -319,7 +399,11 @@ public class PrismWallpaper extends WallpaperService {
                 if (lastFrame > 0 && nanos - lastFrame > 24000000L) slow++;
                 if (++frames == 12 && slow > 5) shrink = 3;
                 lastFrame = nanos;
-                if (ready() && !(gl.small(scene, u, w, ht, shrink) && gl.show())) lost();
+                if (ready()) {
+                    boolean ok = gl.small(scene, u, w, ht, shrink);
+                    if (ok) time();
+                    if (!ok || !gl.show()) lost();
+                }
             } else if (fadeAt > 0) {
                 float t = Math.min(1f, (now - fadeAt) / (float) FADE_MS);
                 if (t >= 1f) {
@@ -342,11 +426,13 @@ public class PrismWallpaper extends WallpaperService {
             dirty = !shown; // off screen it may be thrown away, so it's drawn again when it shows
             if (ready()) {
                 gl.full(scene, u, w, ht);
+                time();
                 gl.release();
                 if (!gl.show()) {
                     lost();
                     if (ready()) {
                         gl.full(scene, u, w, ht);
+                        time();
                         gl.show();
                     }
                 }
@@ -394,6 +480,8 @@ public class PrismWallpaper extends WallpaperService {
                 c.drawColor(0xFF000000);
                 Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
                 c.drawBitmap(b, null, new RectF(0, 0, w, b.getHeight() * w / (float) b.getWidth()), p);
+                time();
+                if (time != null && clock != null) c.drawBitmap(clock.picture, clock.x, clock.y, null);
                 surface.unlockCanvasAndPost(c);
             } catch (Exception ignored) {
             }

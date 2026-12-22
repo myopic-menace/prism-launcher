@@ -46,6 +46,12 @@ final class Frost {
         return made[kind];
     }
 
+    /** The numerals' frost for a scene, whether or not it's the one behind Home. */
+    static Bitmap numerals(Context c, int scene) {
+        Bitmap s = Scenes.still(c, scene);
+        return s == null ? null : blurred(s, SIGMA[NUMERAL] * W / 412f, SAT[NUMERAL], LIGHT[NUMERAL]);
+    }
+
     static Bitmap blurred(Bitmap s, float sigma, float sat, float light) {
         int h = Math.max(1, Math.round(s.getHeight() * W / (float) s.getWidth()));
         Bitmap b = Bitmap.createScaledBitmap(s, W, h, true);
