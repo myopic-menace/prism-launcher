@@ -22,12 +22,19 @@ import android.graphics.drawable.Drawable;
 final class DockGlass {
     private DockGlass() {}
 
+    /** Whether Two-tone icons sit in the dock as bare drawings, with no tiles. */
+    static boolean bareIcons() {
+        int s = LauncherApp.I.prefs.dockStyle();
+        return s == Prefs.DOCK_OUTLINE || s == Prefs.DOCK_MATCH;
+    }
+
     /** The dock background for the current settings; null for none. */
     static Drawable make(Context c) {
         Prefs p = LauncherApp.I.prefs;
         int style = p.dockStyle();
         if (style == Prefs.DOCK_HIDDEN) return null;
         float f = Util.clamp(p.dockStrength() / 60f, 0f, 1.67f);
+        if (style == Prefs.DOCK_OUTLINE || (style == Prefs.DOCK_MATCH && IconStore.twoTone())) return Glass.dock(c, f);
         float stroke = Util.dpf(c, 0.8f), rad = Util.dpf(c, 32f);
         if (style == Prefs.DOCK_PANEL || (style == Prefs.DOCK_MATCH && p.glassLook() == IconStore.LOOK_DUSKFALL && IconStore.layered())) {
             // Duskfall: a raised navigation surface, 14dp corners, #0A0E18 (nothing is blurred behind

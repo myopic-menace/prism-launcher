@@ -74,7 +74,7 @@ public final class SettingsIndex {
         own("RSS feeds", "rss feeds subscriptions opml import export", Glyphs.RSS);
         // every Prism setting, so typing its name goes straight to it
         String[][] mine = {
-            {"Colours & Gradient", "colors colours gradient presets hue look glass duskfall skyglass floating glass aurora neon chrome shimmer tilt shimmer floor reflection category hues dock style dock strength"},
+            {"Colours & Gradient", "colors colours gradient presets hue look glass duskfall skyglass floating glass aurora neon chrome shimmer tilt shimmer floor reflection category hues dock style outline dock strength two-tone two tone drawings"},
             {"Notification badges", "notification badges dots counts"}, {"Icon labels", "icon labels names text"},
             {"Icon size", "icon size bigger smaller"}, {"Label size", "label size text bigger smaller"},
             {"New lines go to", "quick note new lines top bottom jot"},
@@ -84,7 +84,7 @@ public final class SettingsIndex {
             {"Search pill", "search pill bar dock"}, {"Columns", "columns grid size"}, {"Rows", "rows grid size"},
             {"Folders", "folders"}, {"Double-tap Home", "double tap home gesture assistant"},
             {"Categories", "categories chips drawer groups"}, {"Search at the bottom", "search bottom drawer bar"},
-            {"Private space", "private space hidden profile"}, {"Web suggestions", "web suggestions autocomplete"},
+            {"Layout", "drawer layout letters letter wave wheel chips groups a-z"}, {"Private space", "private space hidden profile"}, {"Web suggestions", "web suggestions autocomplete"},
             {"Folders to search", "folders to search files documents"},
             {"Show images", "feed images pictures"}, {"Settle-in", "settle in animation unlock"},
             {"Wallpaper parallax", "wallpaper parallax scroll"},

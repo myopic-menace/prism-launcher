@@ -17,7 +17,7 @@ import java.util.Iterator;
 final class Customize {
     private Customize() {}
 
-    private static JSONObject labels, icons, styles;
+    private static JSONObject labels, icons, styles, drawings;
 
     private static JSONObject read(String k) {
         try {
@@ -32,6 +32,7 @@ final class Customize {
         if (labels == null) labels = read("custom_labels");
         if (icons == null) icons = read("custom_icons");
         if (styles == null) styles = read("glyph_styles");
+        if (drawings == null) drawings = read("icon_drawings");
     }
 
     /** Re-reads stored values (after a restore). */
@@ -39,6 +40,7 @@ final class Customize {
         labels = null;
         icons = null;
         styles = null;
+        drawings = null;
     }
 
     static synchronized String label(AppEntry key) {
@@ -103,7 +105,8 @@ final class Customize {
 
     static synchronized boolean isCustomized(AppEntry e) {
         load();
-        return icons.has(e.componentKey()) || labels.has(e.componentKey()) || styles.has(e.componentKey());
+        return icons.has(e.componentKey()) || labels.has(e.componentKey()) || styles.has(e.componentKey())
+                || drawings.has(e.componentKey());
     }
 
     /** How this app's glyph is drawn in the tinted glass style (IconStore.STYLE_*; 0 = automatic). */
@@ -122,6 +125,25 @@ final class Customize {
         LauncherApp.I.prefs.putString("glyph_styles", styles.toString());
     }
 
+    /** A Two-tone drawing picked by hand: DRAWING_AUTO lets Prism decide, DRAWING_NONE keeps the app's own glyph. */
+    static final int DRAWING_AUTO = -2, DRAWING_NONE = -1;
+
+    static synchronized int drawing(AppEntry e) {
+        load();
+        int i = drawings.optInt(own(drawings, e), DRAWING_AUTO);
+        return i >= DRAWING_NONE && i < TwoTone.NAMES.length ? i : DRAWING_AUTO;
+    }
+
+    static synchronized void setDrawing(AppEntry e, int id) {
+        load();
+        try {
+            if (id == DRAWING_AUTO) drawings.remove(e.componentKey());
+            else drawings.put(e.componentKey(), id);
+        } catch (Exception ignored) {
+        }
+        LauncherApp.I.prefs.putString("icon_drawings", drawings.toString());
+    }
+
     static synchronized void clearIcon(Context c, AppEntry e) {
         load();
         String spec = icons.optString(e.componentKey(), null);
@@ -134,6 +156,7 @@ final class Customize {
         clearIcon(c, e);
         setLabel(e, null);
         setGlyphStyle(e, 0);
+        setDrawing(e, DRAWING_AUTO);
     }
 
     private static File dir(Context c) {

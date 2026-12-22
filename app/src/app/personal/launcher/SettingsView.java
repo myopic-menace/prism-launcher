@@ -360,10 +360,11 @@ public class SettingsView extends ListPane {
         if (shows("App drawer")) {
             body.addView(section(c, "App drawer"));
             Rows.Group dg = new Rows.Group(c, pal);
-            // Chips first: it is the default (Prefs.DRAWER_*: 2, 0, 1)
-            final int[] modes = {Prefs.DRAWER_CHIPS, Prefs.DRAWER_CATEGORIES, Prefs.DRAWER_ALPHA};
-            int cur = p.drawerMode() == Prefs.DRAWER_CHIPS ? 0 : p.drawerMode() == Prefs.DRAWER_CATEGORIES ? 1 : 2;
-            dg.add(Rows.segRow(c, pal, "Layout", new String[]{"Chips", "Groups", "A–Z"}, cur, new Rows.Choice() {
+            // Letters first: it is the default
+            final int[] modes = {Prefs.DRAWER_WAVE, Prefs.DRAWER_CHIPS, Prefs.DRAWER_CATEGORIES, Prefs.DRAWER_ALPHA};
+            int cur = 0;
+            for (int i = 0; i < modes.length; i++) if (modes[i] == p.drawerMode()) cur = i;
+            dg.add(Rows.segRow(c, pal, "Layout", new String[]{"Letters", "Chips", "Groups", "A–Z"}, cur, new Rows.Choice() {
                 @Override
                 public void onChoice(int i) {
                     p.setDrawerMode(modes[i]);

@@ -169,6 +169,61 @@ public class Shots {
         if (all.size() > 3) { db.setRead(all.get(3).id, true); db.setRead(all.get(4).id, true); }
     }
 
+    /** An icon from a picture: adaptive (its 66 dp safe area holds the picture) or plain. */
+    static Drawable pictureIcon(java.io.File file, String kind, int bg) throws Exception {
+        byte[] raw = java.nio.file.Files.readAllBytes(file.toPath());
+        Bitmap b = android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.length);
+        Resources r = RuntimeEnvironment.getApplication().getResources();
+        if (!kind.equals("a") && !kind.equals("m")) return new BitmapDrawable(r, b);
+        int n = 432;
+        Bitmap fg = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
+        new Canvas(fg).drawBitmap(b, null, new Rect(72, 72, n - 72, n - 72), new Paint(Paint.FILTER_BITMAP_FLAG));
+        Drawable d = new BitmapDrawable(r, fg);
+        return kind.equals("a") ? new AdaptiveIconDrawable(new ColorDrawable(bg), d)
+                : new AdaptiveIconDrawable(new ColorDrawable(bg), d, new BitmapDrawable(r, fg.copy(Bitmap.Config.ARGB_8888, true)));
+    }
+
+    static void install(Context ctx, java.lang.reflect.Constructor<android.content.pm.LauncherActivityInfo> k, String name, String pkg, Drawable d) throws Exception {
+        android.content.pm.LauncherApps la = ctx.getSystemService(android.content.pm.LauncherApps.class);
+        android.content.pm.PackageManager pm = ctx.getPackageManager();
+        android.os.UserHandle me = android.os.Process.myUserHandle();
+        android.content.pm.ApplicationInfo ap = new android.content.pm.ApplicationInfo();
+        ap.packageName = pkg; ap.sourceDir = "/data/app/" + pkg; ap.publicSourceDir = ap.sourceDir;
+        ap.flags = android.content.pm.ApplicationInfo.FLAG_INSTALLED; ap.enabled = true;
+        android.content.pm.ActivityInfo ai = new android.content.pm.ActivityInfo();
+        ai.packageName = pkg; ai.name = pkg + ".Main"; ai.applicationInfo = ap; ai.nonLocalizedLabel = name; ai.enabled = true; ai.exported = true;
+        android.content.pm.PackageInfo pi = new android.content.pm.PackageInfo();
+        pi.packageName = pkg; pi.applicationInfo = ap; pi.activities = new android.content.pm.ActivityInfo[]{ai};
+        Shadows.shadowOf(pm).installPackage(pi);
+        Shadows.shadowOf(pm).setUnbadgedApplicationIcon(pkg, d);
+        Shadows.shadowOf(pm).setApplicationIcon(pkg, d);
+        Shadows.shadowOf(pm).addActivityIcon(new ComponentName(pkg, ai.name), d);
+        android.content.pm.LauncherActivityInfoInternal in = new android.content.pm.LauncherActivityInfoInternal(ai, null, me, false);
+        Shadows.shadowOf(la).addActivity(me, k.newInstance(ctx, in));
+    }
+
+    /** Every app's icon in the look in use (Two-tone's three forms side by side with APPS set), to look over in one picture. */
+    @Test
+    public void sheet() throws Exception {
+        seedApps();
+        java.util.List<AppEntry> l = LauncherApp.I.apps.all();
+        IconStore ic = LauncherApp.I.icons;
+        int s = ic.sizePx, cols = 9, cw = s + 10, ch = s + 44, form = 0;
+        Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG); tp.setColor(0xFFFFFFFF); tp.setTextSize(24f); tp.setTextAlign(Paint.Align.CENTER);
+        for (String name : new String[]{"sheet-home", "sheet-drawer", "sheet-bare"}) {
+            Bitmap b = Bitmap.createBitmap(cols * cw, (l.size() + cols - 1) / cols * ch, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(b);
+            c.drawColor(0xFF141B33);
+            for (int i = 0; i < l.size(); i++) {
+                float x = i % cols * cw, y = i / cols * ch;
+                c.drawBitmap(ic.get(l.get(i), Prefs.ICON_GLASS, form), x + 5, y, null);
+                c.drawText(l.get(i).label, x + cw / 2f, y + s + 20, tp);
+            }
+            save(b, name);
+            form++;
+        }
+    }
+
     static boolean appsSeeded;
 
     static void seedApps() throws Exception {
@@ -186,22 +241,17 @@ public class Shots {
         java.lang.reflect.Constructor<android.content.pm.LauncherActivityInfo> k = android.content.pm.LauncherActivityInfo.class
             .getDeclaredConstructor(Context.class, android.content.pm.LauncherActivityInfoInternal.class);
         k.setAccessible(true);
-        for (int i = 0; i < names.length; i++) {
-            String pkg = "com.example." + names[i].toLowerCase();
-            android.content.pm.ApplicationInfo ap = new android.content.pm.ApplicationInfo();
-            ap.packageName = pkg; ap.sourceDir = "/data/app/" + pkg; ap.publicSourceDir = ap.sourceDir;
-            ap.flags = android.content.pm.ApplicationInfo.FLAG_INSTALLED; ap.enabled = true;
-            android.content.pm.ActivityInfo ai = new android.content.pm.ActivityInfo();
-            ai.packageName = pkg; ai.name = pkg + ".Main"; ai.applicationInfo = ap; ai.nonLocalizedLabel = names[i]; ai.enabled = true; ai.exported = true;
-            android.content.pm.PackageInfo pi = new android.content.pm.PackageInfo();
-            pi.packageName = pkg; pi.applicationInfo = ap; pi.activities = new android.content.pm.ActivityInfo[]{ai};
-            Shadows.shadowOf(pm).installPackage(pi);
-            Drawable d = glyphIcon(gl[i], 0xFF2A5BD7);
-            Shadows.shadowOf(pm).setUnbadgedApplicationIcon(pkg, d);
-            Shadows.shadowOf(pm).setApplicationIcon(pkg, d);
-            Shadows.shadowOf(pm).addActivityIcon(new ComponentName(pkg, ai.name), d);
-            android.content.pm.LauncherActivityInfoInternal in = new android.content.pm.LauncherActivityInfoInternal(ai, null, me, false);
-            Shadows.shadowOf(la).addActivity(me, k.newInstance(ctx, in));
+        // APPS=folder: a longer, more varied list from apps.txt, one app a line: name|package|picture.png|kind|#background,
+        // kind a (adaptive icon: the picture is its foreground), m (the same with a monochrome layer), or anything else (an old plain icon)
+        String dir = System.getenv("APPS");
+        if (dir != null && dir.length() > 0) {
+            for (String line : new String(java.nio.file.Files.readAllBytes(new java.io.File(dir, "apps.txt").toPath()), "UTF-8").split("\n")) {
+                String[] p = line.trim().split("\\|");
+                if (p.length < 5) continue;
+                install(ctx, k, p[0], p[1], pictureIcon(new java.io.File(dir, p[2]), p[3], Color.parseColor(p[4])));
+            }
+        } else for (int i = 0; i < names.length; i++) {
+            install(ctx, k, names[i], "com.example." + names[i].toLowerCase(), glyphIcon(gl[i], 0xFF2A5BD7));
         }
         LauncherApp.I.apps.reload();
         for (int i = 0; i < 80; i++) { Thread.sleep(25); ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS); }
@@ -657,4 +707,67 @@ public class Shots {
             } catch (Exception e) { throw new RuntimeException(e); }
         } });
     }
+
+    // --------------------------------------------------------------- Letters: Letter Wave and the Wheel
+
+    static <T> T part(HomeActivity a, String field, Class<T> k) {
+        try {
+            Field f = DrawerView.class.getDeclaredField(field);
+            f.setAccessible(true);
+            return k.cast(f.get(a.surface.drawer));
+        } catch (Exception e) { throw new RuntimeException(e); }
+    }
+    /** A finger put down on the letters (and left there), as a fraction of the way from A to Z. */
+    static void letterDown(HomeActivity a, float f) {
+        LettersView v = part(a, "letters", LettersView.class);
+        int[] at = new int[2];
+        v.getLocationInWindow(at);
+        try {
+            Field top = LettersView.class.getDeclaredField("top"), cell = LettersView.class.getDeclaredField("cell");
+            top.setAccessible(true); cell.setAccessible(true);
+            float y = at[1] + top.getFloat(v) + cell.getFloat(v) * 26 * f;
+            long t = android.os.SystemClock.uptimeMillis();
+            a.getWindow().getDecorView().dispatchTouchEvent(android.view.MotionEvent.obtain(t, t,
+                    android.view.MotionEvent.ACTION_DOWN, at[0] + v.getWidth() * 0.7f, y, 0));
+        } catch (Exception e) { throw new RuntimeException(e); }
+    }
+    static void lettersAt(final HomeActivity a, boolean wheel, final float f) {
+        LauncherApp.I.prefs.setDrawerMode(Prefs.DRAWER_WAVE);
+        LauncherApp.I.prefs.setDrawerWheel(wheel);
+        a.surface.drawer.reload();
+        a.surface.openDrawer();
+        a.surface.postDelayed(new Runnable() { public void run() { letterDown(a, f); } }, 1300);
+    }
+    static void open_letterwave(HomeActivity a) { lettersAt(a, false, 0.73f); }
+    static void open_letterfirst(HomeActivity a) { lettersAt(a, false, 0.1f); }
+    static void open_wheel(HomeActivity a) { lettersAt(a, true, 0.35f); }
+    static void open_wheelsearch(final HomeActivity a) {
+        lettersAt(a, true, 0.35f);
+        a.surface.postDelayed(new Runnable() { public void run() { part(a, "field", android.widget.EditText.class).setText("sig"); } }, 1500);
+    }
+    static void open_wavesearch(final HomeActivity a) {
+        LauncherApp.I.prefs.setDrawerMode(Prefs.DRAWER_WAVE);
+        LauncherApp.I.prefs.setDrawerWheel(false);
+        a.surface.openDrawer();
+        later(a, new Runnable() { public void run() { part(a, "field", android.widget.EditText.class).setText("s"); } });
+    }
+    static void open_wheelprivate(final HomeActivity a) throws Exception {
+        LauncherApp.I.prefs.setDrawerMode(Prefs.DRAWER_WAVE);
+        LauncherApp.I.prefs.setDrawerWheel(true);
+        priv(a, false);
+        a.surface.postDelayed(new Runnable() { public void run() {
+            WheelView w = part(a, "wheel", WheelView.class);
+            w.jump(w.count() - 6);
+        } }, 1500);
+    }
+    static void open_letterstop(HomeActivity a) {
+        LauncherApp.I.prefs.setDrawerSearchBottom(false);
+        a.surface.drawer.applyLayout();
+        lettersAt(a, false, 0.5f);
+    }
+    static void open_letterscols(HomeActivity a) {
+        LauncherApp.I.prefs.setDrawerColumns(6);
+        lettersAt(a, false, 0.5f);
+    }
+    static void open_drawings(HomeActivity a) { CustomizeSheet.drawings(a, LauncherApp.I.apps.all().get(2)); }
 }

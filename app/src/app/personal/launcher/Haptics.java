@@ -71,6 +71,12 @@ final class Haptics {
                 HapticFeedbackConstants.CLOCK_TICK);
     }
 
+    /** The chosen letter changed under the finger: the lightest tick there is. */
+    static void letter(View v) {
+        play(v, VibrationEffect.startComposition().addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.35f),
+                HapticFeedbackConstants.CLOCK_TICK);
+    }
+
     /** The drawer reached the top. */
     static void drawerTop(View v) {
         play(v, VibrationEffect.startComposition().addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 0.28f),

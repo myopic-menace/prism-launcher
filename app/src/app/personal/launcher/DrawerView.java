@@ -18,7 +18,10 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
 
-/** App drawer: categorised or A-Z, with filtering, hiding and a fast scroller. */
+/**
+ * App drawer. Letters (the default since 5.3) has two views, Letter Wave (a grid whose letters down
+ * the side pick out apps) and the Wheel; Chips, Groups and A–Z are the older layouts.
+ */
 public class DrawerView extends FrameLayout implements Ui.InsetsAware {
     private final HomeSurface surface;
     private final HomeActivity act;
@@ -39,6 +42,18 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
     private float progress;
     private boolean dirty = true;
     private String query = "";
+    /** The Letters layout is on; its parts, over the same grid and search bar the other layouts use. */
+    private boolean lettersOn;
+    private Boolean styledFor;
+    private final FrameLayout body, fieldBox;
+    private final Ui.IconButton mag;
+    private final WheelView wheel;
+    private final LettersView letters;
+    private final View handle;
+    /** The grid of every app in Letter Wave, and the letter it shows (0 for none). */
+    private Ui.FlowGrid mainGrid;
+    private char lit;
+    private boolean handleDown;
 
     public DrawerView(Context c, HomeSurface s) {
         super(c);
@@ -65,7 +80,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         header = new LinearLayout(c);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        FrameLayout fieldBox = new FrameLayout(c);
+        fieldBox = new FrameLayout(c);
         fieldBox.setBackground(pal.night ? GlassDrawable.moon(c, Aurora.R_BTN).frosted()
                 : Gfx.pill(c, pal.field));
         field = new EditText(c);
@@ -80,7 +95,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         field.setImeOptions(EditorInfo.IME_ACTION_GO);
         fieldBox.addView(field, new FrameLayout.LayoutParams(-1, Util.dp(c, 48)));
-        Ui.IconButton mag = new Ui.IconButton(c, Glyphs.SEARCH, pal.accent, 19f);
+        mag = new Ui.IconButton(c, Glyphs.SEARCH, pal.accent, 19f);
         mag.setClickable(false);
         fieldBox.addView(mag, new FrameLayout.LayoutParams(Util.dp(c, 48), Util.dp(c, 48)));
         LinearLayout trail = new LinearLayout(c);
@@ -111,7 +126,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         chips.setOrientation(LinearLayout.HORIZONTAL);
         chipScroll.addView(chips, new FrameLayout.LayoutParams(-2, -2));
 
-        FrameLayout body = new FrameLayout(c);
+        body = new FrameLayout(c);
         scroll = new ScrollView(c);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setOverScrollMode(OVER_SCROLL_IF_CONTENT_SCROLLS);
@@ -123,6 +138,85 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         list.setGravity(Gravity.CENTER_VERTICAL);
         scroll.addView(list, new FrameLayout.LayoutParams(-1, -2));
         body.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+
+        wheel = new WheelView(c, new WheelView.Listener() {
+            @Override
+            public void onApp(AppEntry e, AppIconView icon) {
+                hideKeyboard();
+                LauncherApp.I.apps.launch(e, icon);
+            }
+
+            @Override
+            public void onAppMenu(AppEntry e, View row, AppIconView icon) {
+                Util.longPress(row);
+                hideKeyboard();
+                surface.showMenu(icon, surface.appEntries(e, icon, false, true));
+            }
+
+            @Override
+            public void onPrivate() {
+                AppRepo r = LauncherApp.I.apps;
+                Util.tick(wheel);
+                boolean lock = !r.privateLocked();
+                if (!r.setPrivateLocked(lock)) {
+                    Util.toast(getContext(), "Android didn’t let Prism " + (lock ? "lock" : "unlock") + " the private space");
+                }
+            }
+
+            @Override
+            public void onRow(int row, boolean byLetters) {
+                if (byLetters || letters.touching() || wheel.getVisibility() != VISIBLE) return;
+                AppEntry e = wheel.isPrivateRow(row) ? null : wheel.at(row);
+                letters.show(e == null ? 0 : LettersView.letterOf(e.label));
+            }
+        });
+        wheel.setVisibility(GONE);
+        body.addView(wheel, new FrameLayout.LayoutParams(-1, -1));
+        letters = new LettersView(c, new LettersView.Listener() {
+            @Override
+            public void onLetter(char l) {
+                stopHello();
+                if (wheel.getVisibility() == VISIBLE) {
+                    int row = wheel.firstOf(l);
+                    if (row >= 0) wheel.spin(row, true);
+                } else {
+                    removeCallbacks(unlight);
+                    light(l);
+                }
+            }
+
+            @Override
+            public void onLift() {
+                if (wheel.getVisibility() != VISIBLE) postDelayed(unlight, 1600);
+            }
+        });
+        letters.setVisibility(GONE);
+        body.addView(letters, new FrameLayout.LayoutParams(Util.dp(c, 70), -1, Gravity.END));
+        handle = new View(c) {
+            private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+            @Override
+            protected void onDraw(android.graphics.Canvas k) {
+                float w = Util.dpf(getContext(), 44f), h = Util.dpf(getContext(), 4f), x = (getWidth() - w) / 2f, y = (getHeight() - h) / 2f;
+                p.setColor(0x80FFFFFF);
+                k.drawRoundRect(x, y, x + w, y + h, h / 2f, h / 2f, p);
+            }
+        };
+        handle.setContentDescription("Close the app drawer");
+        handle.setVisibility(GONE);
+        handle.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                surface.closeDrawer();
+            }
+        });
+        body.addView(handle, new FrameLayout.LayoutParams(Util.dp(c, 120), Util.dp(c, HANDLE_DP), Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+        body.addOnLayoutChangeListener(new OnLayoutChangeListener() {
+            @Override
+            public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                if (b - t != ob - ot) placeLetters();
+            }
+        });
 
         // the bottom dock: chips above the search pill, on frosted glass, over the scrolling apps
         dock = new LinearLayout(c);
@@ -181,12 +275,8 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         modeBtn.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
-                Prefs p = LauncherApp.I.prefs;
-                p.setDrawerMode(nextMode(p.drawerMode()));
                 Util.tick(v);
-                rebuild();
-                scroll.scrollTo(0, 0);
-                fadeIn();
+                switchView();
             }
         });
         moreBtn.setOnClickListener(new OnClickListener() {
@@ -198,6 +288,245 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         setVisibility(INVISIBLE);
     }
 
+    // ---------------------------------------------------------------- Letters: Letter Wave and the Wheel
+
+    private static final float HANDLE_DP = 28f;
+
+    /** Whether the drawer opens and closes the way the Letters layout does (see HomeSurface). */
+    boolean lettersLayout() {
+        return LauncherApp.I.prefs.drawerMode() == Prefs.DRAWER_WAVE;
+    }
+
+    /** From Letter Wave to the Wheel or back, remembered for next time. */
+    private void switchView() {
+        Prefs p = LauncherApp.I.prefs;
+        boolean toWheel = !p.drawerWheel();
+        p.setDrawerWheel(toWheel);
+        stopHello();
+        removeCallbacks(unlight);
+        // the place in the list carries over: a lit letter becomes the wheel's, and the wheel's app is scrolled to
+        char at = letters.chosen();
+        AppEntry was = wheel.at(wheel.current());
+        rebuild();
+        if (toWheel) {
+            int row = at == 0 ? 0 : wheel.firstOf(at);
+            wheel.jump(Math.max(0, row));
+            LauncherApp.I.icons.prewarm(LauncherApp.I.apps.visible());
+        } else {
+            letters.show((char) 0);
+            scroll.scrollTo(0, 0);
+            if (was != null && query.length() == 0 && mainGrid != null) {
+                final int i = LauncherApp.I.apps.visible().indexOf(was);
+                if (i > 0) post(new Runnable() {
+                    @Override
+                    public void run() {
+                        reveal(i, false);
+                    }
+                });
+            }
+        }
+        View in = wheel.getVisibility() == VISIBLE ? wheel : scroll;
+        in.animate().cancel();
+        if (Moon.motion()) {
+            in.setAlpha(0f);
+            in.setScaleX(0.95f);
+            in.setScaleY(0.95f);
+            in.animate().alpha(1f).setDuration(400).start();
+            in.animate().scaleX(1f).scaleY(1f).setDuration(500).setInterpolator(Moon.FLOAT).start();
+        }
+    }
+
+    /** The search bar and the parts round the list, in the Letters layout's glass or the other layouts' look. */
+    private void style() {
+        boolean on = lettersLayout();
+        lettersOn = on;
+        if (styledFor != null && styledFor == on) return;
+        styledFor = on;
+        Context c = getContext();
+        int pad = Util.dp(c, on ? 5 : 10);
+        dock.setBackground(on ? Glass.bar(c, 16f)
+                : new GlassDrawable(Aurora.GLASS_SOLID, Aurora.EDGE, Util.dpf(c, 1f), Util.dpf(c, Aurora.R_NAV))
+                .moonglass(Aurora.GLASS_SOLID, Util.dpf(c, Aurora.INNER_DP)).frosted());
+        dock.setPadding(pad, pad, pad, pad);
+        styleField();
+        field.setTextSize(on ? 17f : 16f);
+        field.setPadding(Util.dp(c, 46), 0, Util.dp(c, on ? 102 : 54), 0);
+        mag.setColor(on ? 0xFFD6F6F2 : pal.accent);
+        modeBtn.setVisibility(on ? VISIBLE : GONE);
+        modeSep.setVisibility(GONE);
+        modeBtn.setBackground(on ? Gfx.round(0x1AFFFFFF, Util.dpf(c, Aurora.R_BTN)) : null);
+        modeBtn.setLayoutParams(new LinearLayout.LayoutParams(Util.dp(c, on ? 46 : 42), Util.dp(c, on ? 46 : 48)));
+        letters.setVisibility(on ? VISIBLE : GONE);
+        handle.setVisibility(on ? VISIBLE : GONE);
+        if (!on) wheel.setVisibility(GONE);
+        scroll.setVisibility(VISIBLE);
+        applyInsets();
+    }
+
+    /** In the glass bar the field needs no panel of its own; at the top of the drawer it is the bar. */
+    private void styleField() {
+        Context c = getContext();
+        if (lettersOn) fieldBox.setBackground(bottomBar ? null : Glass.panel(c, 16f));
+        else fieldBox.setBackground(pal.night ? GlassDrawable.moon(c, Aurora.R_BTN).frosted() : Gfx.pill(c, pal.field));
+    }
+
+    /** Which of the two views shows, and what is in the Wheel. The grid was built just before. */
+    private void showViews(List<AppEntry> found) {
+        boolean wantWheel = lettersOn && LauncherApp.I.prefs.drawerWheel();
+        boolean searching = query.length() > 0;
+        AppRepo r = LauncherApp.I.apps;
+        List<AppEntry> all = r.visible();
+        int hit = -1;
+        if (wantWheel) {
+            wheel.setApps(all, r.showPrivateSpace() ? (r.privateLocked() ? "Private · Locked" : "Private · Unlocked") : null, r.privateApps());
+            // the wheel turns to the best match; a search that finds only hidden apps, or nothing, shows as a list
+            if (searching && !found.isEmpty()) hit = wheel.rowOf(found.get(0));
+        }
+        boolean showWheel = wantWheel && wheel.count() > 0 && (!searching || hit >= 0);
+        wheel.setVisibility(showWheel ? VISIBLE : GONE);
+        scroll.setVisibility(showWheel ? INVISIBLE : VISIBLE);
+        if (lettersOn) {
+            modeBtn.set(wantWheel ? Glyphs.GRID : Glyphs.LIST, false);
+            modeBtn.setContentDescription(wantWheel ? "Show as Letter Wave" : "Show as Wheel");
+            letters.setUsed(LettersView.of(all));
+            placeLetters();
+        }
+        if (showWheel) {
+            if (hit >= 0) wheel.spin(hit, false);
+            AppEntry e = wheel.isPrivateRow(wheel.current()) ? null : wheel.at(wheel.current());
+            if (hit < 0) letters.show(e == null ? 0 : LettersView.letterOf(e.label));
+        }
+    }
+
+    /** Fits the letters and the Wheel between the top of the screen and the search bar (or the keyboard). */
+    private void placeLetters() {
+        if (!lettersOn || body.getHeight() == 0) return;
+        Context c = getContext();
+        int under = Math.max(insBottom, insIme);
+        int bottom = body.getHeight() - (bottomBar ? dock.getHeight() + under + Util.dp(c, 16) : under);
+        boolean typing = insIme > insBottom + Util.dp(c, 80);
+        letters.setVisibility(typing || query.length() > 0 && wheel.getVisibility() != VISIBLE ? INVISIBLE : VISIBLE);
+        letters.setArea(Util.dp(c, 16), bottom - Util.dp(c, 22));
+        int right = Util.dp(c, 70);
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) wheel.getLayoutParams();
+        int under2 = body.getHeight() - bottom;
+        if (lp.rightMargin != right || lp.bottomMargin != under2) {
+            lp.rightMargin = right;
+            lp.bottomMargin = under2;
+            wheel.setLayoutParams(lp);
+        }
+        // the middle of what can be seen of the screen, status bar included
+        wheel.setCentre((bottom - (bottomBar ? insTop : 0)) / 2);
+        // the letters have a column of their own, except while a search's results use the width
+        int l = Util.dp(c, 12), r = query.length() > 0 ? l : Util.dp(c, 62);
+        if (scroll.getPaddingLeft() != l || scroll.getPaddingRight() != r) scroll.setPadding(l, scroll.getPaddingTop(), r, scroll.getPaddingBottom());
+    }
+
+    private final Runnable unlight = new Runnable() {
+        @Override
+        public void run() {
+            light((char) 0);
+            letters.show((char) 0);
+        }
+    };
+
+    /** Letter Wave: apps under this letter grow a little and the rest fade back; 0 brings them all back. */
+    private void light(char l) {
+        if (lit == l) return;
+        lit = l;
+        if (mainGrid == null) return;
+        int first = -1, top = scroll.getScrollY() - scroll.getHeight(), bottom = scroll.getScrollY() + 2 * scroll.getHeight();
+        boolean move = Moon.motion() && progress > 0.5f;
+        for (int i = 0; i < mainGrid.getChildCount(); i++) {
+            View v = mainGrid.getChildAt(i);
+            boolean mine = l != 0 && v instanceof AppIconView && ((AppIconView) v).entry != null
+                    && LettersView.letterOf(((AppIconView) v).entry.label) == l;
+            if (mine && first < 0) first = i;
+            float a = l == 0 || mine ? 1f : 0.28f, s = l == 0 ? 1f : mine ? 1.08f : 0.95f;
+            int y = mainGrid.getTop() + v.getTop();
+            if (move && y < bottom && y + v.getHeight() > top) {
+                v.animate().alpha(a).scaleX(s).scaleY(s).setDuration(380).setInterpolator(Moon.FLOAT).start();
+            } else {
+                v.animate().cancel();
+                v.setAlpha(a);
+                v.setScaleX(s);
+                v.setScaleY(s);
+            }
+        }
+        if (first >= 0) reveal(first, move);
+    }
+
+    private android.animation.ValueAnimator scrollAnim;
+
+    /** Scrolls the grid, if it has to, so that app {@code i} is on screen. */
+    private void reveal(int i, boolean move) {
+        if (mainGrid == null || i >= mainGrid.getChildCount()) return;
+        View v = mainGrid.getChildAt(i);
+        int top = mainGrid.getTop() + v.getTop(), bottom = top + v.getHeight();
+        int seen = scroll.getHeight() - scroll.getPaddingTop() - scroll.getPaddingBottom();
+        int now = scroll.getScrollY(), max = Math.max(0, list.getHeight() - seen);
+        // a row's room below too, so a letter with several rows of apps shows more than its first
+        int to = top < now ? top : bottom + v.getHeight() > now + seen ? bottom + v.getHeight() - seen : now;
+        to = Util.clampi(to, 0, max);
+        if (scrollAnim != null) scrollAnim.cancel();
+        if (to == now) return;
+        if (!move) {
+            scroll.scrollTo(0, to);
+            return;
+        }
+        scrollAnim = android.animation.ValueAnimator.ofInt(now, to);
+        scrollAnim.setDuration(320);
+        scrollAnim.setInterpolator(new android.view.animation.DecelerateInterpolator(2f));
+        scrollAnim.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
+            @Override
+            public void onAnimationUpdate(android.animation.ValueAnimator a) {
+                scroll.scrollTo(0, (Integer) a.getAnimatedValue());
+            }
+        });
+        scrollAnim.start();
+    }
+
+    /** The first time Letter Wave opens after Prism starts, a wave runs down the letters by itself. */
+    private static boolean greeted;
+    private int helloStep = -1;
+    private static final int[] HELLO = {1, 4, 7, 12, 15, 18};
+    private final Runnable hello = new Runnable() {
+        @Override
+        public void run() {
+            if (helloStep < 0) return;
+            if (helloStep >= HELLO.length || progress < 0.02f || wheel.getVisibility() == VISIBLE) {
+                stopHello();
+                if (lit == 0 && wheel.getVisibility() != VISIBLE) letters.show((char) 0);
+                return;
+            }
+            letters.show(letters.nearAlphabet(HELLO[helloStep++]));
+            postDelayed(this, helloStep == HELLO.length ? 950 : 170);
+        }
+    };
+
+    private void startHello() {
+        if (greeted || !lettersOn || !Moon.motion() || wheel.getVisibility() == VISIBLE || query.length() > 0) return;
+        greeted = true;
+        helloStep = 0;
+        postDelayed(hello, 500);
+    }
+
+    private void stopHello() {
+        helloStep = -1;
+        removeCallbacks(hello);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+        if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+            // a pull down from the handle closes the drawer wherever the list stands
+            handleDown = lettersOn && e.getY() < insTop + Util.dp(getContext(), HANDLE_DP + 6);
+        }
+        return super.dispatchTouchEvent(e);
+    }
+
+    // ---------------------------------------------------------------- menu
+
     private void showMore() {
         final Prefs p = LauncherApp.I.prefs;
         Sheet s = new Sheet(getContext(), "App Drawer");
@@ -207,6 +536,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
             public void run() {
                 p.setDrawerMode(next);
                 rebuild();
+                scroll.scrollTo(0, 0);
             }
         });
         int hidden = LauncherApp.I.apps.hiddenApps().size();
@@ -243,10 +573,12 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
 
     public void setProgress(float p) {
         progress = p;
-        dim.setAlpha(p);
-        float a = Util.clamp(p * 1.25f, 0f, 1f);
+        // Letters: the backdrop comes first and the apps after it, from further down
+        boolean l = lettersLayout();
+        dim.setAlpha(l ? Math.min(1f, 2.4f * p) : p);
+        float a = Util.clamp(l ? (p - 0.3f) / 0.7f : p * 1.25f, 0f, 1f);
         content.setAlpha(a);
-        float ty = (1f - p) * Util.dpf(getContext(), 90f);
+        float ty = (1f - p) * Util.dpf(getContext(), l ? 170f : 90f);
         content.setTranslationY(ty);
         setVisibility(p <= 0.001f ? INVISIBLE : VISIBLE);
         wave(p);
@@ -257,7 +589,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
     /** Rows rise in a short wave as the drawer opens: the lower a row sits, the further it trails. */
     private void wave(float p) {
         float e = 1f - Util.clamp(p, 0f, 1f);
-        if (!LauncherApp.I.prefs.drawerWave() || e < 0.004f || !android.animation.ValueAnimator.areAnimatorsEnabled()) e = 0f;
+        if (lettersOn || !LauncherApp.I.prefs.drawerWave() || e < 0.004f || !android.animation.ValueAnimator.areAnimatorsEnabled()) e = 0f;
         if (e == 0f && !waved) return;
         waved = e > 0f;
         int h = scroll.getHeight();
@@ -283,6 +615,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
     public void onOpening() {
         if (dirty) rebuild();
         scroll.scrollTo(0, 0);
+        startHello();
     }
 
     public void onOpened() {
@@ -295,6 +628,12 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         if (field.getText().length() > 0) field.setText("");
         field.clearFocus();
         scroll.scrollTo(0, 0);
+        if (lettersOn) {
+            stopHello();
+            removeCallbacks(unlight);
+            unlight.run();
+            wheel.jump(0);
+        }
         if (chipCat != -1) {
             chipCat = -1;
             dirty = true;
@@ -328,7 +667,8 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
     }
 
     public boolean atTop() {
-        return scroll.getScrollY() <= 0;
+        if (handleDown) return true;
+        return wheel.getVisibility() == VISIBLE ? wheel.atTop() : scroll.getScrollY() <= 0;
     }
 
     public void hideKeyboard() {
@@ -365,6 +705,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
             content.addView(chipScroll, 1, new LinearLayout.LayoutParams(-1, -2));
             dock.setVisibility(GONE);
         }
+        if (styledFor != null) styleField();
         dirty = true;
         if (progress > 0.001f) rebuild();
         applyInsets();
@@ -372,7 +713,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
 
     /** Height of what sits at the bottom of the open drawer, above the inset (the search bar, if it is there). */
     int bottomBarHeight() {
-        return bottomBar ? dock.getHeight() + Util.dp(getContext(), 14) : Util.dp(getContext(), 16);
+        return bottomBar ? dock.getHeight() + Util.dp(getContext(), lettersOn ? 16 : 14) : Util.dp(getContext(), 16);
     }
 
     private void applyInsets() {
@@ -381,8 +722,8 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         int under = Math.max(insBottom, insIme);
         if (bottomBar) {
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) dock.getLayoutParams();
-            // the same place as the dock on Home: 20dp in from the sides, 14dp up
-            int m = Util.dp(c, Aurora.PAD_DP), bm = under + Util.dp(c, 14);
+            // the same place as the dock on Home: 20dp in from the sides, 14dp up (Letters: 14 and 16, as drawn for it)
+            int m = Util.dp(c, lettersOn ? 14 : Aurora.PAD_DP), bm = under + Util.dp(c, lettersOn ? 16 : 14);
             if (lp.leftMargin != m || lp.bottomMargin != bm) {
                 lp.leftMargin = m;
                 lp.rightMargin = m;
@@ -391,9 +732,24 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
             }
             // the last row can scroll clear of the dock
             int pb = dock.getHeight() + bm + Util.dp(c, 14);
-            if (scroll.getPaddingBottom() != pb || scroll.getPaddingTop() != Util.dp(c, 10)) scroll.setPadding(0, Util.dp(c, 10), 0, pb);
+            setScrollPadding(Util.dp(c, lettersOn ? 4 : 10), pb);
         } else {
-            scroll.setPadding(0, 0, 0, under + Util.dp(c, 24));
+            setScrollPadding(0, under + Util.dp(c, 24));
+        }
+        // in Letters the grid stops below the handle rather than sliding under it
+        FrameLayout.LayoutParams slp = (FrameLayout.LayoutParams) scroll.getLayoutParams();
+        int handleRoom = lettersOn ? Util.dp(c, HANDLE_DP) : 0;
+        if (slp.topMargin != handleRoom) {
+            slp.topMargin = handleRoom;
+            scroll.setLayoutParams(slp);
+        }
+        placeLetters();
+    }
+
+    private void setScrollPadding(int top, int bottom) {
+        int l = lettersOn ? scroll.getPaddingLeft() : 0, r = lettersOn ? scroll.getPaddingRight() : 0;
+        if (scroll.getPaddingBottom() != bottom || scroll.getPaddingTop() != top || scroll.getPaddingLeft() != l || scroll.getPaddingRight() != r) {
+            scroll.setPadding(l, top, r, bottom);
         }
     }
 
@@ -481,11 +837,16 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         AppIconView cached = iconCache.get(e);
         if (cached != null) {
             if (cached.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) cached.getParent()).removeView(cached);
+            cached.animate().cancel();
             cached.setTranslationY(0f);
+            cached.setAlpha(1f);
+            cached.setScaleX(1f);
+            cached.setScaleY(1f);
             return cached;
         }
         final AppIconView v = new AppIconView(getContext());
         v.setShine(true);
+        v.setForm(IconStore.GLASS);
         iconCache.put(e, v);
         v.bind(e, true);
         v.setLabelStyle(pal.text, pal.night);
@@ -513,23 +874,32 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
     /** The chip that shows your hidden apps. */
     private static final int HIDDEN_CHIP = -2;
     /** Names of the layouts, by Prefs.DRAWER_*. */
-    static final String[] MODE_NAMES = {"Groups", "A–Z", "Chips"};
+    static final String[] MODE_NAMES = {"Groups", "A–Z", "Chips", "Letters"};
 
-    /** The next layout for the drawer's switch: Chips, Groups (when categories are on), A–Z. */
+    /** The next layout for the drawer's menu: Letters, Chips, Groups (when categories are on), A–Z. */
     private static int nextMode(int m) {
         boolean cats = LauncherApp.I.prefs.drawerCategories();
         if (m == Prefs.DRAWER_CHIPS) return cats ? Prefs.DRAWER_CATEGORIES : Prefs.DRAWER_ALPHA;
         if (m == Prefs.DRAWER_CATEGORIES) return Prefs.DRAWER_ALPHA;
+        if (m == Prefs.DRAWER_ALPHA) return Prefs.DRAWER_WAVE;
         return Prefs.DRAWER_CHIPS;
     }
 
     private Ui.FlowGrid grid(List<AppEntry> apps) {
         Context c = getContext();
-        int size = Math.round(LauncherApp.I.prefs.iconSizeDp() * ICON_SCALE);
-        Ui.FlowGrid g = new Ui.FlowGrid(c, LauncherApp.I.prefs.drawerColumns(), Util.dp(c, size + 34));
+        int cols = LauncherApp.I.prefs.drawerColumns();
+        float scale = ICON_SCALE;
+        if (lettersOn || IconStore.twoTone()) {
+            // as large as Home's, unless the column (narrower beside the letters) has no room for that
+            float cell = (getResources().getDisplayMetrics().widthPixels - Util.dp(c, lettersOn ? 74 : 12)) / (float) cols;
+            float art = LauncherApp.I.icons.sizePx * (IconStore.twoTone() ? 0.78f : 0.91f);
+            scale = Math.min(lettersOn ? 1f : ICON_SCALE, (cell - Util.dp(c, 6)) / art);
+        }
+        int cellH = Math.round(LauncherApp.I.icons.sizePx * scale) + Util.dp(c, 34);
+        Ui.FlowGrid g = new Ui.FlowGrid(c, cols, cellH);
         for (AppEntry e : apps) {
             AppIconView v = iconFor(e);
-            v.setArtScale(ICON_SCALE);
+            v.setArtScale(scale);
             g.addView(v);
         }
         return g;
@@ -537,17 +907,22 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
 
     private void rebuild() {
         dirty = false;
+        style();
+        List<AppEntry> apps = filtered();
+        mainGrid = null;
+        lit = 0;
+        buildList(apps);
+        showViews(apps);
+    }
+
+    private void buildList(List<AppEntry> apps) {
         Context c = getContext();
         list.removeAllViews();
-        List<AppEntry> apps = filtered();
         // Groups needs categories; without them it shows as Chips (All and Hidden Apps)
         boolean cats = LauncherApp.I.prefs.drawerCategories();
         int mode = LauncherApp.I.prefs.drawerMode();
         if (!cats && mode == Prefs.DRAWER_CATEGORIES) mode = Prefs.DRAWER_CHIPS;
-        // the layout is chosen in Settings (and the drawer's menu); the bar stays quiet
-        modeBtn.setVisibility(GONE);
-        if (modeSep != null) modeSep.setVisibility(GONE);
-        if ((!cats && chipCat >= 0) || mode == Prefs.DRAWER_ALPHA) chipCat = -1;
+        if ((!cats && chipCat >= 0) || mode == Prefs.DRAWER_ALPHA || mode == Prefs.DRAWER_WAVE) chipCat = -1;
         boolean searching = query.length() > 0;
         // search results stay at the top, so they don't move about as you type
         list.setGravity(searching ? Gravity.TOP : Gravity.CENTER_VERTICAL);
@@ -585,7 +960,9 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
                 list.addView(card(Categories.NAMES[cat], sub), cardLp());
             }
         } else {
-            list.addView(grid(apps), gridLp());
+            Ui.FlowGrid g = grid(apps);
+            if (lettersOn) mainGrid = g;
+            list.addView(g, gridLp());
         }
         if (LauncherApp.I.apps.showPrivateSpace()) {
             final View pc = privateCard();
@@ -694,8 +1071,8 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         boolean cats = LauncherApp.I.prefs.drawerCategories();
         int hidden = LauncherApp.I.apps.hiddenApps().size();
         if (hidden == 0 && chipCat == HIDDEN_CHIP) chipCat = -1;
-        // A–Z has no chips; Chips and Groups show All, each category (when on) and Hidden Apps
-        boolean show = !searching && LauncherApp.I.prefs.drawerMode() != Prefs.DRAWER_ALPHA && (cats || hidden > 0);
+        // Letters and A–Z have no chips; Chips and Groups show All, each category (when on) and Hidden Apps
+        boolean show = !searching && !lettersOn && LauncherApp.I.prefs.drawerMode() != Prefs.DRAWER_ALPHA && (cats || hidden > 0);
         chipScroll.setVisibility(show ? VISIBLE : GONE);
         if (!show) {
             if (chipCat == HIDDEN_CHIP) chipCat = -1;
@@ -748,8 +1125,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
     /** Where a grid of floating icons (no card) sits in the list. */
     private LinearLayout.LayoutParams gridLp() {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.leftMargin = Util.dp(getContext(), 6);
-        lp.rightMargin = Util.dp(getContext(), 6);
+        lp.leftMargin = lp.rightMargin = Util.dp(getContext(), lettersOn ? 0 : 6);
         lp.topMargin = Util.dp(getContext(), 6);
         return lp;
     }
@@ -757,8 +1133,7 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
     private LinearLayout.LayoutParams cardLp() {
         Context c = getContext();
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.leftMargin = Util.dp(c, Aurora.PAD_DP);
-        lp.rightMargin = Util.dp(c, Aurora.PAD_DP);
+        lp.leftMargin = lp.rightMargin = Util.dp(c, lettersOn ? Aurora.PAD_DP - 12 : Aurora.PAD_DP);
         lp.topMargin = Util.dp(c, 7);
         lp.bottomMargin = Util.dp(c, 7);
         return lp;

@@ -120,6 +120,15 @@ public final class AppRepo {
         LauncherApp.I.io.execute(new Runnable() {
             @Override
             public void run() {
+                // a new default browser or messages app changes who wears its drawing, with no app installed
+                if (loaded && IconStore.twoTone() && IconDrawings.assign(ctx, apps)) {
+                    LauncherApp.I.main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            reload();
+                        }
+                    });
+                }
                 try {
                     android.content.pm.PackageManager pm = ctx.getPackageManager();
                     int seq = pkgSeq;
@@ -245,6 +254,8 @@ public final class AppRepo {
                         return col.compare(a.label, b.label);
                     }
                 });
+                // before the list is shown, so icons are drawn once with the right drawing
+                if (!list.isEmpty()) IconDrawings.assign(ctx, list);
                 LauncherApp.I.main.post(new Runnable() {
                     @Override
                     public void run() {

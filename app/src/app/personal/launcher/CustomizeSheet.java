@@ -39,7 +39,18 @@ final class CustomizeSheet {
                 });
             }
         });
-        if (IconStore.layered() && !Customize.hasCustomIcon(e)) {
+        if (IconStore.twoTone() && !Customize.hasCustomIcon(e)) {
+            int own = Customize.drawing(e), now = IconDrawings.of(e);
+            sh.row(Glyphs.GRID, "Drawing", own == Customize.DRAWING_AUTO
+                    ? (now < 0 ? "The app’s own glyph" : TwoTone.NAMES[now] + " (chosen for this app)")
+                    : now < 0 ? "The app’s own glyph" : TwoTone.NAMES[now], false, new Runnable() {
+                @Override
+                public void run() {
+                    drawings(c, e);
+                }
+            });
+        }
+        if (IconStore.layered() && !Customize.hasCustomIcon(e) && !(IconStore.twoTone() && IconDrawings.of(e) >= 0)) {
             int st = Customize.glyphStyle(e);
             sh.row(Glyphs.WALLPAPER, "Glyph style", IconStore.STYLE_NAMES[st] + (st == 0 ? " (chosen for this icon)" : ""), false,
                     new Runnable() {
@@ -58,6 +69,68 @@ final class CustomizeSheet {
                 }
             });
         }
+        sh.show();
+    }
+
+    /** Picks one of the Two-tone drawings, the app's own glyph, or Prism's choice. */
+    static void drawings(final Context c, final AppEntry e) {
+        final Pal pal = HomeActivity.I.panePal;
+        final Sheet sh = new Sheet(c, "Drawing");
+        final int cur = Customize.drawing(e);
+        sh.row(cur == Customize.DRAWING_AUTO ? Glyphs.CHECK : 0, "Automatic", null, false, new Runnable() {
+            @Override
+            public void run() {
+                Customize.setDrawing(e, Customize.DRAWING_AUTO);
+                applyOne(e, true);
+            }
+        });
+        sh.row(cur == Customize.DRAWING_NONE ? Glyphs.CHECK : 0, "The app’s own glyph", null, false, new Runnable() {
+            @Override
+            public void run() {
+                Customize.setDrawing(e, Customize.DRAWING_NONE);
+                applyOne(e, true);
+            }
+        });
+        float cell = Ui.bigText(c) ? 96 : 84;
+        Ui.FlowGrid g = new Ui.FlowGrid(c, 4, Util.dp(c, cell));
+        final int art = Util.dp(c, 44);
+        for (int i = 0; i < TwoTone.NAMES.length; i++) {
+            final int id = i;
+            android.widget.LinearLayout col = new android.widget.LinearLayout(c);
+            col.setOrientation(android.widget.LinearLayout.VERTICAL);
+            col.setGravity(android.view.Gravity.CENTER);
+            if (id == cur) col.setBackground(Gfx.round(pal.accentSoft, Util.dpf(c, Aurora.R_BTN)));
+            col.setSelected(id == cur);
+            Bitmap b = Bitmap.createBitmap(art, art, Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas k = new android.graphics.Canvas(b);
+            k.scale(art / TwoTone.GRID, art / TwoTone.GRID);
+            TwoTone.draw(k, id);
+            android.widget.ImageView iv = new android.widget.ImageView(c);
+            iv.setImageBitmap(b);
+            col.addView(iv, new android.widget.LinearLayout.LayoutParams(art, art));
+            android.widget.TextView t = Ui.text(c, TwoTone.NAMES[i], 12.5f, id == cur ? pal.text : pal.text2, id == cur ? Ui.semibold() : null);
+            t.setGravity(android.view.Gravity.CENTER);
+            Ui.oneLine(t);
+            android.widget.LinearLayout.LayoutParams tl = new android.widget.LinearLayout.LayoutParams(-1, -2);
+            tl.topMargin = Util.dp(c, 6);
+            col.addView(t, tl);
+            Ui.pressable(col);
+            col.setOnClickListener(new android.view.View.OnClickListener() {
+                @Override
+                public void onClick(android.view.View v) {
+                    Util.tick(v);
+                    Customize.setDrawing(e, id);
+                    applyOne(e, true);
+                    sh.dismiss();
+                }
+            });
+            g.addView(col);
+        }
+        android.widget.LinearLayout.LayoutParams gl = new android.widget.LinearLayout.LayoutParams(-1, -2);
+        gl.leftMargin = gl.rightMargin = Util.dp(c, Aurora.PAD_DP - 4);
+        gl.topMargin = Util.dp(c, 6);
+        sh.body.addView(g, gl);
+        sh.body.addView(Rows.footer(c, pal, "Each drawing is given to one app. Picking one here takes it from the app that has it now."));
         sh.show();
     }
 
