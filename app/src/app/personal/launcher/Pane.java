@@ -74,6 +74,13 @@ public abstract class Pane extends FrameLayout implements Ui.InsetsAware {
         return closing;
     }
 
+    /** A second tap while it closes would run the same row or button twice, so it is let fall. */
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+        if (closing && e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) return true;
+        return super.dispatchTouchEvent(e);
+    }
+
     /** The column whose blocks rise in as the screen opens (none by default). */
     protected android.view.ViewGroup riseTarget() {
         return null;

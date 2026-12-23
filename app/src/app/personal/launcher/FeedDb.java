@@ -765,7 +765,7 @@ public final class FeedDb extends SQLiteOpenHelper {
                 v.put("author", o.optString("author", null));
                 v.put("published", o.optLong("published", System.currentTimeMillis()));
                 v.put("summary", o.optString("summary", null));
-                v.put("content", o.optString("content", null));
+                v.put("content", cap(o.optString("content", null)));
                 v.put("image", o.optString("image", null));
                 v.put("is_read", o.optInt("read", 0));
                 v.put("saved", 1);

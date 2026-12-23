@@ -713,18 +713,21 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
                 .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
     }
 
+    private final Finger finger = new Finger();
+
     private boolean handlePull(MotionEvent e) {
+        finger.track(e);
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                lastY = e.getRawY();
+                lastY = finger.y(e);
                 pull = 0;
                 pulling = false;
                 break;
             case MotionEvent.ACTION_MOVE: {
                 boolean atTop = list.getChildCount() == 0
                         || (list.getFirstVisiblePosition() == 0 && list.getChildAt(0).getTop() >= list.getPaddingTop());
-                float dy = e.getRawY() - lastY;
-                lastY = e.getRawY();
+                float dy = finger.y(e) - lastY;
+                lastY = finger.y(e);
                 if (atTop && (dy > 0 || pull > 0)) {
                     pull = Math.max(0, pull + dy * 0.55f);
                     pulling = pull > 4f;

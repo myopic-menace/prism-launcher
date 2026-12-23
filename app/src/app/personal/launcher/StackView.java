@@ -84,6 +84,16 @@ final class StackView extends FrameLayout {
         return b.toString();
     }
 
+    /** Makes the hosted widgets again at the next {@link #sync}: all of them, or only the tiles standing in for a lost one. */
+    void renew(boolean all) {
+        for (View v : pages) {
+            if (!(v.getTag() instanceof String) || !((String) v.getTag()).startsWith(HomeItem.WIDGET + ":")) continue;
+            if (!all && v instanceof android.appwidget.AppWidgetHostView) continue;
+            v.setTag(null);
+            signature = null;
+        }
+    }
+
     /** Rebuilds the pages when the stack's contents changed. */
     void sync() {
         String now = sig(stack);
@@ -308,8 +318,11 @@ final class StackView extends FrameLayout {
 
     // ------------------------------------------------------------- touch
 
+    private final Finger finger = new Finger();
+
     @Override
     public boolean dispatchTouchEvent(MotionEvent e) {
+        finger.track(e);
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 fired = false;
@@ -317,7 +330,7 @@ final class StackView extends FrameLayout {
                 postDelayed(fire, ViewConfiguration.getLongPressTimeout());
                 break;
             case MotionEvent.ACTION_MOVE:
-                if (!fired && Math.hypot(e.getRawX() - downX, e.getRawY() - downY) > slop) removeCallbacks(fire);
+                if (!fired && Math.hypot(finger.x(e) - downX, finger.y(e) - downY) > slop) removeCallbacks(fire);
                 break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
@@ -333,8 +346,8 @@ final class StackView extends FrameLayout {
     public boolean onInterceptTouchEvent(MotionEvent e) {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                downX = e.getRawX();
-                downY = e.getRawY();
+                downX = finger.x(e);
+                downY = finger.y(e);
                 dragging = false;
                 yielded = false;
                 grip = pages.size() > 1 && e.getX() > getWidth() - Util.dpf(getContext(), 30f);
@@ -350,7 +363,7 @@ final class StackView extends FrameLayout {
                 if (vt != null) vt.addMovement(e);
                 if (fired) return true;
                 if (yielded) return false;
-                float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
+                float dx = finger.x(e) - downX, dy = finger.y(e) - downY;
                 if (Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx) * 1.2f) {
                     // finger up means the list moves on (direction 1); finger down, back (-1)
                     if (!grip && scrollsUnder(pages.get(current()), downX, downY, dy < 0 ? 1 : -1)) {
@@ -358,7 +371,7 @@ final class StackView extends FrameLayout {
                         return false;
                     }
                     if (pages.size() > 1) {
-                        beginDrag(e.getRawY());
+                        beginDrag(finger.y(e));
                         return true;
                     }
                 }
@@ -411,19 +424,19 @@ final class StackView extends FrameLayout {
         if (vt != null && e.getActionMasked() != MotionEvent.ACTION_DOWN) vt.addMovement(e);
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                downX = e.getRawX();
-                downY = e.getRawY();
+                downX = finger.x(e);
+                downY = finger.y(e);
                 if (vt != null) vt.recycle();
                 vt = VelocityTracker.obtain();
                 vt.addMovement(e);
                 return true;
             case MotionEvent.ACTION_MOVE: {
                 if (!dragging) {
-                    float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
-                    if (pages.size() > 1 && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx) * 1.2f) beginDrag(e.getRawY());
+                    float dx = finger.x(e) - downX, dy = finger.y(e) - downY;
+                    if (pages.size() > 1 && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx) * 1.2f) beginDrag(finger.y(e));
                     else return true;
                 }
-                float p = startPos - (e.getRawY() - dragY) / Math.max(1, getHeight());
+                float p = startPos - (finger.y(e) - dragY) / Math.max(1, getHeight());
                 float max = pages.size() - 1;
                 if (p < 0) p *= 0.3f;
                 else if (p > max) p = max + (p - max) * 0.3f;

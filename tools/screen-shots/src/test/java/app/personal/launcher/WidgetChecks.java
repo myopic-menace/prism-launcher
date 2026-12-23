@@ -83,7 +83,8 @@ public class WidgetChecks {
         PrismTimer.resume(app);
         assertNotNull(alarm());
         // as if its time had passed
-        LauncherApp.I.prefs.raw().edit().putLong("timer_end", System.currentTimeMillis() - 5).commit();
+        LauncherApp.I.prefs.raw().edit().putLong("timer_end", System.currentTimeMillis() - 5)
+                .putLong("timer_up", android.os.SystemClock.elapsedRealtime() - 5).commit();
         send(PrismTimer.RING);
         assertEquals(PrismTimer.RINGING, PrismTimer.state());
         Notification n = note();

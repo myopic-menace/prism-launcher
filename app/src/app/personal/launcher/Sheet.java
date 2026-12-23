@@ -220,6 +220,7 @@ public class Sheet extends Pane {
         r.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
+                if (isClosing()) return; // two rows tapped at once
                 dismiss();
                 if (action != null) action.run();
             }
@@ -260,20 +261,28 @@ public class Sheet extends Pane {
         card.setTranslationY((1f - p) * (card.getHeight() > 0 ? card.getHeight() : getHeight()));
     }
 
+    private final Finger finger = new Finger();
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        finger.track(e);
+        return super.dispatchTouchEvent(e);
+    }
+
     @Override
     public boolean onInterceptTouchEvent(MotionEvent e) {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                downY = e.getRawY();
+                downY = finger.y(e);
                 dragging = false;
                 break;
             case MotionEvent.ACTION_MOVE:
-                if (!center && !dragging && inCard(e) && e.getRawY() - downY > slop && scroll.getScrollY() == 0) {
+                if (!center && !dragging && inCard(e) && finger.y(e) - downY > slop && scroll.getScrollY() == 0) {
                     dragging = true;
                     // take the card from wherever it is, even still springing back from the last drag
                     if (settle != null) settle.cancel();
                     startTy = card.getTranslationY();
-                    downY = e.getRawY();
+                    downY = finger.y(e);
                     vt = VelocityTracker.obtain();
                     return true;
                 }
@@ -294,7 +303,7 @@ public class Sheet extends Pane {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_MOVE:
                 if (dragging) {
-                    float ty = Math.max(0f, startTy + e.getRawY() - downY);
+                    float ty = Math.max(0f, startTy + finger.y(e) - downY);
                     card.setTranslationY(ty);
                     scrim.setAlpha(1f - Util.clamp(ty / Math.max(1, card.getHeight()), 0f, 1f));
                 }

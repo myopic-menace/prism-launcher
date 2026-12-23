@@ -121,8 +121,14 @@ final class PrismTimer {
     static void ring(Context c) {
         if (sp().getInt("timer_state", IDLE) != RUNNING) return;
         long early = sp().getLong("timer_end", 0) - System.currentTimeMillis();
+        if (sp().getInt("timer_boot", -1) == boot(c)) {
+            // the timer counts real time: the phone's clock may just have been moved, and this alarm with it
+            early = sp().getLong("timer_up", 0) - SystemClock.elapsedRealtime();
+            if (early > 2000) sp().edit().putLong("timer_end", System.currentTimeMillis() + early).commit();
+        }
         if (early > 2000) {
             alarm(c); // it was moved on in the meantime
+            tell();
             return;
         }
         sp().edit().putInt("timer_state", RINGING).putLong("timer_end", System.currentTimeMillis()).commit();

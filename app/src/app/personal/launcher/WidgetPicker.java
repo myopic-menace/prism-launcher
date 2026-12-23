@@ -152,6 +152,8 @@ public class WidgetPicker extends ListPane {
                 }
                 Map<String, Group> groups = new LinkedHashMap<String, Group>();
                 for (AppWidgetProviderInfo i : all) {
+                    // one its app asks not to be offered here (it adds it itself, or no longer wants it)
+                    if ((i.widgetFeatures & AppWidgetProviderInfo.WIDGET_FEATURE_HIDE_FROM_PICKER) != 0) continue;
                     String pkg = i.provider.getPackageName();
                     Group g = groups.get(pkg);
                     if (g == null) {

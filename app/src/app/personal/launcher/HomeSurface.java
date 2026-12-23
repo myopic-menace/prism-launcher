@@ -45,7 +45,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
     private final Map<HomeItem, View> views = new IdentityHashMap<HomeItem, View>();
     boolean tempPage;
 
-    private float drawerP, searchP;
+    float drawerP, searchP;
     private boolean chromeLaidOut;
     private boolean searchResettle;
     private int axis;
@@ -399,7 +399,8 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                     v.liftThen(new Runnable() {
                         @Override
                         public void run() {
-                            repo.launch(e, v);
+                            // the icon may have been handed a newer entry since (its app was updated)
+                            repo.launch(v.entry != null ? v.entry : e, v);
                         }
                     });
                 }
@@ -529,6 +530,29 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                 for (HomeItem i : old) deleteWidgetsOf(i);
             }
         });
+    }
+
+    /** Lets go of the hosted widgets' views (or only the tiles standing in for lost ones), for syncHome to make anew. */
+    private void renewWidgets(boolean all) {
+        Iterator<Map.Entry<HomeItem, View>> i = views.entrySet().iterator();
+        while (i.hasNext()) {
+            Map.Entry<HomeItem, View> en = i.next();
+            View v = en.getValue();
+            if (v instanceof StackView) ((StackView) v).renew(all);
+            if (en.getKey().type != HomeItem.WIDGET || (!all && v instanceof WidgetFrame)) continue;
+            if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
+            i.remove();
+        }
+    }
+
+    /** The phone went from light to dark or back: widgets and icons have a look for each, Prism itself has one. */
+    void nightChanged() {
+        if (!drag.isBusy() && resizer == null) {
+            renewWidgets(true);
+            syncHome(false);
+        }
+        refreshIconWatch();
+        LauncherApp.I.icons.prewarm(LauncherApp.I.apps.all());
     }
 
     /** Called when the icon style changes. */
@@ -774,6 +798,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         AppRepo repo = LauncherApp.I.apps;
         model.seed(getContext(), repo);
         model.prune(repo);
+        renewWidgets(false); // a widget's app may be back
         syncHome(false);
         boolean labels = LauncherApp.I.prefs.labels();
         for (Map.Entry<HomeItem, View> en : views.entrySet()) {
@@ -920,6 +945,8 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
     void onItemLongPress(View v, HomeItem it) {
         if (drag.isBusy() || (menu != null && !menu.isGone())) return;
         if (axis != NONE) return;
+        // the icons are still easing in: they must not come back into view under the one being dragged
+        if (settle != null) settle.end();
         drag.arm(v, it);
         Util.longPress(v);
         requestDisallow();
@@ -1999,9 +2026,17 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         return false;
     }
 
+    private final Finger finger = new Finger();
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        finger.track(e);
+        return super.dispatchTouchEvent(e);
+    }
+
     private void onDown(MotionEvent e) {
-        downX = e.getRawX();
-        downY = e.getRawY();
+        downX = finger.x(e);
+        downY = finger.y(e);
         axis = NONE;
         // a new touch ends any earlier long-press that was waiting for a drag
         if (drag.armed && !drag.active) drag.disarm();
@@ -2014,18 +2049,18 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
     /** A quick tap on empty Home space; two of them in a row run the double-tap action. */
     private void maybeDoubleTap(MotionEvent e) {
         if (e.getEventTime() - downTime >= ViewConfiguration.getLongPressTimeout()) return;
-        if (Math.hypot(e.getRawX() - downX, e.getRawY() - downY) > slop) return;
+        if (Math.hypot(finger.x(e) - downX, finger.y(e) - downY) > slop) return;
         if (overlayOpen() || pager.position() < 0.9f || pager.isAnimating() || (menu != null && !menu.isGone()) || resizer != null || folderView != null) return;
         long now = e.getEventTime();
         if (lastTapTime != 0 && now - lastTapTime <= ViewConfiguration.getDoubleTapTimeout()
-                && Math.hypot(e.getRawX() - lastTapX, e.getRawY() - lastTapY) < slop * 5f) {
+                && Math.hypot(finger.x(e) - lastTapX, finger.y(e) - lastTapY) < slop * 5f) {
             lastTapTime = 0;
             cancelHomeLongPress();
             runDoubleTap();
         } else {
             lastTapTime = now;
-            lastTapX = e.getRawX();
-            lastTapY = e.getRawY();
+            lastTapX = finger.x(e);
+            lastTapY = finger.y(e);
         }
     }
 
@@ -2112,7 +2147,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
             axis = DRAG;
             return true;
         }
-        float rx = e.getRawX(), ry = e.getRawY();
+        float rx = finger.x(e), ry = finger.y(e);
         float dx = rx - downX, dy = ry - downY;
         if (drag.armed) {
             if (Math.hypot(dx, dy) > slop) {
@@ -2170,7 +2205,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         int a = e.getActionMasked();
-        float rx = e.getRawX(), ry = e.getRawY();
+        float rx = finger.x(e), ry = finger.y(e);
         if (a == MotionEvent.ACTION_DOWN) {
             onDown(e);
             downTime = e.getEventTime();
@@ -2220,7 +2255,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                     if (!cancel && !drag.isBusy()) {
                         if (editing) {
                             if (e.getEventTime() - downTime < ViewConfiguration.getLongPressTimeout()
-                                    && Math.hypot(e.getRawX() - downX, e.getRawY() - downY) <= slop) exitEdit();
+                                    && Math.hypot(finger.x(e) - downX, finger.y(e) - downY) <= slop) exitEdit();
                         } else {
                             maybeDoubleTap(e);
                         }
