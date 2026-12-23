@@ -43,7 +43,8 @@ final class GlassDrawable extends Drawable {
         frost = true;
         // only frosted glass carries the moving light, so only it is redrawn as the phone tilts
         // (every glass panel used to be, even the still ones in lists)
-        Tilt.I.watch(this);
+        // (nor is a raised panel, which draws no light)
+        if (!moon) Tilt.I.watch(this);
         if (noise == null) noise = makeNoise();
         grain.setShader(new BitmapShader(noise, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
         return this;

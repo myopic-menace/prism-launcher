@@ -62,7 +62,8 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
     private final Runnable runner = new Runnable() {
         @Override
         public void run() {
-            SearchView.this.run(query);
+            // opening search has already built this page by itself
+            if (!query.equals(lastRun)) SearchView.this.run(query);
         }
     };
 
@@ -253,6 +254,11 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
         field.clearFocus();
         field.setText("");
         gen++;
+        // nothing is shown until search opens again, and that builds a fresh page
+        LauncherApp.I.main.removeCallbacks(runner);
+        results.removeAllViews();
+        topHit = null;
+        lastRun = null;
     }
 
     /** Puts text in the field as if it had been typed. */

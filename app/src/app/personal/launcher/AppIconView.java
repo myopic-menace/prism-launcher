@@ -202,7 +202,8 @@ public class AppIconView extends View {
     private void updateTiltWatch() {
         glass = (entry != null && LauncherApp.I.icons.isGlass(entry)) || (entry == null && folderLayers != null);
         Prefs p = LauncherApp.I.prefs;
-        boolean moves = glass && (p.tilt() || ((depth || shine) && p.shimmer() > 0));
+        // on a tile that holds still, only the floating glyph moves
+        boolean moves = glass && still() ? depthOn() : glass && (p.tilt() || ((depth || shine) && p.shimmer() > 0));
         if (isAttachedToWindow() && moves && Tilt.enabled()) Tilt.I.watch(this);
         else Tilt.I.unwatch(this);
     }
@@ -399,7 +400,7 @@ public class AppIconView extends View {
     }
 
     /** Duskfall and Two-tone tiles hold still: no moving light and no mirror image. */
-    private static boolean still() {
+    static boolean still() {
         int look = LauncherApp.I.prefs.glassLook();
         return look == IconStore.LOOK_DUSKFALL || look == IconStore.LOOK_TWOTONE;
     }

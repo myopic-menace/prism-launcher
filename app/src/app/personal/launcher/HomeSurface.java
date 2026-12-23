@@ -1876,6 +1876,8 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         float x = 0.5f;
         if (LauncherApp.I.prefs.parallax() && home > 1) x = Util.clamp((pager.position() - 1f) / (home - 1), 0f, 1f);
         if (!force && Math.abs(x - wallX) < 0.0015f) return;
+        // Prism's own wallpapers don't drift, so the system isn't asked to move them on every frame of a swipe
+        if (!force && Scenes.active()) return;
         wallX = x;
         try {
             android.app.WallpaperManager wm = android.app.WallpaperManager.getInstance(getContext());

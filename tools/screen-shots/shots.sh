@@ -8,6 +8,7 @@
 #              Shots#sheet (every app icon in its three forms), DrawerChecks (letters, wheel, icon drawings, no pictures),
 #              WidgetChecks (clock, music, timer and note cards; WidgetChecks#sizes draws each at every size)
 #              Checks (what the app does, with no pictures: undo, reading place, blur, feeds and more)
+#              PowerChecks (what Prism costs while nothing much happens; grep POWER in the log for the numbers)
 #              or TouchChecks (two fingers, double taps, clock and dark mode changes, and a random tapper: SEEDS=1,2
 #              picks its runs, TRACE=1 prints every step). Run the Checks classes one at a time.
 #     screens: comma list of home, settings, icons, drawerset, homeset, clock, drawer, drawerchips, feed, reader,

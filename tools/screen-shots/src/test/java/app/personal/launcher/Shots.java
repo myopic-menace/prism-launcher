@@ -297,6 +297,14 @@ public class Shots {
         org.junit.Assert.assertEquals(IconStore.STYLE_DETAIL, still);
     }
 
+    /** Lets waiting work on the main thread and the background threads finish, without the animations' full length. */
+    static void settle(int ms) {
+        for (; ms > 0; ms -= 100) {
+            try { Thread.sleep(5); } catch (InterruptedException e) { }
+            ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS);
+        }
+    }
+
     static void idle() {
         // long enough for Duskfall's 0.48s travel and 0.9s entrances (plus their stagger) to finish
         for (int i = 0; i < 45; i++) {
