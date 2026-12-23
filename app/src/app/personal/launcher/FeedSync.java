@@ -304,18 +304,24 @@ public final class FeedSync {
             int mine = articleNotificationId(a.id);
             String group = "feed-" + a.feedId;
             boolean had = false, others = false;
+            String tag = ARTICLE;
             for (android.service.notification.StatusBarNotification sbn : nm.getActiveNotifications()) {
                 Notification n = sbn.getNotification();
                 if (!group.equals(n.getGroup()) || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) continue;
-                if (sbn.getId() == mine) had = true;
-                else others = true;
+                if (sbn.getId() == mine) {
+                    had = true;
+                    tag = sbn.getTag(); // none on those from before 5.7.6
+                } else others = true;
             }
             if (!had) return;
-            nm.cancel(mine);
+            nm.cancel(tag, mine);
             if (!others) nm.cancel(summaryNotificationId(a.feedId));
         } catch (Exception ignored) {
         }
     }
+
+    /** Keeps an article's notification apart from the quick note's and the timer's, whose numbers it can reach. */
+    static final String ARTICLE = "article";
 
     private static int articleNotificationId(long articleId) {
         return (int) (articleId & 0x7fffffff);
@@ -386,7 +392,7 @@ public final class FeedSync {
             }
             Bitmap thumb = thumbnail(a);
             if (thumb != null) b.setLargeIcon(thumb);
-            nm.notify(articleNotificationId(a.id), b.build());
+            nm.notify(ARTICLE, articleNotificationId(a.id), b.build());
         }
 
         // the feed's summary: how many are waiting, newest headlines first

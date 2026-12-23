@@ -41,8 +41,12 @@ public final class Calc {
             "(?:\\+?\\d{1,3}[ -]?)?\\(?\\d{3}\\)?[ -]?\\d{3}-\\d{4}|\\d{4}([-/.])\\d{1,2}\\1\\d{1,2}|\\d{1,2}([-/.])\\d{1,2}\\2\\d{4}|\\d{1,2}/\\d{1,2}/\\d{2}");
 
     static String format(double v) {
-        if (Math.abs(v - Math.rint(v)) < 1e-9 && Math.abs(v) < 1e15) return String.valueOf((long) Math.rint(v));
-        return new BigDecimal(v).round(new MathContext(10)).stripTrailingZeros().toPlainString();
+        double size = Math.abs(v);
+        // a hair off a whole number is rounding, but near nothing it can be the answer (1/3000000000)
+        if (Math.abs(v - Math.rint(v)) < (size < 0.5 ? 1e-13 : 1e-9) && size < 1e15) return String.valueOf((long) Math.rint(v));
+        // ten digits, or as many as it takes to show the decimals of a large number
+        int whole = size < 1 ? 1 : (int) Math.floor(Math.log10(size)) + 1;
+        return new BigDecimal(v).round(new MathContext(Math.max(10, Math.min(15, whole + 4)))).stripTrailingZeros().toPlainString();
     }
 
     private double expr() {

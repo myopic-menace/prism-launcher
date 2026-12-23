@@ -852,27 +852,17 @@ public class HomeActivity extends Activity {
                             try {
                                 InputStream in = getContentResolver().openInputStream(iu);
                                 if (in == null) throw new java.io.IOException("No data");
-                                android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
-                                o.inSampleSize = 1;
                                 android.graphics.Bitmap bm;
                                 try {
-                                    android.graphics.BitmapFactory.Options b = new android.graphics.BitmapFactory.Options();
-                                    b.inJustDecodeBounds = true;
                                     java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
                                     byte[] buf = new byte[16384];
                                     int n;
                                     while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
-                                    byte[] all = bo.toByteArray();
-                                    android.graphics.BitmapFactory.decodeByteArray(all, 0, all.length, b);
-                                    // by the longest side, so a tall panorama is shrunk too
-                                    while (Math.max(b.outWidth, b.outHeight) / o.inSampleSize > 1024) o.inSampleSize *= 2;
-                                    bm = android.graphics.BitmapFactory.decodeByteArray(all, 0, all.length, o);
+                                    bm = Customize.picture(bo.toByteArray());
                                 } finally {
-                                    if (in != null) in.close();
+                                    in.close();
                                 }
                                 final android.graphics.Bitmap fb = bm;
-                                // not a picture Android can read (null, with no error of its own)
-                                if (fb == null) throw new java.io.IOException("Not a picture");
                                 LauncherApp.I.main.post(new Runnable() {
                                     @Override
                                     public void run() {

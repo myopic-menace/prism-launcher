@@ -49,9 +49,10 @@ final class Answers {
         if ((c = appInfo(ql)) != null) out.add(c);
         if ((c = dateMath(ql)) != null) out.add(c);
         if ((c = zoneConvert(ql)) != null) out.add(c);
-        if ((c = tip(ql)) != null) out.add(c);
-        if ((c = split(ql)) != null) out.add(c);
-        if ((c = percent(ql)) != null) out.add(c);
+        String plain = ql.replaceAll("(?<=\\d),(?=\\d{3}(?!\\d))", ""); // "1,200" is 1200
+        if ((c = tip(plain)) != null) out.add(c);
+        if ((c = split(plain)) != null) out.add(c);
+        if ((c = percent(plain)) != null) out.add(c);
         if ((c = random(ql)) != null) out.add(c);
         if ((c = event(q)) != null) out.add(c);
     }
@@ -484,6 +485,7 @@ final class Answers {
     // ------------------------------------------------------------------ calendar events
 
     private static final String PROTON_CALENDAR = "me.proton.android.calendar";
+    private static final Pattern WEEKDAY = Pattern.compile("(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*", Pattern.CASE_INSENSITIVE);
     private static final Pattern EVENT = Pattern.compile(
             "^(?:(?:add |new )?event:? )?(.+?)\\s+(?:on\\s+)?(today|tomorrow|tmrw|mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:rs|rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|[a-z]{3,9}\\.? \\d{1,2}|\\d{1,2}/\\d{1,2})\\s+(?:at\\s+)?(\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm|a|p)?)$",
             Pattern.CASE_INSENSITIVE);
@@ -504,6 +506,8 @@ final class Answers {
         day.set(Calendar.MINUTE, hm[1]);
         day.set(Calendar.SECOND, 0);
         day.set(Calendar.MILLISECOND, 0);
+        // a weekday whose time has gone by today means next week's
+        if (WEEKDAY.matcher(m.group(2)).matches() && day.getTimeInMillis() < System.currentTimeMillis()) day.add(Calendar.DAY_OF_MONTH, 7);
         final long begin = day.getTimeInMillis();
         String when = new SimpleDateFormat("EEE MMM d", Locale.getDefault()).format(day.getTime()) + ", "
                 + android.text.format.DateFormat.getTimeFormat(LauncherApp.I).format(day.getTime());

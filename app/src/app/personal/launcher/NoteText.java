@@ -138,6 +138,32 @@ final class NoteText {
         return (note.charAt(0) == BULLET ? BULLET : TODO) + " ";
     }
 
+    /** A note with a line added at the top or the bottom, where it takes the place of an item left empty there. */
+    static String added(String note, String line, boolean ownMarker, boolean top) {
+        String cur = note.replaceAll("\\s+$", ""), marker = null;
+        if (top) {
+            int le = lineEnd(cur, 0);
+            if (le > 0 && emptyLine(cur.substring(0, le))) {
+                marker = marker(cur.substring(0, le).trim().charAt(0));
+                cur = cur.substring(Math.min(cur.length(), le + 1));
+            }
+        } else {
+            int ls = lineStart(cur, cur.length());
+            if (ls < cur.length() && emptyLine(cur.substring(ls))) {
+                marker = marker(cur.substring(ls).trim().charAt(0));
+                cur = cur.substring(0, ls).replaceAll("\\s+$", "");
+            }
+        }
+        if (marker == null) marker = top ? markerForTop(cur) : markerForAppend(cur);
+        String t = (ownMarker ? "" : marker) + line;
+        if (cur.trim().length() == 0) return t;
+        return top ? t + "\n" + cur : cur + "\n" + t;
+    }
+
+    private static String marker(char m) {
+        return (m == BULLET ? BULLET : TODO) + " ";
+    }
+
     /** Drops blank (or bare-marker) lines from the start and end, e.g. an unused fresh line. */
     static String tidy(String text) {
         String[] lines = text.split("\n", -1);

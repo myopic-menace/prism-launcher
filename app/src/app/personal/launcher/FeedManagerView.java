@@ -419,7 +419,7 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
                                         for (Feed f : in) {
                                             Feed now = db.feed(f.id);
                                             // left alone if it was given another category meanwhile
-                                            if (now != null && now.category == null) db.renameFeed(f.id, now.title, cat);
+                                            if (now != null && now.category == null) db.setCategory(f.id, cat);
                                         }
                                     }
                                 });
@@ -566,7 +566,7 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
             s.row(cat.equals(f.category) ? Glyphs.CHECK : 0, cat, null, false, new Runnable() {
                 @Override
                 public void run() {
-                    db.renameFeed(f.id, f.displayTitle(), cat);
+                    db.setCategory(f.id, cat);
                 }
             });
         }
@@ -576,7 +576,7 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
                 Prompts.text(c, "New Category", "Category name", null, "Save", new Prompts.TextCallback() {
                     @Override
                     public void onText(String t) {
-                        if (t.length() > 0) db.renameFeed(f.id, f.displayTitle(), t);
+                        if (t.length() > 0) db.setCategory(f.id, t);
                     }
                 }).show();
             }
@@ -585,7 +585,7 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
             s.row(Glyphs.CLOSE, "Remove from Category", null, false, new Runnable() {
                 @Override
                 public void run() {
-                    db.renameFeed(f.id, f.displayTitle(), null);
+                    db.setCategory(f.id, null);
                 }
             });
         }

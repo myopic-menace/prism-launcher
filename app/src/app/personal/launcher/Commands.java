@@ -307,12 +307,19 @@ final class Commands {
         };
     }
 
-    private static String num(double v) {
+    static String num(double v) {
         double av = Math.abs(v);
+        if (av > 1e-12 && av < 0.001) return new java.math.BigDecimal(v).round(new java.math.MathContext(3)).stripTrailingZeros().toPlainString();
         String f = av >= 1000 ? "%,.0f" : av >= 100 ? "%.1f" : av >= 1 ? "%.2f" : "%.4f";
         String out = String.format(Locale.US, f, v);
         if (out.contains(".")) out = out.replaceAll("0+$", "").replaceAll("\\.$", "");
         return out;
+    }
+
+    /** An amount the way it was typed, with its own decimals. */
+    static String typed(double v) {
+        if (Math.abs(v) < 0.001) return num(v);
+        return new java.text.DecimalFormat("#,##0.######", java.text.DecimalFormatSymbols.getInstance(Locale.US)).format(v);
     }
 
     /** A unit: what it measures, its short name, and its size in that dimension's base unit. */
@@ -438,7 +445,7 @@ final class Commands {
         }
         if (to == null || !to.dim.equals(from.dim) || to == from) return null;
         String answer = num(fromBase(to, toBase(from, v))) + " " + to.name;
-        return new Command(Glyphs.SLIDERS, num(v) + " " + from.name + " = " + answer, "Tap to copy", copier(answer));
+        return new Command(Glyphs.SLIDERS, typed(v) + " " + from.name + " = " + answer, "Tap to copy", copier(answer));
     }
 
     private static final Pattern BATTERY = Pattern.compile("^(?:battery|battery level|battery life|charge|charging)\\??$", Pattern.CASE_INSENSITIVE);
@@ -473,6 +480,7 @@ final class Commands {
         {"delhi", "Asia/Kolkata"}, {"new delhi", "Asia/Kolkata"}, {"mumbai", "Asia/Kolkata"}, {"munich", "Europe/Berlin"},
         {"hawaii", "Pacific/Honolulu"}, {"utc", "UTC"}, {"gmt", "GMT"}};
 
+    private static final Pattern CHRISTMAS_EVE = Pattern.compile("^(?:christmas|xmas) eve\\b"), NEW_YEARS_EVE = Pattern.compile("^new years? eve\\b");
     private static final String[] WEEKDAYS = {"sun", "mon", "tue", "wed", "thu", "fri", "sat"};
 
     /**
@@ -499,7 +507,9 @@ final class Commands {
             }
         }
         int month = -1, day = -1;
-        if (t.startsWith("christmas") || t.equals("xmas")) { month = 11; day = 25; }
+        if (CHRISTMAS_EVE.matcher(t).find()) { month = 11; day = 24; }
+        else if (NEW_YEARS_EVE.matcher(t).find()) { month = 11; day = 31; }
+        else if (t.startsWith("christmas") || t.equals("xmas")) { month = 11; day = 25; }
         else if (t.startsWith("new year")) { month = 0; day = 1; }
         else if (t.startsWith("halloween")) { month = 9; day = 31; }
         else if (t.startsWith("valentine")) { month = 1; day = 14; }
@@ -590,7 +600,9 @@ final class Commands {
         String t = m.group(1).trim().toLowerCase(Locale.ROOT).replace("'s", "").replace("’s", "");
         int month = -1, dayOfMonth = -1;
         String label = null;
-        if (t.startsWith("christmas") || t.equals("xmas")) { month = 11; dayOfMonth = 25; label = "Christmas"; }
+        if (CHRISTMAS_EVE.matcher(t).find()) { month = 11; dayOfMonth = 24; label = "Christmas Eve"; }
+        else if (NEW_YEARS_EVE.matcher(t).find()) { month = 11; dayOfMonth = 31; label = "New Year’s Eve"; }
+        else if (t.startsWith("christmas") || t.equals("xmas")) { month = 11; dayOfMonth = 25; label = "Christmas"; }
         else if (t.startsWith("new year")) { month = 0; dayOfMonth = 1; label = "New Year’s Day"; }
         else if (t.startsWith("halloween")) { month = 9; dayOfMonth = 31; label = "Halloween"; }
         else if (t.startsWith("valentine")) { month = 1; dayOfMonth = 14; label = "Valentine’s Day"; }
