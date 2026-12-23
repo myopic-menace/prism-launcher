@@ -1,0 +1,16 @@
+{
+  "app": "app.personal.launcher",
+  "launch": "am start -W -a android.intent.action.MAIN -c android.intent.category.HOME",
+  "home": "Search apps or type a command",
+  "minutes": 20,
+  "explore": 24,
+  "avoid": "uninstall|force stop",
+  "tour": [
+    { "name": "Home", "steps": [] },
+    { "name": "Home menu", "steps": ["holdat:50,45"], "see": "Settings|Wallpaper|Widgets" },
+    { "name": "App drawer", "steps": ["swipe:up"], "see": "Switch layout|More" },
+    { "name": "Search", "steps": ["Search apps or type a command", "type:12*3"], "see": "36" },
+    { "name": "Feed", "steps": ["swipe:right"], "see": "Manage feeds|feeds" },
+    { "name": "Settings", "steps": ["holdat:50,45", "~settings"], "see": "Home screen|Icons", "explore": 60 }
+  ]
+}
