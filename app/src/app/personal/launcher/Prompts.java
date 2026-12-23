@@ -95,6 +95,7 @@ public final class Prompts {
         final Runnable submit = new Runnable() {
             @Override
             public void run() {
+                if (s.isClosing()) return; // Enter pressed twice
                 String t = f.getText().toString().trim();
                 s.dismiss();
                 cb.onText(t);

@@ -80,6 +80,7 @@ public class HomeActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        config = new android.content.res.Configuration(getResources().getConfiguration());
         pal = Pal.of(this);
         panePal = Pal.pane(this);
         I = this;
@@ -106,7 +107,19 @@ public class HomeActivity extends Activity {
         root.addView(scrimView, new FrameLayout.LayoutParams(-1, -1));
         surface = new HomeSurface(this);
         root.addView(surface, new FrameLayout.LayoutParams(-1, -1));
-        paneLayer = new FrameLayout(this);
+        paneLayer = new FrameLayout(this) {
+            private boolean drop;
+
+            /** A quick second tap, while the screen the first one opened slides in, would open it twice. */
+            @Override
+            public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+                if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                    Pane top = topPane();
+                    drop = top != null && (top.getVisibility() != VISIBLE || e.getX() < top.getTranslationX());
+                }
+                return drop || super.dispatchTouchEvent(e);
+            }
+        };
         root.addView(paneLayer, new FrameLayout.LayoutParams(-1, -1));
         hud = new Hud(this);
         root.addView(hud, new FrameLayout.LayoutParams(-1, -1));
@@ -222,6 +235,24 @@ public class HomeActivity extends Activity {
         setBlur(0f);
         Torch.listen(this);
         handleIntent(getIntent(), false);
+    }
+
+    private android.content.res.Configuration config;
+
+    /** Text size, display size and language change every measure and name on Home, so it is built again; dark or light only what follows it. */
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration now) {
+        super.onConfigurationChanged(now);
+        int what = config.updateFrom(now);
+        if ((what & (android.content.pm.ActivityInfo.CONFIG_FONT_SCALE | android.content.pm.ActivityInfo.CONFIG_DENSITY
+                | android.content.pm.ActivityInfo.CONFIG_LOCALE | android.content.pm.ActivityInfo.CONFIG_LAYOUT_DIRECTION)) != 0) {
+            Notes.flush();
+            LauncherApp.I.icons.applySize();
+            LauncherApp.I.apps.reload(); // names in the new language
+            recreate();
+        } else if ((what & android.content.pm.ActivityInfo.CONFIG_UI_MODE) != 0) {
+            surface.nightChanged();
+        }
     }
 
     /** Turns on the quick-note notification, asking for the notification permission first if needed. */

@@ -83,6 +83,7 @@ public class MenuOverlay extends FrameLayout {
             row.setOnClickListener(new OnClickListener() {
                 @Override
                 public void onClick(View v) {
+                    if (gone) return; // a second tap while the menu closes
                     hide(true);
                     if (e.action != null) e.action.run();
                 }

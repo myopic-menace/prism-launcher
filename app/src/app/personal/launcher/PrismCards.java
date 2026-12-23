@@ -209,10 +209,11 @@ final class PrismCards {
                     Notes.set(id, swept);
                     HomeActivity a = HomeActivity.I;
                     if (a != null) {
+                        final String after = swept;
                         a.toast("Task completed", "Undo", new Runnable() {
                             @Override
                             public void run() {
-                                Notes.set(id, before);
+                                Notes.set(id, NoteText.undone(before, after, Notes.get(id)));
                             }
                         }, null);
                     }
@@ -380,6 +381,7 @@ final class PrismCards {
         final int[] ch = new int[3];
         String init = NoteText.tidy(NoteText.normalize(Notes.get(id)));
         Notes.set(id, init);
+        final String[] saved = {init};
         Notes.touched(id);
         // open on a fresh line where quick notes go (top or bottom), continuing a list there;
         // an unused fresh line is dropped again on close (NoteText.tidy)
@@ -421,9 +423,28 @@ final class PrismCards {
                 } finally {
                     busy[0] = false;
                 }
-                Notes.set(id, e.toString());
+                saved[0] = e.toString();
+                Notes.set(id, saved[0]);
             }
         });
+        // a line added from outside while this is open (a shared text, the quick note in the shade)
+        final Notes.Listener outside = new Notes.Listener() {
+            @Override
+            public void onNoteChanged(String changed) {
+                String now = Notes.get(id);
+                if (!id.equals(changed) || now.equals(saved[0]) || now.equals(f.getText().toString())) return;
+                saved[0] = now;
+                busy[0] = true;
+                try {
+                    f.setText(now);
+                    NoteText.style(f.getText(), f.getPaint(), f.getTextSize(), pal.text, accent);
+                    f.setSelection(f.length());
+                } finally {
+                    busy[0] = false;
+                }
+            }
+        };
+        Notes.addListener(outside);
         final Sheet s = new Sheet(c, "Quick Note") {
             @Override
             public void onShown() {
@@ -433,6 +454,7 @@ final class PrismCards {
             @Override
             public void onHidden() {
                 super.onHidden();
+                Notes.removeListener(outside);
                 // finish checking off tasks even if the sheet closed before the short delay ran
                 Notes.set(id, NoteText.tidy(NoteText.sweepDone(Notes.get(id))));
             }
@@ -492,7 +514,8 @@ final class PrismCards {
                     } finally {
                         busy[0] = false;
                     }
-                    Notes.set(id, f.getText().toString());
+                    saved[0] = f.getText().toString();
+                    Notes.set(id, saved[0]);
                 }
             });
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(Util.dp(c, 48), Util.dp(c, 48));

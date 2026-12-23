@@ -7,7 +7,9 @@
 #              columns, set by tapping, with checks), Shots#underline (a tab underline on its way)
 #              Shots#sheet (every app icon in its three forms), DrawerChecks (letters, wheel, icon drawings, no pictures),
 #              WidgetChecks (clock, music, timer and note cards; WidgetChecks#sizes draws each at every size)
-#              or Checks (what the app does, with no pictures: undo, reading place, blur, feeds and more)
+#              Checks (what the app does, with no pictures: undo, reading place, blur, feeds and more)
+#              or TouchChecks (two fingers, double taps, clock and dark mode changes, and a random tapper: SEEDS=1,2
+#              picks its runs, TRACE=1 prints every step). Run the Checks classes one at a time.
 #     screens: comma list of home, settings, icons, drawerset, homeset, clock, drawer, drawerchips, feed, reader,
 #              sheet, colours, widgets, cards, confirm, prompt, search, hidden, drawerfew, drawermany, homefull,
 #              homelabels, folder, appmenu, stackmenu, edit, resize, dragfolder, dragremove, homemenu, stackedit,

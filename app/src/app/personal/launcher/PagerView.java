@@ -51,7 +51,13 @@ public class PagerView extends FrameLayout {
         for (View v : list) if (v.getParent() != this) addView(v, new FrameLayout.LayoutParams(-1, -1));
         pages.clear();
         pages.addAll(list);
-        pos = Util.clamp(pos, 0, Math.max(0, pages.size() - 1));
+        int last = Math.max(0, pages.size() - 1);
+        pos = Util.clamp(pos, 0, last);
+        if (target > last) {
+            // it was on the way to a page that has just gone
+            target = last;
+            if (spring.isRunning()) spring.start(pos, last, 0f);
+        }
         apply();
     }
 

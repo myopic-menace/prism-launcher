@@ -92,6 +92,20 @@ final class NoteText {
         return out.toString();
     }
 
+    /**
+     * Undo of a completed task: the note as it was, or, when it has been written in since, the note
+     * as it is now with the task back at the top.
+     */
+    static String undone(String before, String after, String now) {
+        if (now.equals(after)) return before;
+        java.util.List<String> left = new java.util.ArrayList<String>(java.util.Arrays.asList(after.split("\n", -1)));
+        StringBuilder back = new StringBuilder();
+        for (String line : before.split("\n", -1)) {
+            if (!left.remove(line) && marked(line, 0, line.length())) back.append(line).append('\n');
+        }
+        return now.length() == 0 && back.length() > 0 ? back.substring(0, back.length() - 1) : back + now;
+    }
+
     /** Switches the task on the given line between open and done; null if that line isn't a task. */
     static String toggleTask(String text, int line) {
         int ls = 0;
