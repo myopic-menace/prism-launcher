@@ -16,7 +16,7 @@ import java.util.WeakHashMap;
 /**
  * How the phone is tilted relative to how you have been holding it, as two numbers from -1 to 1.
  * A slowly following baseline means only movement counts: hold still and the light drifts back
- * to centre and updates stop, so a resting phone costs nothing.
+ * to centre, updates stop, and the sensor is read ten times a second until the phone moves again.
  */
 final class Tilt implements SensorEventListener {
     static final Tilt I = new Tilt();
@@ -30,6 +30,17 @@ final class Tilt implements SensorEventListener {
     private float bx, by, sx, sy, lastX, lastY;
     private long lastT;
     private boolean primed;
+    /** Home wants the tilt; the sensor itself runs only when something there follows it. */
+    private boolean wanted;
+    /** The phone is held still, so the sensor is read slowly. */
+    private boolean slow;
+    private Sensor sensor;
+    /** Where the phone was when it last moved, and when that was (sensor time). */
+    private float restX, restY;
+    private long movedT;
+    private static final long SLOW_AFTER = 2000000000L;
+    /** Microseconds between readings then: soon enough that a tilt is followed without a wait. */
+    private static final int SLOW = 100000;
 
     private Tilt() {}
 
@@ -42,24 +53,53 @@ final class Tilt implements SensorEventListener {
     /** Views and drawables to redraw when the tilt changes (held weakly). */
     void watch(Object viewOrDrawable) {
         watchers.add(viewOrDrawable);
+        if (wanted && !running) recheck();
     }
 
     void unwatch(Object o) {
-        watchers.remove(o);
+        if (watchers.remove(o) && running) recheck();
     }
 
+    private void recheck() {
+        LauncherApp.I.main.removeCallbacks(check);
+        LauncherApp.I.main.post(check);
+    }
+
+    /** Afterwards, not at once: icons leave and come back while Home is laid out. */
+    private final Runnable check = new Runnable() {
+        @Override
+        public void run() {
+            if (!wanted || !enabled() || watchers.isEmpty()) halt();
+            else if (!running) listen(false);
+        }
+    };
+
     void start(Context c) {
-        if (running || !enabled()) return;
+        if (wanted || !enabled()) return;
         if (sm == null) sm = (SensorManager) c.getApplicationContext().getSystemService(Context.SENSOR_SERVICE);
         if (sm == null) return;
-        Sensor s = sm.getDefaultSensor(Sensor.TYPE_GRAVITY);
-        if (s == null) s = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
-        if (s == null) return;
+        if (sensor == null) sensor = sm.getDefaultSensor(Sensor.TYPE_GRAVITY);
+        if (sensor == null) sensor = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        if (sensor == null) return;
+        wanted = true;
         primed = false;
-        running = sm.registerListener(this, s, SensorManager.SENSOR_DELAY_GAME, LauncherApp.I.main);
+        if (!watchers.isEmpty()) listen(false);
+    }
+
+    /** Reads the sensor at one of the two speeds, from now on. */
+    private void listen(boolean slowly) {
+        if (running) sm.unregisterListener(this);
+        slow = slowly;
+        movedT = 0;
+        running = sm.registerListener(this, sensor, slowly ? SLOW : SensorManager.SENSOR_DELAY_GAME, LauncherApp.I.main);
     }
 
     void stop() {
+        wanted = false;
+        halt();
+    }
+
+    private void halt() {
         if (!running) return;
         running = false;
         try {
@@ -67,7 +107,7 @@ final class Tilt implements SensorEventListener {
         } catch (Exception ignored) {
         }
         // settle back to the resting look
-        x = y = sx = sy = 0f;
+        x = y = sx = sy = lastX = lastY = 0f;
         LauncherApp.I.main.removeCallbacks(settle);
         redraw(true);
     }
@@ -94,9 +134,27 @@ final class Tilt implements SensorEventListener {
         float range = 0.32f; // about 18 degrees for the full effect
         float tx = Util.clamp((ax - bx) / range, -1f, 1f);
         float ty = Util.clamp((ay - by) / range, -1f, 1f);
-        sx += (tx - sx) * 0.22f;
-        sy += (ty - sy) * 0.22f;
-        if (Math.abs(sx - lastX) < 0.006f && Math.abs(sy - lastY) < 0.006f) return;
+        // Floating icons travel a few pixels in all: a step under a tenth of a pixel isn't worth a frame, and a
+        // quarter of one is a hand holding still. The looks with a moving light show smaller changes.
+        boolean still = AppIconView.still();
+        float step = still ? 0.02f : 0.006f, rest = still ? 0.05f : 0.02f;
+        if (movedT == 0 || Math.abs(tx - restX) > rest || Math.abs(ty - restY) > rest) {
+            restX = tx;
+            restY = ty;
+            if (slow && movedT != 0) {
+                // it moves again: follow closely, starting from where things are now
+                listen(false);
+                dt = 0.02f;
+            }
+            movedT = now;
+        } else if (!slow && now - movedT > SLOW_AFTER) {
+            listen(true);
+        }
+        // the same easing at either speed: 22% of the way every 20 ms
+        float ease = 1f - (float) Math.pow(0.78, dt / 0.02f);
+        sx += (tx - sx) * ease;
+        sy += (ty - sy) * ease;
+        if (Math.abs(sx - lastX) < step && Math.abs(sy - lastY) < step) return;
         lastX = sx;
         lastY = sy;
         x = sx;

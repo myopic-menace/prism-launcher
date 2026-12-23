@@ -154,15 +154,30 @@ final class Aurora {
         return t;
     }
 
-    /** Puts Jost on every text of a screen, now and after each layout (the reader's serif choice stays). */
+    /**
+     * Puts Jost on every text of a screen, now and after each layout (the reader's serif choice stays).
+     * It listens only while the screen is up: the window outlives its screens, and would keep each one it listens for.
+     */
     static void fonts(final View root) {
         Fonts.applyBody(root);
-        root.getViewTreeObserver().addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+        final android.view.ViewTreeObserver.OnGlobalLayoutListener laid = new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
             @Override
             public void onGlobalLayout() {
                 Fonts.applyBody(root);
             }
+        };
+        root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View v) {
+                v.getViewTreeObserver().addOnGlobalLayoutListener(laid);
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(View v) {
+                v.getViewTreeObserver().removeOnGlobalLayoutListener(laid);
+            }
         });
+        if (root.isAttachedToWindow()) root.getViewTreeObserver().addOnGlobalLayoutListener(laid);
     }
 
     // ------------------------------------------------------------------ surfaces

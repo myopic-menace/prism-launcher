@@ -743,6 +743,7 @@ public class HomeActivity extends Activity {
     void wallpaperChanged() {
         surface.applyDock();
         surface.drawer.backdrop();
+        surface.updateWallpaperOffset(true);
         Glass.moved(true);
     }
 

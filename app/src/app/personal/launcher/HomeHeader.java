@@ -16,9 +16,28 @@ import java.util.List;
  */
 final class HomeHeader extends LinearLayout implements FeedDb.Listener {
     private final TextView title, sub;
-    private final TextClock clock, date;
+    private final Steady clock, date;
     private final HomeSurface surface;
     private int gen;
+
+    /**
+     * Android's clock sets its text again each time its page comes into view, and with it all of Home is measured
+     * in the middle of a swipe. This one only does so when the time has changed.
+     */
+    private static final class Steady extends TextClock {
+        /** Set up. Until then every text counts: turning on capitals, for one, works by setting the same text again. */
+        boolean ready;
+
+        Steady(Context c) {
+            super(c);
+        }
+
+        @Override
+        public void setText(CharSequence s, BufferType type) {
+            if (ready && s != null && s.toString().equals(String.valueOf(getText()))) return;
+            super.setText(s, type);
+        }
+    }
 
     HomeHeader(Context c, HomeSurface s) {
         super(c);
@@ -32,7 +51,7 @@ final class HomeHeader extends LinearLayout implements FeedDb.Listener {
         setClipChildren(false);
         setClipToPadding(false);
 
-        date = new TextClock(c);
+        date = new Steady(c);
         date.setFormat12Hour("EEEE · MMMM d");
         date.setFormat24Hour("EEEE · MMMM d");
         date.setTextSize(13f);
@@ -48,7 +67,7 @@ final class HomeHeader extends LinearLayout implements FeedDb.Listener {
         dlp.gravity = Gravity.CENTER_HORIZONTAL;
         addView(date, dlp);
 
-        clock = new TextClock(c);
+        clock = new Steady(c);
         clock.setFormat12Hour("h:mm");
         clock.setFormat24Hour("HH:mm");
         clock.setTextSize(70f);
@@ -63,6 +82,7 @@ final class HomeHeader extends LinearLayout implements FeedDb.Listener {
         LinearLayout.LayoutParams clockLp = new LinearLayout.LayoutParams(-2, -2);
         clockLp.gravity = Gravity.CENTER_HORIZONTAL;
         addView(clock, clockLp);
+        date.ready = clock.ready = true;
 
         // the clock opens your alarms, the date your calendar
         clock.setOnClickListener(new OnClickListener() {

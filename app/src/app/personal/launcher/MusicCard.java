@@ -111,7 +111,8 @@ final class MusicCard extends FrameLayout {
         FrameLayout row = new FrameLayout(c);
         at = time(c);
         length = time(c);
-        row.addView(at, new FrameLayout.LayoutParams(-2, -2, Gravity.START | Gravity.TOP));
+        // as wide as the row, so a new second is drawn without measuring all of Home again
+        row.addView(at, new FrameLayout.LayoutParams(-1, -2, Gravity.START | Gravity.TOP));
         row.addView(length, new FrameLayout.LayoutParams(-2, -2, Gravity.END | Gravity.TOP));
         LinearLayout keys = new LinearLayout(c);
         keys.setGravity(Gravity.CENTER_VERTICAL);
@@ -409,14 +410,18 @@ final class MusicCard extends FrameLayout {
         if (total > 0) p = Math.min(p, total);
         p = Math.max(0, p);
         if (getGlobalVisibleRect(new android.graphics.Rect())) {
-            at.setText(clock(p));
-            length.setText(total > 0 ? clock(total) : "Live"); // a stream has no length
+            say(at, clock(p));
+            say(length, total > 0 ? clock(total) : "Live"); // a stream has no length
             bar.set(total > 0 ? p / (float) total : -1f);
         }
         if (on && !ticking && isShown()) {
             ticking = true;
             postDelayed(tick, 1000 - p % 1000 + 5);
         }
+    }
+
+    private static void say(TextView t, String s) {
+        if (!TextUtils.equals(t.getText(), s)) t.setText(s);
     }
 
     static String clock(long ms) {
