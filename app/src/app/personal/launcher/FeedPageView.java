@@ -400,7 +400,7 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
                 final List<Article> res = db.articles(filter, feedId, cat, q, 300);
                 final List<Feed> feeds = db.feeds();
                 final List<String> cats = db.categories();
-                final int unreadN = db.countArticles(FeedDb.UNREAD, 0, null, null, 999);
+                final int unreadN = db.countArticles(FeedDb.UNREAD, 0, null, null, 1000);
                 LauncherApp.I.main.post(new Runnable() {
                     @Override
                     public void run() {
@@ -411,7 +411,7 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
                         items = res;
                         agesAt = android.os.SystemClock.elapsedRealtime();
                         hasFeeds = !feeds.isEmpty();
-                        countV.setText(feeds.isEmpty() ? "" : (unreadN == 0 ? "All caught up" : unreadN + (unreadN >= 999 ? "+" : "") + " unread"));
+                        countV.setText(feeds.isEmpty() ? "" : (unreadN == 0 ? "All caught up" : (unreadN > 999 ? "999+" : unreadN) + " unread"));
                         adapter.notifyDataSetChanged();
                         if (place != null) {
                             topSeen = place[0]; // the new ones above haven't been scrolled past

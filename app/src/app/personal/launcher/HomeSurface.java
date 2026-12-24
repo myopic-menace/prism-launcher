@@ -178,6 +178,8 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         TextView t = Ui.text(a, "Search apps or type a command", 15f, Aurora.SUB, Fonts.jost(400));
         t.setSingleLine(true);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        // larger text: fewer words instead of a cut-off line
+        if (t.getPaint().measureText(t.getText().toString()) > getResources().getDisplayMetrics().widthPixels - Util.dp(a, 120)) t.setText("Search apps");
         row.setContentDescription("Search apps or type a command");
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-2, -2);
         tl.leftMargin = Util.dp(a, 14);

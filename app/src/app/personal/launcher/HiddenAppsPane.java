@@ -44,7 +44,6 @@ public class HiddenAppsPane extends ListPane {
             ilp.rightMargin = Util.dp(c, 14);
             row.addView(iv, ilp);
             TextView name = Ui.ellipsized(c, e.label, 15f, pal.text, Fonts.jost(400), 1);
-            row.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
             // tap the row to open the app without unhiding it
             row.setClickable(true);
             Rows.dim(row);
@@ -70,7 +69,6 @@ public class HiddenAppsPane extends ListPane {
             Ui.pressable(add);
             LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-2, -2);
             alp.rightMargin = Util.dp(c, 8);
-            row.addView(add, alp);
             TextView btn = Ui.text(c, "Unhide", 14f, pal.onAccent, Ui.semibold());
             btn.setGravity(Gravity.CENTER);
             btn.setBackground(Gfx.accentPill(c, pal));
@@ -85,7 +83,36 @@ public class HiddenAppsPane extends ListPane {
                 }
             });
             Ui.pressable(btn);
-            row.addView(btn);
+            // the name gets what the buttons leave; when that's too little for it, they go on a line of their own
+            int any = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+            name.measure(any, any);
+            add.measure(any, any);
+            btn.measure(any, any);
+            int wide = getResources().getDisplayMetrics().widthPixels - insetLeft - insetRight - 2 * Util.dp(c, Aurora.PAD_DP) - 2 * Util.dp(c, Rows.IN_DP);
+            int around = Util.dp(c, 44 + 14 + 8 + 12) + add.getMeasuredWidth() + btn.getMeasuredWidth();
+            if (name.getMeasuredWidth() + around <= wide) {
+                row.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
+                row.addView(add, alp);
+                row.addView(btn);
+            } else {
+                name.setMaxLines(2);
+                name.setSingleLine(false);
+                LinearLayout col = new LinearLayout(c), keys = new LinearLayout(c);
+                col.setOrientation(LinearLayout.VERTICAL);
+                col.addView(name, new LinearLayout.LayoutParams(-1, -2));
+                keys.addView(add, alp);
+                if (Util.dp(c, 44 + 14 + 8) + add.getMeasuredWidth() + btn.getMeasuredWidth() > wide) {
+                    // the largest text: the buttons don't fit side by side either
+                    keys.setOrientation(LinearLayout.VERTICAL);
+                    alp.rightMargin = 0;
+                    alp.bottomMargin = Util.dp(c, 8);
+                }
+                keys.addView(btn);
+                LinearLayout.LayoutParams klp = new LinearLayout.LayoutParams(-2, -2);
+                klp.topMargin = Util.dp(c, 8);
+                col.addView(keys, klp);
+                row.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
+            }
             g.add(row, false);
         }
         addGroup(g);
