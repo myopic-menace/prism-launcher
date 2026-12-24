@@ -27,8 +27,16 @@ jobs:
     with:
       only_new: true
 
+  # So do the checks of tools/screen-shots, on the same code.
+  checks:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/checks.yml
+    with:
+      only_new: true
+
   release:
-    needs: robot
+    needs: [robot, checks]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

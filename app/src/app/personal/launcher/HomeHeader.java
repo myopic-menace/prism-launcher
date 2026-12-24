@@ -224,7 +224,7 @@ final class HomeHeader extends LinearLayout implements FeedDb.Listener {
             public void run() {
                 FeedDb db = LauncherApp.I.feedDb;
                 final boolean any = db.hasFeeds();
-                final int count = db.countArticles(FeedDb.UNREAD, 0, null, null, 99);
+                final int count = db.countArticles(FeedDb.UNREAD, 0, null, null, 100);
                 final List<Article> un = count == 0 ? new java.util.ArrayList<Article>() : db.articles(FeedDb.UNREAD, 0, null, null, 1);
                 LauncherApp.I.main.post(new Runnable() {
                     @Override
@@ -237,7 +237,7 @@ final class HomeHeader extends LinearLayout implements FeedDb.Listener {
                             set(title, "All caught up");
                             set(sub, "Swipe right for your feed");
                         } else {
-                            set(title, count >= 99 ? "99+ new in your feed" : count + " new in your feed");
+                            set(title, count > 99 ? "99+ new in your feed" : count + " new in your feed");
                             String t = un.get(0).title;
                             set(sub, t == null || t.length() == 0 ? "Swipe right to read" : t);
                         }

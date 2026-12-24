@@ -112,7 +112,11 @@ final class PrismCards {
         TextView t = Aurora.cardTitle(c, title);
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, -2, 1f);
         h.addView(t, tl);
-        if (trailing != null) h.addView(trailing);
+        if (trailing != null) {
+            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-2, -2);
+            rl.leftMargin = Util.dp(c, 6);
+            h.addView(trailing, rl);
+        }
         return h;
     }
 
@@ -558,6 +562,7 @@ final class PrismCards {
             LinearLayout col = new LinearLayout(c);
             col.setOrientation(LinearLayout.VERTICAL);
             count = Ui.text(c, "", 11.5f, Aurora.SUB, Ui.medium());
+            count.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.spPx(c, 11.5f, 17f)); // leaves room for "Feed" beside it
             col.addView(header(c, Glyphs.RSS, "Feed", count), new LinearLayout.LayoutParams(-1, -2));
             rows = new LinearLayout(c);
             rows.setOrientation(LinearLayout.VERTICAL);
@@ -649,7 +654,7 @@ final class PrismCards {
                 @Override
                 public void run() {
                     FeedDb db = LauncherApp.I.feedDb;
-                    final int count = db.countArticles(FeedDb.UNREAD, 0, null, null, 99);
+                    final int count = db.countArticles(FeedDb.UNREAD, 0, null, null, 100);
                     final List<Article> un = db.articles(FeedDb.UNREAD, 0, null, null, n);
                     final boolean any = db.hasFeeds();
                     LauncherApp.I.main.post(new Runnable() {
@@ -677,7 +682,7 @@ final class PrismCards {
             if (sg.equals(shownSig)) return;
             shownSig = sg;
             rows.removeAllViews();
-            count.setText(total == 0 ? "" : (total >= 99 ? "99+ new" : total + " new"));
+            count.setText(total == 0 ? "" : (total > 99 ? "99+ new" : total + " new"));
             List<Article> shown = new ArrayList<Article>(un.subList(0, Math.min(n, un.size())));
             if (shown.isEmpty()) {
                 TextView t = Ui.text(c, any ? "All caught up" : "Add feeds to see headlines here", 14f, Aurora.SUB, null);
