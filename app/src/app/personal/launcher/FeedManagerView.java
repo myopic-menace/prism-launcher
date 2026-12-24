@@ -722,6 +722,31 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
         return fileChosen(getContext(), req, res, data);
     }
 
+    /** Adds the feeds in an OPML file. Returns how many are new. Not on the main thread. */
+    static int importFeeds(Context app, Uri uri) throws Exception {
+        FeedDb db = LauncherApp.I.feedDb;
+        InputStream in = app.getContentResolver().openInputStream(uri);
+        if (in == null) throw new java.io.IOException("the file could not be opened");
+        List<Opml.Entry> entries;
+        try {
+            entries = Opml.parse(in);
+        } finally {
+            in.close();
+        }
+        int added = 0;
+        for (Opml.Entry e : entries) {
+            if (e.xmlUrl == null || db.feedByUrl(e.xmlUrl) != null) continue;
+            db.addFeed(e.xmlUrl, e.title, e.htmlUrl, e.category, null);
+            added++;
+        }
+        db.changed();
+        return added;
+    }
+
+    static String imported(int added) {
+        return added == 0 ? "No new feeds found in that file" : "Imported " + added + (added == 1 ? " feed" : " feeds");
+    }
+
     /** Imports or exports feeds once a file is chosen; also when Android closed Prism behind its file picker. */
     static boolean fileChosen(Context c, final int req, int res, Intent data) {
         if (req != REQ_IMPORT && req != REQ_EXPORT) return false;
@@ -736,21 +761,8 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
                 try {
                     FeedDb db = LauncherApp.I.feedDb;
                     if (req == REQ_IMPORT) {
-                        InputStream in = app.getContentResolver().openInputStream(uri);
-                        List<Opml.Entry> entries;
-                        try {
-                            entries = Opml.parse(in);
-                        } finally {
-                            if (in != null) in.close();
-                        }
-                        int added = 0;
-                        for (Opml.Entry e : entries) {
-                            if (e.xmlUrl == null || db.feedByUrl(e.xmlUrl) != null) continue;
-                            db.addFeed(e.xmlUrl, e.title, e.htmlUrl, e.category, null);
-                            added++;
-                        }
-                        db.changed();
-                        message = added == 0 ? "No new feeds found in that file" : "Imported " + added + (added == 1 ? " feed" : " feeds");
+                        int added = importFeeds(app, uri);
+                        message = imported(added);
                         refresh = added > 0;
                     } else {
                         OutputStream out = app.getContentResolver().openOutputStream(uri, "wt");

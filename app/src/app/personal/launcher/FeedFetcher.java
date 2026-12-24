@@ -93,6 +93,43 @@ public final class FeedFetcher {
         throw new IOException("Too many redirects");
     }
 
+    /**
+     * Worth one more try: name lookups and dropped connections (common right after the network
+     * changes), and a server that says it is busy. A timeout is not: the server is slow, and waiting
+     * again only stalls the rest.
+     */
+    static boolean worthAnotherTry(Throwable e) {
+        if (e instanceof java.net.SocketTimeoutException) return false;
+        if (e instanceof java.net.UnknownHostException || e instanceof java.net.SocketException
+                || e instanceof javax.net.ssl.SSLException || e instanceof java.io.EOFException) return true;
+        String m = e.getMessage();
+        return e instanceof IOException && m != null && (m.equals("HTTP 502") || m.equals("HTTP 503") || m.equals("HTTP 504"));
+    }
+
+    /** The page itself could not be had, as opposed to a server that answered that it isn't there. */
+    static boolean unreached(Throwable e) {
+        return worthAnotherTry(e) || e instanceof java.net.SocketTimeoutException;
+    }
+
+    /** How long to wait before the second try. */
+    static long pauseMs = 1200L;
+
+    /** Like get, and tries once more when the connection dropped. For pictures, pages and finding feeds. */
+    static Response getTwice(String url, int maxBytes) throws IOException {
+        try {
+            return get(url, null, null, maxBytes);
+        } catch (IOException e) {
+            if (!worthAnotherTry(e)) throw e;
+            try {
+                Thread.sleep(pauseMs);
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                throw e;
+            }
+            return get(url, null, null, maxBytes);
+        }
+    }
+
     private static byte[] readAll(InputStream in, int max) throws IOException {
         try {
             ByteArrayOutputStream out = new ByteArrayOutputStream(16 * 1024);
@@ -228,17 +265,20 @@ public final class FeedFetcher {
     /** Accepts a feed URL, a site URL, or a bare domain; returns the first working feed. */
     public static Found discover(String input) throws Exception {
         String url = Util.ensureScheme(input);
-        Response r = get(url, null, null, 6000000);
+        Response r = getTwice(url, 6000000);
         Found f = tryFeed(r, url);
         if (f != null) return f;
         String html = text(r);
         List<String> cands = findAlternates(html, r.finalUrl);
+        // a feed the site names but that could not be reached is not the same as a site without one
+        Exception missed = null;
         for (String c : cands) {
             try {
-                Response rr = get(c, null, null, 6000000);
+                Response rr = getTwice(c, 6000000);
                 Found ff = tryFeed(rr, c);
                 if (ff != null) return ff;
-            } catch (Exception ignored) {
+            } catch (Exception e) {
+                if (missed == null && unreached(e)) missed = e;
             }
         }
         String origin;
@@ -259,6 +299,7 @@ public final class FeedFetcher {
             } catch (Exception ignored) {
             }
         }
+        if (missed != null) throw new IOException("Couldn’t reach the feed at " + Util.host(url) + ". Try again in a moment.");
         throw new IOException("No feed found at " + Util.host(url));
     }
 }

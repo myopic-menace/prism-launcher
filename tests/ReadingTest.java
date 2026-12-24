@@ -34,6 +34,15 @@ public final class ReadingTest {
     }
 
     public static void main(String[] args) {
+        // a dropped connection is worth another try; a page that isn't there, or a slow server, is not
+        eq("no address found", FeedFetcher.worthAnotherTry(new java.net.UnknownHostException("a.test")), true);
+        eq("connection cut", FeedFetcher.worthAnotherTry(new java.net.SocketException("reset")), true);
+        eq("server busy", FeedFetcher.worthAnotherTry(new java.io.IOException("HTTP 503")), true);
+        eq("not there", FeedFetcher.worthAnotherTry(new java.io.IOException("HTTP 404")), false);
+        eq("slow", FeedFetcher.worthAnotherTry(new java.net.SocketTimeoutException()), false);
+        eq("slow is no answer", FeedFetcher.unreached(new java.net.SocketTimeoutException()), true);
+        eq("a picture that isn't one", FeedFetcher.unreached(new RuntimeException("bad image")), false);
+        eq("not there is an answer", FeedFetcher.unreached(new java.io.IOException("HTTP 404")), false);
         // pictures: only real trackers are left out
         for (String s : new String[]{"https://a.test/google-pixel-10-review.jpg", "https://a.test/pixel/10/hero.jpg", "https://a.test/best-fitness-tracker.png",
                 "https://a.test/pixelfed.webp", "https://a.test/i.jpg?crop=1x1"}) {

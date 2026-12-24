@@ -62,7 +62,7 @@ public final class ArticleExtractor {
     }
 
     public static Extracted extract(String url) throws IOException {
-        FeedFetcher.Response r = FeedFetcher.get(url, null, null, 5000000);
+        FeedFetcher.Response r = FeedFetcher.getTwice(url, 5000000);
         String html = FeedFetcher.text(r);
         Extracted e = new Extracted();
         e.base = r.finalUrl != null ? r.finalUrl : url;
