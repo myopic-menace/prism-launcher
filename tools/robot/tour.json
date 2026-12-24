@@ -2,7 +2,7 @@
   "app": "app.personal.launcher",
   "launch": "am start -W -a android.intent.action.MAIN -c android.intent.category.HOME",
   "home": "Search apps or type a command",
-  "minutes": 20,
+  "minutes": 14,
   "explore": 24,
   "avoid": "uninstall|force stop",
   "tour": [
@@ -11,6 +11,15 @@
     { "name": "App drawer", "steps": ["swipe:up"], "see": "Switch layout|More" },
     { "name": "Search", "steps": ["Search apps or type a command", "type:12*3"], "see": "36" },
     { "name": "Feed", "steps": ["swipe:right"], "see": "Manage feeds|feeds" },
-    { "name": "Settings", "steps": ["holdat:50,45", "~settings"], "see": "Home screen|Icons", "explore": 60 }
+    { "name": "Settings", "steps": ["holdat:50,45", "Launcher Settings"], "see": "^Icons$|Notification badges", "explore": 60 },
+    { "name": "Edit Home", "steps": ["holdat:50,45", "Edit Home"] },
+    { "name": "Widgets", "steps": ["holdat:50,45", "Widgets"] },
+    { "name": "Wallpaper", "steps": ["holdat:50,45", "Wallpaper"] },
+    { "name": "Add a feed", "steps": ["swipe:right", "Add a feed"] },
+    { "name": "Colours and gradient", "steps": ["holdat:50,45", "Launcher Settings", "Colours & Gradient"] },
+    { "name": "Hidden apps", "steps": ["holdat:50,45", "Launcher Settings", "Hidden apps"] },
+    { "name": "Search engine", "steps": ["holdat:50,45", "Launcher Settings", "Search engine"] },
+    { "name": "Manage feeds", "steps": ["holdat:50,45", "Launcher Settings", "Manage feeds"] },
+    { "name": "Default home app", "steps": ["holdat:50,45", "Launcher Settings", "Default home app"] }
   ]
 }
