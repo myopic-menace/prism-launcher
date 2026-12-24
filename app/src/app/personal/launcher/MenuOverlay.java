@@ -84,7 +84,6 @@ public class MenuOverlay extends FrameLayout {
         int rowH = Util.dp(c, 48);
         float widest = 0;
         List<LinearLayout> rows = new ArrayList<LinearLayout>();
-        int[] tall = new int[entries.size()];
         for (int i = 0; i < entries.size(); i++) {
             final Entry e = entries.get(i);
             if (i > 0) list.addView(Rows.divider(c, pal, 18, 18));
@@ -98,10 +97,11 @@ public class MenuOverlay extends FrameLayout {
                 LinearLayout two = new LinearLayout(c);
                 two.setOrientation(LinearLayout.VERTICAL);
                 two.addView(t);
-                TextView u = Ui.ellipsized(c, e.sub, 14f, pal.text2, null, 1);
+                TextView u = Ui.ellipsized(c, e.sub, 14f, pal.text2, null, 2);
                 two.addView(u);
                 text = Math.max(text, u.getPaint().measureText(e.sub));
-                tall[i] = Math.max(Util.dp(c, 60), t.getLineHeight() + u.getLineHeight() + Util.dp(c, 18));
+                two.setPadding(0, Util.dp(c, 9), 0, Util.dp(c, 9));
+                row.setMinimumHeight(Util.dp(c, 60));
                 row.addView(two, new LinearLayout.LayoutParams(0, -2, 1f));
             } else {
                 rowH = Math.max(rowH, t.getLineHeight() + Util.dp(c, 18));
@@ -146,7 +146,7 @@ public class MenuOverlay extends FrameLayout {
             rows.add(row);
         }
         for (int i = 0; i < rows.size(); i++) {
-            rows.get(i).setLayoutParams(new LinearLayout.LayoutParams(-1, tall[i] > 0 ? tall[i] : rowH));
+            rows.get(i).setLayoutParams(new LinearLayout.LayoutParams(-1, entries.get(i).sub != null ? -2 : rowH));
         }
         int cardW = Math.max(Util.dp(c, 238), Math.min((int) Math.ceil(widest) + Util.dp(c, 38),
                 c.getResources().getDisplayMetrics().widthPixels - Util.dp(c, 28)));
