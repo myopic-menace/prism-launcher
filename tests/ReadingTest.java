@@ -136,6 +136,15 @@ public final class ReadingTest {
         eq("Christmas Eve", new java.text.SimpleDateFormat("MM-dd").format(Commands.parseDay("christmas eve").getTime()), "12-24");
         for (String s : new String[]{"new year's eve", "new years eve", "New Year’s Eve"}) eq(s, new java.text.SimpleDateFormat("MM-dd").format(Commands.parseDay(s).getTime()), "12-31");
         eq("Christmas", new java.text.SimpleDateFormat("MM-dd").format(Commands.parseDay("christmas").getTime()), "12-25");
+        // dates typed with a year
+        String[][] dates = {{"dec 25 2027", "2027-12-25"}, {"Dec. 25, 2027", "2027-12-25"}, {"25th december 2027", "2027-12-25"}, {"12/25/2027", "2027-12-25"},
+                {"12/25/27", "2027-12-25"}, {"2027-12-25", "2027-12-25"}, {"christmas 2027", "2027-12-25"}, {"new year's eve 2030", "2030-12-31"},
+                {"halloween, 2029", "2029-10-31"}, {"feb 29 2028", "2028-02-29"}, {"jul 4 1976", "1976-07-04"},
+                {"feb 29 2027", null}, {"13/1/2027", null}, {"12/25/202", null}, {"dec 25 0001", null}, {"room 5 2027", null}};
+        for (String[] d : dates) {
+            java.util.Calendar day = Commands.parseDay(d[0]);
+            eq(d[0], day == null ? null : new java.text.SimpleDateFormat("yyyy-MM-dd").format(day.getTime()), d[1]);
+        }
         // a line added to a note
         String[][] notes = {{"", "milk", "milk"}, {"☐ eggs", "milk", "☐ eggs\n☐ milk"}, {"☐ eggs\n☐ ", "milk", "☐ eggs\n☐ milk"}, {"• a\n•", "b", "• a\n• b"}, {"☐ ", "milk", "☐ milk"},
                 {"plain\n\n", "more", "plain\nmore"}, {"\nkeeps its gap", "x", "\nkeeps its gap\nx"}};

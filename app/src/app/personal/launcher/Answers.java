@@ -487,7 +487,7 @@ final class Answers {
     private static final String PROTON_CALENDAR = "me.proton.android.calendar";
     private static final Pattern WEEKDAY = Pattern.compile("(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*", Pattern.CASE_INSENSITIVE);
     private static final Pattern EVENT = Pattern.compile(
-            "^(?:(?:add |new )?event:? )?(.+?)\\s+(?:on\\s+)?(today|tomorrow|tmrw|mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:rs|rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|[a-z]{3,9}\\.? \\d{1,2}|\\d{1,2}/\\d{1,2})\\s+(?:at\\s+)?(\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm|a|p)?)$",
+            "^(?:(?:add |new )?event:? )?(.+?)\\s+(?:on\\s+)?(today|tomorrow|tmrw|mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:rs|rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|[a-z]{3,9}\\.? \\d{1,2}(?:,? \\d{4})?|\\d{1,2}/\\d{1,2}(?:/(?:\\d{4}|\\d{2}))?)\\s+(?:at\\s+)?(\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm|a|p)?)$",
             Pattern.CASE_INSENSITIVE);
 
     /**
@@ -509,7 +509,7 @@ final class Answers {
         // a weekday whose time has gone by today means next week's
         if (WEEKDAY.matcher(m.group(2)).matches() && day.getTimeInMillis() < System.currentTimeMillis()) day.add(Calendar.DAY_OF_MONTH, 7);
         final long begin = day.getTimeInMillis();
-        String when = new SimpleDateFormat("EEE MMM d", Locale.getDefault()).format(day.getTime()) + ", "
+        String when = new SimpleDateFormat(day.get(Calendar.YEAR) == Calendar.getInstance().get(Calendar.YEAR) ? "EEE MMM d" : "EEE MMM d, yyyy", Locale.getDefault()).format(day.getTime()) + ", "
                 + android.text.format.DateFormat.getTimeFormat(LauncherApp.I).format(day.getTime());
         final boolean proton = installed(PROTON_CALENDAR);
         return new Commands.Command(Glyphs.PLUS, "New event: " + title, when + (proton ? " · Proton Calendar" : " · your calendar"),
