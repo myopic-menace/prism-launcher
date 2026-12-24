@@ -10,3 +10,4 @@ dist/
 pass.txt
 *-pass.txt
 __pycache__/
+robot-out/
