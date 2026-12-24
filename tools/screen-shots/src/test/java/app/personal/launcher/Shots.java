@@ -29,6 +29,15 @@ import java.lang.reflect.Method;
 @Config(sdk = 36, qualifiers = "w411dp-h891dp-night-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class Shots {
+    /** SIZE=320x640 is a small phone, in dp; Everett's is the usual 411x891. */
+    private static final String SIZE = System.getenv("SIZE") == null ? "411x891" : System.getenv("SIZE");
+    static final int W = Integer.parseInt(SIZE.split("x")[0]) * 3, H = Integer.parseInt(SIZE.split("x")[1]) * 3;
+
+    /** Before Home is built: the phone is this large. */
+    static void size() {
+        if (!SIZE.equals("411x891")) RuntimeEnvironment.setQualifiers("+w" + W / 3 + "dp-h" + H / 3 + "dp");
+    }
+
     static File out() { File f = new File(System.getProperty("shots.out")); f.mkdirs(); return f; }
 
     static void save(Bitmap b, String name) throws Exception {
@@ -317,8 +326,9 @@ public class Shots {
     public void screens() throws Exception {
         seedFeed();
         seedApps();
-        int w = 1233, h = 2673;
+        int w = W, h = H;
         float font = Float.parseFloat(System.getProperty("shots.font", "1"));
+        size();
         if (font != 1f) RuntimeEnvironment.setFontScale(font);
         String which = System.getProperty("shots.screens", "settings");
         for (String s : which.split(",")) {
@@ -397,7 +407,7 @@ public class Shots {
     @Test
     public void columns() throws Exception {
         seedApps();
-        int w = 1233, h = 2673;
+        int w = W, h = H;
         HomeActivity a = Robolectric.buildActivity(HomeActivity.class).setup().get();
         idle();
         java.util.List<AppEntry> apps = LauncherApp.I.apps.all();
@@ -448,7 +458,7 @@ public class Shots {
         a.surface.showFeed();
         idle();
         View d = a.getWindow().getDecorView();
-        shot(d, 1233, 2673);
+        shot(d, W, H);
         java.util.List<Rows.Segmented> segs = new java.util.ArrayList<Rows.Segmented>();
         all(d, Rows.Segmented.class, segs);
         Rows.Segmented seg = segs.get(0);

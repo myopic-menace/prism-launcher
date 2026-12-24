@@ -1031,7 +1031,7 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
 
         @Override
         public long getItemId(int i) {
-            return items.get(i).id;
+            return i < items.size() ? items.get(i).id : -1; // Android asks for the row it knew before the list got shorter
         }
 
         @Override

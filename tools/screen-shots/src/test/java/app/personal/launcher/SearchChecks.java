@@ -164,6 +164,27 @@ public class SearchChecks {
         assertEquals("", wrong.toString());
     }
 
+    /** "See all" shows the rest of a long section. */
+    @Test
+    public void seeAllOpensTheRest() throws Exception {
+        type("a");
+        int n = 0;
+        for (View v : Shots.views((View) get(s, "results"))) {
+            if (!(v instanceof TextView) || !((TextView) v).getText().toString().startsWith("See all ")) continue;
+            n++;
+        }
+        assertTrue("" + n, n >= 1);
+        for (int i = 0; i < n; i++) {
+            type("a");
+            List<View> all = new ArrayList<View>();
+            for (View v : Shots.views((View) get(s, "results"))) if (v instanceof TextView && ((TextView) v).getText().toString().startsWith("See all ")) all.add(v);
+            View row = all.get(i);
+            while (!row.hasOnClickListeners()) row = (View) row.getParent();
+            row.performClick();
+            Shots.settle(300);
+        }
+    }
+
     /** Typing something out letter by letter never crashes and never leaves Enter on a command for half a word. */
     @Test
     public void halfTypedIsFine() throws Exception {

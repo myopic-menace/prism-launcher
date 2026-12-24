@@ -1,6 +1,6 @@
 # Prism 5.9.0
 
-Three new things for everyday use. The look stays the same, and your Home layout, hidden apps and settings carry over.
+Three new things for everyday use, a search that understands you better, and articles that wait where you left them. The look stays the same, and your Home layout, hidden apps and settings carry over.
 
 ## Add to Home from other apps
 - "Add to Home screen" in a browser, a chat app or any other app now works. A website, a person or a playlist becomes an icon of its own on Home.
@@ -18,5 +18,25 @@ Three new things for everyday use. The look stays the same, and your Home layout
 - It's off until you say yes: the first time, the menu offers "Show What's Waiting". You can change it in Settings, Notification badges.
 - Notifications are read only while that menu is open, and never kept.
 
+## Search
+- A slip of the finger still finds the app ("spotfy", "calender"), and so do everyday names ("texts", "bank", "you tube", "yt"). The app drawer's search works the same way.
+- More of your own wording works: "wake me at 6:30" means the morning, "pasta timer 9 min", "alarm 7 weekdays", "remind me every day at 9 to stretch", "remind me to call mom" (it offers times), "lunch with Sam Friday", "coffee near me".
+- "Meeting next Tuesday" shows both dates it could mean, so you can pick.
+- Prism's own things open by name: notes, your feed, saved articles, add widget, edit home, hidden apps, backup. So do everyday jobs: next song, pause music, take a photo, new contact.
+- Type "help" to see everything you can type. Tap a line to try it.
+- Phone numbers are for calling, not for sums. A contact's exact name opens that contact.
+- What you were typing is kept for half an hour when a call or another app interrupts.
+- "See all" shows the whole list. It closed Prism before.
+
+## Feed
+- A long article opens where you left it, and stays in Unread until you finish it.
+- The list no longer stops at 300 articles.
+- Hold "Mark all as read" to clear only the older ones.
+- Unsubscribing can be undone.
+
 ## Also
+- A timer that ended while the phone was off tells you quietly instead of ringing hours later.
+- Badge numbers no longer count the same messages several times, and a paused player doesn't get one.
+- Settings, General: "Getting around" lists what to swipe and hold, and the backup row says when you last backed up.
 - A long menu at a large text size scrolls instead of running off the screen.
+- On narrow screens, long lines in Settings and the Feed card are no longer cut off.

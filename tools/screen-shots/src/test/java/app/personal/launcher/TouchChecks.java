@@ -43,6 +43,7 @@ public class TouchChecks {
 
     @Before
     public void home() throws Exception {
+        Shots.size();
         Shots.appsSeeded = false;
         Shots.seeded = false;
         Shots.seedApps();
