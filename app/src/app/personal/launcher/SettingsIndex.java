@@ -80,7 +80,7 @@ public final class SettingsIndex {
         // every Prism setting, so typing its name goes straight to it
         String[][] mine = {
             {"Colours & Gradient", "colors colours gradient presets hue look glass duskfall skyglass floating glass aurora neon chrome shimmer tilt shimmer floor reflection category hues dock style outline dock strength two-tone two tone drawings"},
-            {"Notification badges", "notification badges dots counts"}, {"Icon labels", "icon labels names text"},
+            {"Notification badges", "notification badges dots counts hold to see what's waiting peek"}, {"Icon labels", "icon labels names text"},
             {"Icon size", "icon size bigger smaller"}, {"Label size", "label size text bigger smaller"},
             {"New lines go to", "quick note new lines top bottom jot"},
             {"Note in notifications", "quick note notification shade jot bar"},
@@ -89,7 +89,7 @@ public final class SettingsIndex {
             {"Search pill", "search pill bar dock"}, {"Columns", "columns grid size dock"}, {"Rows", "rows grid size"},
             {"Folders", "folders"}, {"Double-tap Home", "double tap home gestures gesture assistant"},
             {"Categories", "categories chips drawer groups"}, {"Search at the bottom", "search bottom drawer bar"},
-            {"Wallpaper", "wallpaper wallpapers background two fireballs fan star trails aurora"}, {"Layout", "drawer layout letters letter wave wheel chips groups a-z"}, {"Private space", "private space hidden profile"}, {"Web suggestions", "web suggestions autocomplete"},
+            {"Wallpaper", "wallpaper wallpapers background two fireballs fan star trails aurora"}, {"Layout", "drawer layout letters letter wave wheel chips groups a-z"}, {"Private space", "private space hidden profile"}, {"Web suggestions", "web suggestions autocomplete"}, {"Likely apps", "likely apps suggested apps predictions usual"},
             {"Getting around", "guide tips gestures swipe swipe down swipe up how do i tutorial"},
             {"What you can type", "commands help examples what can i type search commands"},
             {"Folders to search", "folders to search files documents"},

@@ -441,6 +441,17 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
     private void showEmpty() {
         Context c = getContext();
         final Prefs p = LauncherApp.I.prefs;
+        // always first, so it is in the same place each time
+        List<AppEntry> likely = LikelyApps.now(4, LikelyApps.inReach(surface));
+        if (!likely.isEmpty()) {
+            LinearLayout sec = newSection();
+            sec.addView(Rows.sectionHeader(c, pal, "Likely now"));
+            LinearLayout card = appCard();
+            Ui.FlowGrid grid = appGrid();
+            for (AppEntry e : likely) grid.addView(appIcon(e));
+            card.addView(grid, new LinearLayout.LayoutParams(-1, -2));
+            sec.addView(card, cardLp());
+        }
         if (left.length() > 0 && android.os.SystemClock.elapsedRealtime() - leftAt < 30 * 60000L) {
             final String was = left;
             List<View> one = new ArrayList<View>();
@@ -737,11 +748,8 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
         if (!starts.isEmpty()) {
             final List<AppEntry> hits = starts.size() > 8 ? new ArrayList<AppEntry>(starts.subList(0, 8)) : starts;
             secApps.addView(Rows.sectionHeader(c, pal, "Apps"));
-            final LinearLayout card = new LinearLayout(c);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setBackground(Aurora.glass(c, Aurora.R_CARD));
-            card.setPadding(Util.dp(c, 4), Util.dp(c, 6), Util.dp(c, 4), Util.dp(c, 6));
-            final Ui.FlowGrid grid = new Ui.FlowGrid(c, 4, Math.max(Util.dp(c, 92), LauncherApp.I.icons.sizePx + Util.dp(c, 34)));
+            final LinearLayout card = appCard();
+            final Ui.FlowGrid grid = appGrid();
             final List<AppEntry> allHits = starts;
             for (final AppEntry e : hits) grid.addView(appIcon(e));
             card.addView(grid, new LinearLayout.LayoutParams(-1, -2));
@@ -980,6 +988,21 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
                 }
             });
         }
+    }
+
+    /** The card and the grid that apps sit in, found or likely. */
+    private LinearLayout appCard() {
+        Context c = getContext();
+        LinearLayout card = new LinearLayout(c);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Aurora.glass(c, Aurora.R_CARD));
+        card.setPadding(Util.dp(c, 4), Util.dp(c, 6), Util.dp(c, 4), Util.dp(c, 6));
+        return card;
+    }
+
+    private Ui.FlowGrid appGrid() {
+        Context c = getContext();
+        return new Ui.FlowGrid(c, 4, Math.max(Util.dp(c, 92), LauncherApp.I.icons.sizePx + Util.dp(c, 34)));
     }
 
     private AppIconView appIcon(final AppEntry e) {

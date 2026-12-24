@@ -425,6 +425,13 @@ public class SettingsView extends ListPane {
             });
             sg.add(help);
             sg.add(engine);
+            sg.add(new Rows.SwitchRow(c, pal, Glyphs.CLOCK, "Likely apps", "What you usually open around now, before you type",
+                    LikelyApps.on(), new Ui.IosSwitch.Listener() {
+                        @Override
+                        public void onChanged(boolean on) {
+                            LikelyApps.setOn(on);
+                        }
+                    }));
             sg.add(new Rows.SwitchRow(c, pal, Glyphs.TEXT, "Web suggestions", "Ask the engine for suggestions as you type",
                     p.webSuggestions(), new Ui.IosSwitch.Listener() {
                         @Override
@@ -433,7 +440,7 @@ public class SettingsView extends ListPane {
                         }
                     }));
             addGroup(sg);
-            addFooter("Suggestions are off by default. When on, what you type is sent to the search engine.");
+            addFooter("Likely apps are worked out on this phone, and turning them off forgets what was learned. Web suggestions are off by default: when on, what you type is sent to the search engine.");
             Rows.Group src = new Rows.Group(c, pal);
             src.add(new Rows.SwitchRow(c, pal, Glyphs.PERSON, "Contacts", null, p.searchContacts(), new Ui.IosSwitch.Listener() {
                 @Override
@@ -748,8 +755,18 @@ public class SettingsView extends ListPane {
                 }
             });
         }
+        if (cur != Badges.OFF) {
+            final boolean peek = Peek.state() == Peek.ON;
+            s.add(Rows.sectionHeader(c, pal, "Menu"));
+            s.row(peek ? Glyphs.CHECK : 0, "Hold to see what’s waiting", "The newest three, at the top of an icon’s menu. Nothing is kept", false, new Runnable() {
+                @Override
+                public void run() {
+                    Peek.set(peek ? Peek.OFF : Peek.ON);
+                }
+            });
+        }
         if (cur != Badges.OFF && !Badges.hasAccess(c)) {
-            s.row(Glyphs.BELL, "Allow notification access…", "Prism only counts notifications; it never reads them", false,
+            s.row(Glyphs.BELL, "Allow notification access…", "To count what is waiting. It’s only read if you turn on Hold to see what’s waiting", false,
                     new Runnable() {
                         @Override
                         public void run() {

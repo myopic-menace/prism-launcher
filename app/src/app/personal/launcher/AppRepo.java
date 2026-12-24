@@ -59,6 +59,9 @@ public final class AppRepo {
             if (p != null) for (String s : p) iconsChanged(s);
             reload();
         }
+        @Override public void onShortcutsChanged(String p, List<android.content.pm.ShortcutInfo> l, UserHandle u) {
+            Pins.changed(la, p);
+        }
         @Override public void onPackagesUnavailable(String[] p, UserHandle u, boolean r) { reload(); }
     };
 
@@ -256,6 +259,7 @@ public final class AppRepo {
                 });
                 // before the list is shown, so icons are drawn once with the right drawing
                 if (!list.isEmpty()) IconDrawings.assign(ctx, list);
+                final Pins.Read pins = Pins.read(la, list);
                 LauncherApp.I.main.post(new Runnable() {
                     @Override
                     public void run() {
@@ -276,6 +280,7 @@ public final class AppRepo {
                         privateLocked = fLocked;
                         privateHidden = fHidden;
                         loaded = true;
+                        Pins.publish(pins);
                         if (fStarting && privateChecks < 20) {
                             // keep looking until the space has finished opening (about 20 s at most)
                             privateChecks++;
@@ -415,6 +420,23 @@ public final class AppRepo {
         return fallback;
     }
 
+    /** What an icon on Home stands for: its app, or its shortcut into the app. Null when the app isn't there. */
+    AppEntry find(HomeItem it) {
+        AppEntry app = find(it.pkg, it.cls, it.serial);
+        return app == null || it.sid == null ? app : Pins.entry(app, it.sid, it.title);
+    }
+
+    /** The newest entry for the same app or shortcut, after the list was read again. */
+    AppEntry find(AppEntry e) {
+        AppEntry app = find(e.pkg, e.cls, e.serial);
+        return app == null || e.sid == null ? app : Pins.entry(app, e.sid, e.origLabel);
+    }
+
+    /** The shortcuts on Home were read again: show them. */
+    void pinsChanged() {
+        for (Listener l : listeners) l.onAppsChanged();
+    }
+
     private org.json.JSONObject counts;
 
     public synchronized int launchCount(AppEntry e) {
@@ -443,7 +465,7 @@ public final class AppRepo {
     }
 
     public void launch(AppEntry e, View src) {
-        if (!e.isPrivate) bump(e); // private apps leave no trace in launch history
+        if (!e.isPrivate && e.sid == null) bump(e); // private apps leave no trace in launch history
         ActivityOptions ao;
         Rect bounds = null;
         if (src != null && src.isAttachedToWindow() && src.getWidth() > 0) {
@@ -470,8 +492,14 @@ public final class AppRepo {
         }
         Bundle opts = ao.toBundle();
         try {
-            la.startMainActivity(e.cn, e.user, bounds, opts);
+            if (e.sid != null) la.startShortcut(e.pkg, e.sid, bounds, opts, e.user);
+            else la.startMainActivity(e.cn, e.user, bounds, opts);
+            LikelyApps.opened(e);
         } catch (Exception ex) {
+            if (e.sid != null && Pins.allowed(la)) {
+                Util.toast(ctx, e.origLabel + " is no longer offered by its app. Hold the icon to remove it");
+                return;
+            }
             Util.toast(ctx, "Can’t open " + e.label);
         }
     }

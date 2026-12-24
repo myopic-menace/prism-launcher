@@ -17,7 +17,9 @@ public final class HomeItem {
     public long serial;
     public int widgetId = -1;
     public String provider;
-    public String title; // folders
+    public String title; // folders; for a pinned shortcut, its name when it was added
+    /** Set when this is a shortcut into the app (a website, a chat, a playlist) and not the app itself: see {@link Pins}. */
+    public String sid;
     public List<HomeItem> kids = new ArrayList<HomeItem>(); // folders: APP items; stacks: WIDGET/CARD items
     public int stackIndex; // stacks: the card showing
     public boolean smartRotate = true; // stacks
@@ -49,6 +51,10 @@ public final class HomeItem {
         if (pkg != null) o.put("pkg", pkg);
         if (cls != null) o.put("cls", cls);
         o.put("u", serial);
+        if (sid != null) {
+            o.put("sid", sid);
+            if (type == APP && title != null) o.put("title", title);
+        }
         if (widgetId >= 0) o.put("wid", widgetId);
         if (provider != null) o.put("prov", provider);
         if (type == FOLDER) {
@@ -78,6 +84,8 @@ public final class HomeItem {
         i.pkg = o.optString("pkg", null);
         i.cls = o.optString("cls", null);
         i.serial = o.optLong("u");
+        i.sid = o.optString("sid", null);
+        if (i.sid != null) i.title = o.optString("title", null);
         i.widgetId = o.optInt("wid", -1);
         i.provider = o.optString("prov", null);
         if (i.type == STACK) {
@@ -117,6 +125,20 @@ public final class HomeItem {
         i.pkg = e.pkg;
         i.cls = e.cls;
         i.serial = e.serial;
+        i.sid = e.sid;
+        if (e.sid != null) i.title = e.origLabel;
+        return i;
+    }
+
+    /** The same app or shortcut as a new item, with no place yet. */
+    static HomeItem copyOf(HomeItem app) {
+        HomeItem i = new HomeItem();
+        i.type = APP;
+        i.pkg = app.pkg;
+        i.cls = app.cls;
+        i.serial = app.serial;
+        i.sid = app.sid;
+        i.title = app.sid != null ? app.title : null;
         return i;
     }
 
@@ -125,6 +147,7 @@ public final class HomeItem {
     }
 
     public boolean sameApp(AppEntry e) {
-        return type == APP && e.pkg.equals(pkg) && e.serial == serial && (cls == null || cls.equals(e.cls));
+        if (type != APP || !e.pkg.equals(pkg) || e.serial != serial) return false;
+        return sid != null || e.sid != null ? sid != null && sid.equals(e.sid) : cls == null || cls.equals(e.cls);
     }
 }

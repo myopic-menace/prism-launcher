@@ -69,6 +69,12 @@ public class HomeActivity extends Activity {
         void commit();
     }
 
+    /** Another app asked to put its widget on Home and you said yes (see {@link PinActivity}). */
+    static final String ACTION_PIN_WIDGET = "app.personal.launcher.PIN_WIDGET";
+    static android.content.pm.LauncherApps.PinItemRequest pinWidget;
+    /** That request, while its widget is being set up: the app is told once it is on Home. */
+    private android.content.pm.LauncherApps.PinItemRequest pendingPin;
+
     // widget add flow
     private int pendingWidgetId = -1;
     private AppWidgetProviderInfo pendingInfo;
@@ -425,6 +431,22 @@ public class HomeActivity extends Activity {
             surface.goHome();
             if (id > 0) openReader(new long[]{id}, 0);
             else surface.pager.snapTo(0, 0f);
+            return;
+        }
+        if (ACTION_PIN_WIDGET.equals(i.getAction())) {
+            i.setAction(null);
+            android.content.pm.LauncherApps.PinItemRequest r = pinWidget;
+            pinWidget = null;
+            // nothing to do when anyone else sends this: the request itself never travels in the intent
+            AppWidgetProviderInfo info = r == null || !r.isValid() ? null : r.getAppWidgetProviderInfo(this);
+            if (info == null) return;
+            dismissPanes();
+            surface.goHome();
+            int[] sp = WidgetPicker.span(this, info);
+            addWidget(info, sp[0], sp[1], null);
+            // set after, as starting to add a widget forgets an earlier request
+            if (pendingWidgetId >= 0) pendingPin = r;
+            else tellPinned(r, lastAdded);
             return;
         }
         if (NoteBar.ACTION_TURN_ON.equals(i.getAction())) {
@@ -966,7 +988,23 @@ public class HomeActivity extends Activity {
         beginAdd(info, it.sx, it.sy, null);
     }
 
+    /** The widget last put on Home, or -1 when there was no room for it. */
+    private int lastAdded = -1;
+
+    private void tellPinned(android.content.pm.LauncherApps.PinItemRequest r, int id) {
+        if (r == null || id < 0) return;
+        Bundle b = new Bundle();
+        b.putInt(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+        try {
+            if (r.isValid()) r.accept(b);
+        } catch (Exception ignored) {
+            // it is on Home either way
+        }
+    }
+
     private void beginAdd(AppWidgetProviderInfo info, int sx, int sy, HomeItem stack) {
+        pendingPin = null;
+        lastAdded = -1;
         pendingStack = stack;
         int id = widgetHost.allocateAppWidgetId();
         pendingWidgetId = id;
@@ -1014,7 +1052,9 @@ public class HomeActivity extends Activity {
             return;
         }
         if (st != null) surface.addWidgetToStack(st, id, info.provider.flattenToString());
-        else surface.addWidgetItem(id, info.provider.flattenToString(), sx, sy);
+        else if (surface.addWidgetItem(id, info.provider.flattenToString(), sx, sy)) lastAdded = id;
+        tellPinned(pendingPin, lastAdded);
+        pendingPin = null;
     }
 
     private void cancelPendingWidget() {
@@ -1023,6 +1063,7 @@ public class HomeActivity extends Activity {
         pendingInfo = null;
         pendingStack = null;
         pendingRebind = null;
+        pendingPin = null;
     }
 
     public void deleteWidget(int id) {
