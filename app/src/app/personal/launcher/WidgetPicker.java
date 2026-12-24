@@ -30,9 +30,44 @@ public class WidgetPicker extends ListPane {
 
     /** @param stack when non-null, picked widgets go into this Smart Stack */
     public WidgetPicker(Context c, HomeItem stack) {
+        this(c, stack, null);
+    }
+
+    /** @param first an app (its package) whose widgets come before everything else */
+    WidgetPicker(Context c, HomeItem stack, String first) {
         super(c, stack == null ? "Widgets" : "Add to Stack");
         this.stack = stack;
+        this.first = first;
         build();
+    }
+
+    private final String first;
+
+    /** Whether this app has widgets that can go on Home. */
+    static boolean has(Context c, AppEntry e) {
+        if (e.isPrivate || !android.os.Process.myUserHandle().equals(e.user)) return false;
+        try {
+            for (AppWidgetProviderInfo i : AppWidgetManager.getInstance(c).getInstalledProvidersForPackage(e.pkg, e.user)) {
+                if (offered(i)) return true;
+            }
+        } catch (RuntimeException ignored) {
+        }
+        return false;
+    }
+
+    /** False for one its app asks not to be offered here (it adds it itself, or no longer wants it). */
+    private static boolean offered(AppWidgetProviderInfo i) {
+        return (i.widgetFeatures & AppWidgetProviderInfo.WIDGET_FEATURE_HIDE_FROM_PICKER) == 0;
+    }
+
+    private void section(Group g) {
+        Context c = getContext();
+        body.addView(Rows.sectionHeader(c, pal, g.label));
+        Rows.Group rg = new Rows.Group(c, pal);
+        for (int k = 0; k < g.list.size(); k++) {
+            rg.add(widgetRow(g.list.get(k), g.labels.get(k), g.generated.get(k)), false);
+        }
+        addGroup(rg);
     }
 
     private void prismSection() {
@@ -135,7 +170,7 @@ public class WidgetPicker extends ListPane {
      */
     private void build() {
         final Context c = getContext();
-        prismSection();
+        if (first == null) prismSection();
         final View loading = Ui.text(c, "Loading widgets…", 14f, pal.text3, null);
         loading.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 18), Util.dp(c, Aurora.PAD_DP), 0);
         body.addView(loading);
@@ -152,8 +187,7 @@ public class WidgetPicker extends ListPane {
                 }
                 Map<String, Group> groups = new LinkedHashMap<String, Group>();
                 for (AppWidgetProviderInfo i : all) {
-                    // one its app asks not to be offered here (it adds it itself, or no longer wants it)
-                    if ((i.widgetFeatures & AppWidgetProviderInfo.WIDGET_FEATURE_HIDE_FROM_PICKER) != 0) continue;
+                    if (!offered(i)) continue;
                     String pkg = i.provider.getPackageName();
                     Group g = groups.get(pkg);
                     if (g == null) {
@@ -183,6 +217,7 @@ public class WidgetPicker extends ListPane {
                     }
                     g.generated.add(gen);
                 }
+                final Group wanted = first == null ? null : groups.remove(first);
                 final List<Group> sorted = new ArrayList<Group>(groups.values());
                 final Collator col = Collator.getInstance();
                 Collections.sort(sorted, new Comparator<Group>() {
@@ -196,20 +231,15 @@ public class WidgetPicker extends ListPane {
                     public void run() {
                         if (HomeActivity.I == null || !isAttachedToWindow()) return;
                         body.removeView(loading);
-                        if (sorted.isEmpty()) {
+                        if (wanted != null) section(wanted);
+                        if (first != null) prismSection();
+                        if (sorted.isEmpty() && wanted == null) {
                             View none = Ui.text(c, "Your apps don’t offer any widgets.", 15f, pal.text2, null);
                             none.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 18), Util.dp(c, Aurora.PAD_DP), 0);
                             body.addView(none, new LinearLayout.LayoutParams(-1, -2));
                             return;
                         }
-                        for (Group g : sorted) {
-                            body.addView(Rows.sectionHeader(c, pal, g.label));
-                            Rows.Group rg = new Rows.Group(c, pal);
-                            for (int k = 0; k < g.list.size(); k++) {
-                                rg.add(widgetRow(g.list.get(k), g.labels.get(k), g.generated.get(k)), false);
-                            }
-                            addGroup(rg);
-                        }
+                        for (Group g : sorted) section(g);
                         pump();
                     }
                 });

@@ -15,7 +15,7 @@ public class CommandsPane extends ListPane {
         {"Sums", "12 x 4.5", "20% off 45", "tip 20% 64", "split 120 by 3", "5 ft 10 in cm", "350 f to c", "3 cups in ml"},
         {"Dates", "days until christmas", "when is thanksgiving", "3 weeks from friday", "what day is july 4"},
         {"The phone", "flashlight on", "wifi", "battery", "pause music", "next song", "app info camera", "take a photo"},
-        {"Prism", "saved articles", "add widget", "edit home", "hidden apps", "backup"},
+        {"Prism", "saved articles", "clock widget", "edit home", "hidden apps", "backup"},
         {"Straight to a site", "!w aurora", "!yt lo-fi", "!m coffee", "!gh prism"},
         {"Can’t decide", "flip a coin", "roll 2d6", "pick pizza or tacos", "random 1-100"},
     };

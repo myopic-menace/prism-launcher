@@ -127,8 +127,8 @@ public class SettingsView extends ListPane {
                 {"Icons", "Style, tiles and glyphs"},
                 {"Home screen", "Grid, dock and pages"},
                 {"App drawer", "Categories and hidden apps"},
-                {"Search", "Commands and sources"},
-                {"Quick Note", "Tiles, shade and targets"},
+                {"Search", "What it finds, and where"},
+                {"Quick Note", "Jot from any app"},
                 {"Feed", "Sources and reading"},
                 {"Motion", "Animation and glow"},
                 {"General", "Behaviour and backup"}
@@ -485,7 +485,7 @@ public class SettingsView extends ListPane {
                     p.setNoteTop(i == 0);
                 }
             }));
-            noteBarRow = new Rows.SwitchRow(c, pal, Glyphs.NOTE, "Note in notifications", "Keeps a Quick note box in the shade: tap Jot and type, in any app", NoteBar.on(c),
+            noteBarRow = new Rows.SwitchRow(c, pal, Glyphs.NOTE, "Note in notifications", "Keeps a Quick note box in your notifications: tap Jot and type, in any app", NoteBar.on(c),
                     new Ui.IosSwitch.Listener() {
                         @Override
                         public void onChanged(boolean on) {

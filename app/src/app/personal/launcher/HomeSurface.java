@@ -38,8 +38,9 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
     private HomeHeader header;
     final CellLayout dockLayout;
     final PageDots dots;
-    final DrawerView drawer;
-    final SearchView search;
+    /** Null until Home has drawn its first frame; see {@link #ready}. */
+    DrawerView drawer;
+    SearchView search;
     final FrameLayout dragLayer;
     final DragController drag;
     private final Map<HomeItem, View> views = new IdentityHashMap<HomeItem, View>();
@@ -60,7 +61,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
     private FolderView folderView;
     private AppIconView liftView;
     private final Spring drawerSpring, searchSpring;
-    private int insetTop, insetBottom, insetLeft, insetRight, pageBottom;
+    private int insetTop, insetBottom, insetLeft, insetRight, insetIme, pageBottom;
     private final Runnable longPressRun = new Runnable() {
         @Override
         public void run() {
@@ -100,12 +101,6 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         chargeGlow = new ChargeGlow(a, dockBox);
         homeLayer.addView(chargeGlow, new FrameLayout.LayoutParams(-1, -1));
 
-        drawer = new DrawerView(a, this);
-        search = new SearchView(a, this);
-        addView(drawer, new FrameLayout.LayoutParams(-1, -1));
-        addView(search, new FrameLayout.LayoutParams(-1, -1));
-        drawer.setVisibility(INVISIBLE);
-        search.setVisibility(INVISIBLE);
         dragLayer = new FrameLayout(a);
         dragLayer.setClipChildren(false);
         addView(dragLayer, new FrameLayout.LayoutParams(-1, -1));
@@ -138,6 +133,19 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                     search.onClosed();
                 }
                 searchResettle = false;
+            }
+        });
+
+        // Home shows first; the drawer and search are built once it has
+        postOnAnimation(new Runnable() {
+            @Override
+            public void run() {
+                postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isAttachedToWindow() && HomeActivity.I == act) ready();
+                    }
+                }, 200);
             }
         });
 
@@ -571,7 +579,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         }
         for (CellLayout l : pageLayouts) l.requestLayout();
         dockLayout.requestLayout();
-        drawer.reload();
+        reloadDrawer();
         LauncherApp.I.icons.prewarm(LauncherApp.I.apps.all());
     }
 
@@ -597,13 +605,13 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
             if (v instanceof AppIconView) ((AppIconView) v).refreshIcon();
             else v.invalidate();
         }
-        drawer.reload();
+        reloadDrawer();
         invalidate();
     }
 
     public void refreshLabels() {
         syncHome(false);
-        drawer.reload();
+        reloadDrawer();
     }
 
     /** Adds a Smart Stack or a Prism card (clock / note / feed headlines) to Home. */
@@ -814,7 +822,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                 if (ne != null && ne != av.entry) av.bind(ne, !en.getKey().isDock() && labels);
             }
         }
-        drawer.reload();
+        reloadDrawer();
         LauncherApp.I.icons.prewarm(repo.all());
     }
 
@@ -977,6 +985,14 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                 CustomizeSheet.show(getContext(), e);
             }
         }));
+        if (WidgetPicker.has(getContext(), e)) {
+            es.add(new MenuOverlay.Entry(Glyphs.WIDGETS, "Widgets", false, new Runnable() {
+                @Override
+                public void run() {
+                    act.pushPane(new WidgetPicker(act, null, e.pkg));
+                }
+            }));
+        }
         boolean hidden = repo.isHidden(e);
         es.add(new MenuOverlay.Entry(hidden ? Glyphs.EYE : Glyphs.EYEOFF, hidden ? "Unhide App" : "Hide App", false, new Runnable() {
             @Override
@@ -1360,7 +1376,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         for (int i = 0; i < pages; i++) {
             final int page = i;
             int free = model.freeCells(page, sel);
-            String sub = free >= sel.size() ? null : (free == 0 ? "Full: they'll go to the next page with room" : "Room for " + free + "; the rest go to the next page with room");
+            String sub = free >= sel.size() ? null : (free == 0 ? "Full: they’ll go to the next page with room" : "Room for " + free + "; the rest go to the next page with room");
             sh.row(Glyphs.PAGE, "Page " + (i + 1), sub, false, new Runnable() {
                 @Override
                 public void run() {
@@ -1607,17 +1623,40 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
 
     // ------------------------------------------------------------------ overlays
 
+    /** Builds the drawer and search if they aren't there yet. Anything that opens them, and every touch, asks first. */
+    void ready() {
+        if (drawer != null) return;
+        drawer = new DrawerView(act, this);
+        search = new SearchView(act, this);
+        int at = indexOfChild(homeLayer) + 1; // over Home, under whatever is being dragged
+        addView(drawer, at, new FrameLayout.LayoutParams(-1, -1));
+        addView(search, at + 1, new FrameLayout.LayoutParams(-1, -1));
+        drawer.setVisibility(INVISIBLE);
+        search.setVisibility(INVISIBLE);
+        if (chromeLaidOut) {
+            drawer.onInsets(insetTop, insetBottom, insetLeft, insetRight, insetIme);
+            search.onInsets(insetTop, insetBottom, insetLeft, insetRight, insetIme);
+        }
+        drawer.reload();
+    }
+
+    private void reloadDrawer() {
+        if (drawer != null) drawer.reload();
+    }
+
     public boolean overlayOpen() {
         return drawerP > 0.02f || searchP > 0.02f;
     }
 
     private void setDrawerP(float p) {
+        ready();
         drawerP = Util.clamp(p, 0f, 1f);
         drawer.setProgress(drawerP);
         applyOverlays();
     }
 
     private void setSearchP(float p) {
+        ready();
         searchP = Util.clamp(p, 0f, 1f);
         search.setProgress(searchP);
         applyOverlays();
@@ -1676,6 +1715,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
     }
 
     public void openDrawer() {
+        ready();
         exitEdit();
         if (searchP > 0.02f) closeSearch();
         dismissMenu();
@@ -1689,6 +1729,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
     }
 
     public void openSearch() {
+        ready();
         exitEdit();
         if (drawerP > 0.02f) closeDrawer();
         dismissMenu();
@@ -1703,6 +1744,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
     }
 
     public void closeSearch() {
+        ready();
         search.hideKeyboard();
         searchSpring.start(searchP, 0f, 0f);
     }
@@ -1796,7 +1838,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
             setSearchP(0f);
             search.onClosed();
         }
-        drawer.onLeave();
+        if (drawer != null) drawer.onLeave();
     }
 
     /** What a back gesture from Home would close, following the finger; null if nothing to preview. */
@@ -2084,8 +2126,11 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
             chromeLaidOut = true;
             layoutChrome();
         }
-        drawer.onInsets(top, bottom, left, right, ime);
-        search.onInsets(top, bottom, left, right, ime);
+        insetIme = ime;
+        if (drawer != null) {
+            drawer.onInsets(top, bottom, left, right, ime);
+            search.onInsets(top, bottom, left, right, ime);
+        }
         feedPage.onInsets(top, bottom, left, right, ime);
     }
 
@@ -2115,6 +2160,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
     }
 
     private void onDown(MotionEvent e) {
+        ready();
         downX = finger.x(e);
         downY = finger.y(e);
         axis = NONE;

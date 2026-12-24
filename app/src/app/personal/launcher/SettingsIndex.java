@@ -103,6 +103,24 @@ public final class SettingsIndex {
         for (String[] m : mine) own(m[0], m[1].toLowerCase(Locale.ROOT), Glyphs.SLIDERS);
     }
 
+    /** Which page of Prism's Settings each setting is on: the page, then its settings. Kept true by a check. */
+    private static final String[][] ON = {
+        {"App drawer", "Hidden apps", "Categories", "Search at the bottom", "Layout", "Private space"},
+        {"Search", "Search engine", "Web suggestions", "Likely apps", "What you can type", "Folders to search"},
+        {"Icons", "Notification badges", "Icon labels", "Icon size", "Label size"},
+        {"Quick Note", "New lines go to", "Note in notifications", "Add Quick Settings tiles"},
+        {"Home screen", "Tilt-reactive glass", "Icon depth", "Search pill", "Columns", "Rows", "Folders", "Double-tap Home"},
+        {"Feed", "Show images"},
+        {"Motion", "Settle-in", "Wallpaper parallax", "Charging glow", "Drawer wave", "Glyph lift"},
+        {"General", "Wallpaper", "Getting around", "Background blur", "Lock screen clock", "Haptic feedback", "Error log", "Reset Home layout", "Back up…", "Restore…"}
+    };
+
+    /** The page a Prism setting is on, or null when it isn't listed. */
+    static String page(String title) {
+        for (String[] p : ON) for (int i = 1; i < p.length; i++) if (p[i].equals(title)) return p[0];
+        return null;
+    }
+
     /** Whether a word in {@code text} begins with {@code q}: "cal" is a calendar, not the end of "locale". */
     static boolean startsWord(String text, String q) {
         for (int i = text.indexOf(q); i >= 0; i = text.indexOf(q, i + 1)) {

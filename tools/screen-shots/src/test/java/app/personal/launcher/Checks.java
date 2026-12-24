@@ -175,7 +175,12 @@ public class Checks {
         List<String> special = java.util.Arrays.asList("Launcher settings", "Icon style", "Hidden apps", "RSS feeds", "Colours & Gradient");
         for (Object o : (List<?>) f.get(null)) {
             SettingsIndex.Entry e = (SettingsIndex.Entry) o;
-            if (e.own && !special.contains(e.title)) assertNotNull(e.title, SettingsView.pageOf(a, e.title));
+            if (!e.own) continue;
+            if (!special.contains(e.title)) {
+                assertNotNull(e.title, SettingsView.pageOf(a, e.title));
+                assertNotNull(e.title + " is missing in SettingsIndex.ON", SettingsIndex.page(e.title));
+            }
+            if (SettingsIndex.page(e.title) != null) assertEquals(e.title, SettingsView.pageOf(a, e.title), SettingsIndex.page(e.title));
         }
     }
 

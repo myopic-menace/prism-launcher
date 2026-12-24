@@ -53,8 +53,34 @@ final class Things {
         return null;
     }
 
+    private static final Pattern WIDGET = Pattern.compile("^(?:(?:add|new|put|get) )?(?:an? |the |my )?(.{2,30}?) widgets?(?: (?:to|on)(?: my| the)? home(?: ?screen)?)?$|^widgets? (?:for|from|of) (?:the |my )?(.{2,30})$");
+
+    /** "weather widget": straight to that app's widgets, or to all of them when it has none. */
+    private static Commands.Command widgetOf(String q, final HomeActivity act) {
+        Matcher m = WIDGET.matcher(q.trim().toLowerCase(Locale.ROOT));
+        if (!m.matches()) return null;
+        String name = m.group(1) != null ? m.group(1) : m.group(2);
+        AppEntry of = null;
+        boolean own = false;
+        for (String[] k : PrismCards.KINDS) if (SettingsIndex.startsWord(k[1].toLowerCase(Locale.ROOT), name)) own = true;
+        for (AppEntry e : AppSearch.find(LauncherApp.I.apps.all(), name).apps) {
+            if (!WidgetPicker.has(act, e)) continue;
+            of = e;
+            break;
+        }
+        if (of == null && !own) return null;
+        final AppEntry app = of;
+        return row(Glyphs.WIDGETS, app == null ? "Add a widget" : app.label + " widgets", app == null ? "Prism" : "Add one to Home", new Runnable() {
+            @Override
+            public void run() {
+                act.pushPane(new WidgetPicker(act, null, app == null ? null : app.pkg));
+            }
+        });
+    }
+
     static Commands.Command parse(String q, final HomeActivity act) {
         final String t = named(q);
+        if (t == null && q.toLowerCase(Locale.ROOT).contains("widget")) return widgetOf(q, act);
         if (t == null) return null;
         if (t.equals("help")) return row(Glyphs.LIST, "What you can type", "Examples of everything search understands", new Runnable() {
             @Override

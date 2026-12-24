@@ -647,7 +647,8 @@ public class HomeActivity extends Activity {
             return;
         }
         // Aurora: Settings is split into pages; open the tile page, then the page that holds the setting
-        String page = SettingsView.pageOf(this, title);
+        String page = SettingsIndex.page(title);
+        if (page == null) page = SettingsView.pageOf(this, title);
         // searching for a setting while its page is open scrolls it instead of stacking a second copy
         Pane top = topPane();
         if (top instanceof SettingsView && (page == null || page.equals(((SettingsView) top).page))) {
@@ -722,7 +723,7 @@ public class HomeActivity extends Activity {
         try {
             startActivityForResult(i, req);
         } catch (Exception e) {
-            Util.toast(this, "Nothing available to handle that");
+            Util.toast(this, "No app on this phone can do that");
         }
     }
 
@@ -772,7 +773,7 @@ public class HomeActivity extends Activity {
     /** Prism's wallpaper was switched, set or replaced: the glass on Home and the drawer follows it. */
     void wallpaperChanged() {
         surface.applyDock();
-        surface.drawer.backdrop();
+        if (surface.drawer != null) surface.drawer.backdrop();
         surface.updateWallpaperOffset(true);
         Glass.moved(true);
     }
@@ -829,7 +830,7 @@ public class HomeActivity extends Activity {
                 Util.toast(this, "Notifications are off for Prism, so the note can’t be shown there");
             }
         }
-        surface.search.refresh();
+        if (surface.search != null) surface.search.refresh();
         for (Pane p : new ArrayList<Pane>(panes)) p.onPermissionResult(req, perms, results);
     }
 
@@ -861,7 +862,7 @@ public class HomeActivity extends Activity {
                     LauncherApp.I.main.postDelayed(new Runnable() {
                         @Override
                         public void run() {
-                            surface.search.refresh();
+                            if (surface.search != null) surface.search.refresh();
                         }
                     }, 2500);
                 }

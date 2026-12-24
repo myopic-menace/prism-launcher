@@ -579,4 +579,34 @@ public class StayChecks {
         assertEquals("timer_missed", all.get(0).getChannelId());
         assertTrue(all.get(0).extras.getString("android.title"), all.get(0).extras.getString("android.title").contains(" ended at "));
     }
+
+    /** The drawer and search are built after Home's first frame, and at once for whoever is quicker than that. */
+    @Test
+    public void homeIsReadyForTheFirstTouch() throws Exception {
+        HomeActivity b = Robolectric.buildActivity(HomeActivity.class).setup().get();
+        if (b.surface.drawer != null) org.junit.Assert.fail("built before Home showed");
+        long now = android.os.SystemClock.uptimeMillis();
+        android.view.MotionEvent down = android.view.MotionEvent.obtain(now, now, android.view.MotionEvent.ACTION_DOWN, 500, 1200, 0);
+        b.surface.dispatchTouchEvent(down);
+        assertTrue(b.surface.drawer != null && b.surface.search != null);
+        android.view.View drawer = b.surface.drawer;
+        Shots.idle();
+        assertTrue("built once", b.surface.drawer == drawer);
+
+        HomeActivity c = Robolectric.buildActivity(HomeActivity.class).setup().get();
+        c.surface.openSearch();
+        Shots.idle();
+        assertEquals(1f, c.surface.searchP, 0f);
+        c.surface.closeSearch();
+        c.surface.openDrawer();
+        Shots.idle();
+        assertEquals(1f, c.surface.drawerP, 0f);
+
+        HomeActivity d = Robolectric.buildActivity(HomeActivity.class).setup().get();
+        d.wallpaperChanged();
+        d.surface.onLeave();
+        d.surface.goHome();
+        Shots.idle();
+        assertTrue("built on its own soon after", d.surface.drawer != null);
+    }
 }

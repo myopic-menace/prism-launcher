@@ -346,7 +346,7 @@ public final class AppRepo {
             um.requestQuietModeEnabled(lock, u);
             reload();
             return true;
-        } catch (SecurityException e) {
+        } catch (RuntimeException e) { // not allowed, or the private space was just deleted
             return false;
         }
     }
