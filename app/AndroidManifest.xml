@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="app.personal.launcher"
-    android:versionCode="75"
-    android:versionName="5.7.7">
+    android:versionCode="76"
+    android:versionName="5.7.8">
     <uses-sdk android:minSdkVersion="36" android:targetSdkVersion="36" />
 
     <uses-permission android:name="android.permission.INTERNET" />
@@ -65,6 +65,53 @@
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <!-- a list of feeds (OPML) opened or shared from another app; apps disagree on what kind of file it is -->
+        <activity
+            android:name=".ImportFeedsActivity"
+            android:label="Add feeds to Prism"
+            android:icon="@mipmap/ic_launcher"
+            android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="text/x-opml" />
+                <data android:mimeType="text/x-opml+xml" />
+                <data android:mimeType="text/opml" />
+                <data android:mimeType="application/opml" />
+                <data android:mimeType="application/opml+xml" />
+                <data android:mimeType="application/x-opml" />
+                <data android:mimeType="application/x-opml+xml" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:host="*" />
+                <data android:pathSuffix=".opml" />
+                <data android:mimeType="text/xml" />
+                <data android:mimeType="application/xml" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/x-opml" />
+                <data android:mimeType="text/x-opml+xml" />
+                <data android:mimeType="text/opml" />
+                <data android:mimeType="application/opml" />
+                <data android:mimeType="application/opml+xml" />
+                <data android:mimeType="application/x-opml" />
+                <data android:mimeType="application/x-opml+xml" />
+                <data android:mimeType="text/xml" />
+                <data android:mimeType="application/xml" />
             </intent-filter>
         </activity>
 

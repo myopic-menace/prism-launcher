@@ -29,7 +29,9 @@ public final class ImageLoader {
     private final File dir;
     private final android.util.LruCache<String, Bitmap> mem;
     private final Map<String, List<Callback>> pending = new HashMap<String, List<Callback>>();
-    /** Images that failed recently, with when; retried after a while (the network may be back). */
+    /** A picture that isn't one is left alone for a while; one that only could not be reached is asked for again soon. */
+    private static final long BAD_MS = 10 * 60 * 1000L, UNREACHED_MS = 20 * 1000L;
+    /** Images that failed recently, with when they may be tried again. */
     private final Map<String, Long> failed = new HashMap<String, Long>();
     /** Striped locks so one address is never downloaded twice at once. */
     private final Object[] locks = new Object[32];
@@ -84,7 +86,7 @@ public final class ImageLoader {
         }
         Long when = failed.get(k);
         if (when != null) {
-            if (System.currentTimeMillis() - when < 10 * 60 * 1000L) {
+            if (System.currentTimeMillis() < when) {
                 cb.onLoaded(null);
                 return;
             }
@@ -101,14 +103,15 @@ public final class ImageLoader {
         LauncherApp.I.net.execute(new Runnable() {
             @Override
             public void run() {
-                final Bitmap bmp = fetch(url, reqW);
+                final boolean[] unreached = {false};
+                final Bitmap bmp = fetch(url, reqW, unreached);
                 LauncherApp.I.main.post(new Runnable() {
                     @Override
                     public void run() {
                         List<Callback> cbs = pending.remove(k);
                         if (bmp == null) {
                             if (failed.size() > 500) failed.clear();
-                            failed.put(k, System.currentTimeMillis());
+                            failed.put(k, System.currentTimeMillis() + (unreached[0] ? UNREACHED_MS : BAD_MS));
                             if (cbs != null) for (Callback c : cbs) c.onLoaded(null);
                             return;
                         }
@@ -128,7 +131,7 @@ public final class ImageLoader {
         String k = key(url, reqW);
         Bitmap b = mem.get(k);
         if (b != null) return b;
-        b = fetch(url, reqW);
+        b = fetch(url, reqW, new boolean[1]);
         if (b != null) mem.put(k, b);
         return b;
     }
@@ -188,13 +191,14 @@ public final class ImageLoader {
         }
     }
 
-    private Bitmap fetch(String url, final int reqW) {
+    /** @param unreached set to true when it failed because the connection did */
+    private Bitmap fetch(String url, final int reqW, boolean[] unreached) {
         File f = new File(dir, sha1(url));
         try {
             // one download per address, written to a temp file and renamed so nobody reads half a file
             synchronized (locks[(url.hashCode() & 0x7fffffff) % locks.length]) {
                 if (!f.exists() || f.length() == 0) {
-                    FeedFetcher.Response r = FeedFetcher.get(url, null, null, 8000000);
+                    FeedFetcher.Response r = FeedFetcher.getTwice(url, 8000000);
                     File tmp = new File(dir, f.getName() + ".part");
                     FileOutputStream out = new FileOutputStream(tmp);
                     try {
@@ -220,6 +224,7 @@ public final class ImageLoader {
                 }
             });
         } catch (Throwable e) {
+            unreached[0] = FeedFetcher.unreached(e);
             // not an image (an error page saved in its place, or a cut-off download): drop it so a
             // later try downloads it again, instead of failing on the same file for two weeks
             if (!isTooSmall(e) && f.exists()) f.delete();

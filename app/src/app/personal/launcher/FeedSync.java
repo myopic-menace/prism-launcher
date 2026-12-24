@@ -174,16 +174,6 @@ public final class FeedSync {
         return total;
     }
 
-    /**
-     * Worth one more try: name lookups and dropped connections (common right after the network
-     * changes). A timeout is not: the server is slow, and waiting again only stalls the refresh.
-     */
-    private static boolean transientError(Exception e) {
-        if (e instanceof java.net.SocketTimeoutException) return false;
-        return e instanceof java.net.UnknownHostException || e instanceof java.net.ConnectException
-                || e instanceof java.net.SocketException || e instanceof javax.net.ssl.SSLException;
-    }
-
     private static String friendly(Exception e, String url) {
         String host = url;
         try {
@@ -219,7 +209,7 @@ public final class FeedSync {
                 return added.size();
             } catch (Exception e) {
                 last = e;
-                if (!transientError(e) || attempt == 1) break;
+                if (!FeedFetcher.worthAnotherTry(e) || attempt == 1) break;
                 try {
                     Thread.sleep(1200L);
                 } catch (InterruptedException ie) {
