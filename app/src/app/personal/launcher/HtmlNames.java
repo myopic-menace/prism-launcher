@@ -27,6 +27,24 @@ final class HtmlNames {
         "hearts", "\u2665",
     };
 
+    private static java.util.Map<String, String> byName;
+
+    /** The character with this name, or null. */
+    static synchronized String character(String name) {
+        if (byName == null) {
+            byName = new java.util.HashMap<String, String>();
+            byName.put("amp", "&");
+            byName.put("lt", "<");
+            byName.put("gt", ">");
+            byName.put("quot", "\"");
+            byName.put("apos", "'");
+            String[] latin = LATIN.split(" ");
+            for (int i = 0; i < latin.length; i++) byName.put(latin[i], String.valueOf((char) (0xA0 + i)));
+            for (int i = 0; i < MORE.length; i += 2) byName.put(MORE[i], MORE[i + 1]);
+        }
+        return byName.get(name);
+    }
+
     /** Call after setInput, with the parser's own DOCTYPE processing off. */
     static void define(XmlPullParser p) throws XmlPullParserException {
         String[] latin = LATIN.split(" ");

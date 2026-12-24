@@ -17,6 +17,23 @@ public final class ArticleExtractor {
     private static final Pattern JUNK = Pattern.compile("<(nav|aside|footer|form|button|dialog|menu|select)\\b.*?</\\1>",
             Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 
+    /** The page without its menus and buttons. Some sites wrap everything in one form: then the form stays. */
+    static String withoutJunk(String body) {
+        String s = JUNK.matcher(body).replaceAll("");
+        int n = words(s);
+        if (n > 400) return s;
+        String whole = JUNK.matcher(FORM.matcher(body).replaceAll("")).replaceAll("");
+        return words(whole) > 2 * n + 200 ? whole : s;
+    }
+
+    /** How many characters of a page are text to read. */
+    private static int words(String html) {
+        return CODE.matcher(html).replaceAll("").replaceAll("<[^>]*>", "").trim().length();
+    }
+
+    private static final Pattern CODE = Pattern.compile("<(script|style)\\b.*?</\\1>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern FORM = Pattern.compile("</?form\\b[^>]*>", Pattern.CASE_INSENSITIVE);
+
     /** A whole meta tag, whatever its quoted values hold ("It's here", "a > b"). */
     private static final Pattern META = Pattern.compile("<meta\\b((?:[^>\"']+|\"[^\"]*\"|'[^']*')*)>", Pattern.CASE_INSENSITIVE);
     private static final Pattern TITLE = Pattern.compile("<title[^>]*>(.*?)</title>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
@@ -72,7 +89,7 @@ public final class ArticleExtractor {
             e.loose = true;
         }
         if (body == null) throw new IOException("Could not read this page");
-        e.html = JUNK.matcher(body).replaceAll("");
+        e.html = withoutJunk(body);
         if (e.loose) {
             // the whole page, menus and all: keep only what reads like an article, here, so that what is
             // stored is what was shown

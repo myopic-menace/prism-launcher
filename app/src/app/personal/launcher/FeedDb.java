@@ -381,6 +381,14 @@ public final class FeedDb extends SQLiteOpenHelper {
         changed();
     }
 
+    /** Moves a feed to a category (null for none); its name stays as it is, also when it has none yet. */
+    void setCategory(long id, String category) {
+        ContentValues v = new ContentValues();
+        v.put("category", category);
+        getWritableDatabase().update("feeds", v, "id=?", new String[]{String.valueOf(id)});
+        changed();
+    }
+
     public void updateFeedFetch(long id, String title, String siteUrl, String iconUrl, String etag,
                                 String lastModified, String error) {
         ContentValues v = new ContentValues();

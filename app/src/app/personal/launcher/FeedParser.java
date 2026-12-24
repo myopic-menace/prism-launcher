@@ -333,10 +333,14 @@ public final class FeedParser {
 
     // ----------------------------------------------------------------- utils
 
+    /** A "<" in a title that starts no formatting: "Vec<T>", "Using <dialog>", "a < b". */
+    private static final Pattern NOT_A_TAG = Pattern.compile("<(?!!--|/?(?:a|abbr|acronym|b|bdi|big|br|center|cite|code|del|div|em|font|h[1-6]|i|img|ins|kbd|mark|p|q|s"
+            + "|small|span|strike|strong|sub|sup|tt|u|var|wbr)(?:\\s[^>]*)?/?>|[a-z][a-z0-9:-]*\\s+[a-z:-]+=)", Pattern.CASE_INSENSITIVE);
+
     /** Decodes entities / strips tags from short text such as titles. */
     static String decode(String s) {
         if (s == null) return "";
-        s = s.trim();
+        s = NOT_A_TAG.matcher(s.trim()).replaceAll("&lt;");
         if (s.indexOf('&') >= 0 || s.indexOf('<') >= 0) {
             s = Html.fromHtml(s, Html.FROM_HTML_MODE_COMPACT).toString();
         }

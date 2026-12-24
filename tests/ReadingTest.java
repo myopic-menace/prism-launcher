@@ -92,6 +92,67 @@ public final class ReadingTest {
         for (String[] n : numbers) eq("number in " + n[0], Commands.leadingNumber(n[0]), n[1]);
         for (String s : new String[]{"1-555-123-4567", "+1 555-123-4567", "555-123-4567", "2026-12-13"}) eq("not a sum " + s, Calc.eval(s), null);
         eq("a sum", Calc.eval("1500-250-30") != null, true);
+        // characters written by name or number in an address or a caption
+        eq("numbered &", parse("<img src='/a.jpg?w=1&#038;h=2' alt='It&#8217;s &quot;on&quot;'>"), "IMG https://site.test/a.jpg?w=1&h=2");
+        eq("caption", HtmlBlocks.parse("<img src='/a.jpg' alt='It&#8217;s &quot;caf&eacute;&quot; &nosuch; &#x2014;'>", null).get(0).alt, "It’s \"café\" &nosuch; —");
+        eq("once only", HtmlBlocks.unescape("&amp;lt; &#0; &#99999999; & &amp"), "&lt; &#0; &#99999999; & &amp");
+        eq("link", parse("<p><a href=\"/a?x=1&copy=2&amp;y=3\">go</a></p>"), "P <a href=\"https://site.test/a?x=1&amp;copy=2&amp;y=3\">go</a>");
+        String linked = HtmlBlocks.toHtml(HtmlBlocks.parse("<p><a href=\"/a?x=1&amp;y=2\">go</a></p>", "https://site.test/"));
+        eq("link kept and read again", HtmlBlocks.toHtml(HtmlBlocks.parse(linked, null)), linked);
+        eq("cover", ArticleExtractor.meta("<meta property=og:image content='https://a.test/p.jpg?a=1&#038;b=2'>", "og:image"), "https://a.test/p.jpg?a=1&b=2");
+        // a very long page keeps its text, as text
+        StringBuilder many = new StringBuilder();
+        for (int i = 0; i < 1200; i++) many.append("<p>Line <b>").append(i).append("</b></p>").append(i == 900 ? "<img src='/end.jpg'>" : "");
+        List<HtmlBlocks.Block> got = HtmlBlocks.parse(many.toString(), "https://site.test/");
+        StringBuilder all = new StringBuilder();
+        boolean picture = false, raw = false;
+        for (HtmlBlocks.Block b : got) {
+            if (b.type == HtmlBlocks.IMG) picture = true;
+            else all.append(b.html).append(' ');
+            raw |= b.html != null && b.html.contains("<p>");
+        }
+        eq("long page ends", all.toString().contains("Line <b>1199</b>"), true);
+        eq("long page picture", picture, true);
+        eq("long page raw", raw, false);
+        eq("long page blocks", got.size() < 520, true);
+        for (int i = 0; i < 5000; i++) many.append("<h2>H").append(i).append("</h2>");
+        eq("endless page stops", HtmlBlocks.parse(many.toString(), null).size() <= 3002, true);
+        // a page inside one form, and an ordinary one with a search form
+        String text = "A paragraph of the page. ".repeat(20);
+        eq("page in a form", ArticleExtractor.withoutJunk("<form id=f><nav>menu</nav><p>" + text + "</p></form>"), "<p>" + text + "</p>");
+        eq("search form", ArticleExtractor.withoutJunk("<form>search</form><p>" + text + "</p>"), "<p>" + text + "</p>");
+        eq("form beside a script", ArticleExtractor.withoutJunk("<script>" + text + text + "</script><form><p>" + text + "</p></form>").endsWith("<p>" + text + "</p>"), true);
+        eq("only a form", ArticleExtractor.withoutJunk("<p>Hi</p><form>search</form>"), "<p>Hi</p>");
+        // sums and units
+        String[][] sums = {{"12345678901.5+1", "12345678902.5"}, {"1234567890.12+1", "1234567891.12"}, {"10/3", "3.333333333"}, {"0.1+0.2", "0.3"}, {"2/3", "0.6666666667"},
+                {"0.1+0.2-0.3", "0"}, {"sin(180)", "0"}, {"100000/3", "33333.33333"}, {"1/4000000000", "0.00000000025"}, {"2^40", "1099511627776"}};
+        for (String[] s : sums) eq("sum " + s[0], Calc.eval(s[0]), s[1]);
+        eq("tiny", Commands.num(0.000001), "0.000001");
+        eq("small", Commands.num(0.0123), "0.0123");
+        eq("nothing", Commands.num(0), "0");
+        eq("large", Commands.num(1609.344), "1,609");
+        eq("typed", Commands.typed(1234.5) + " " + Commands.typed(5) + " " + Commands.typed(98.6) + " " + Commands.typed(-40), "1,234.5 5 98.6 -40");
+        // the evenings before
+        eq("Christmas Eve", new java.text.SimpleDateFormat("MM-dd").format(Commands.parseDay("christmas eve").getTime()), "12-24");
+        for (String s : new String[]{"new year's eve", "new years eve", "New Year’s Eve"}) eq(s, new java.text.SimpleDateFormat("MM-dd").format(Commands.parseDay(s).getTime()), "12-31");
+        eq("Christmas", new java.text.SimpleDateFormat("MM-dd").format(Commands.parseDay("christmas").getTime()), "12-25");
+        // dates typed with a year
+        String[][] dates = {{"dec 25 2027", "2027-12-25"}, {"Dec. 25, 2027", "2027-12-25"}, {"25th december 2027", "2027-12-25"}, {"12/25/2027", "2027-12-25"},
+                {"12/25/27", "2027-12-25"}, {"2027-12-25", "2027-12-25"}, {"christmas 2027", "2027-12-25"}, {"new year's eve 2030", "2030-12-31"},
+                {"halloween, 2029", "2029-10-31"}, {"feb 29 2028", "2028-02-29"}, {"jul 4 1976", "1976-07-04"},
+                {"feb 29 2027", null}, {"13/1/2027", null}, {"12/25/202", null}, {"dec 25 0001", null}, {"room 5 2027", null}};
+        for (String[] d : dates) {
+            java.util.Calendar day = Commands.parseDay(d[0]);
+            eq(d[0], day == null ? null : new java.text.SimpleDateFormat("yyyy-MM-dd").format(day.getTime()), d[1]);
+        }
+        // a line added to a note
+        String[][] notes = {{"", "milk", "milk"}, {"☐ eggs", "milk", "☐ eggs\n☐ milk"}, {"☐ eggs\n☐ ", "milk", "☐ eggs\n☐ milk"}, {"• a\n•", "b", "• a\n• b"}, {"☐ ", "milk", "☐ milk"},
+                {"plain\n\n", "more", "plain\nmore"}, {"\nkeeps its gap", "x", "\nkeeps its gap\nx"}};
+        for (String[] n : notes) eq("added to " + n[0].replace('\n', '/'), NoteText.added(n[0], n[1], false, false), n[2]);
+        eq("added on top", NoteText.added("☐ \n☐ eggs", "milk", false, true), "☐ milk\n☐ eggs");
+        eq("added on top of text", NoteText.added("a\nb", "c", false, true), "c\na\nb");
+        eq("blank first line", NoteText.added("\na", "c", false, true), "c\n\na");
+        eq("its own marker", NoteText.added("• a\n• ", "☐ b", true, false), "• a\n☐ b");
         System.out.println(bad == 0 ? "▸ Reading: " + run + " checks passed" : "✗ Reading: " + bad + " of " + run + " failed");
         if (bad > 0) System.exit(1);
     }

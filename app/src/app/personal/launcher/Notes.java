@@ -69,10 +69,7 @@ final class Notes {
         if (t.length() == 0) return;
         // a line that brings its own bullet or checkbox keeps it, instead of getting a second one
         boolean own = NoteText.marked(t, 0, NoteText.lineEnd(t, 0));
-        String cur = get(id).replaceAll("\\s+$", "");
-        if (cur.trim().length() == 0) set(id, t);
-        else if (LauncherApp.I.prefs.noteTop()) set(id, (own ? "" : NoteText.markerForTop(cur)) + t + "\n" + cur);
-        else set(id, cur + "\n" + (own ? "" : NoteText.markerForAppend(cur)) + t);
+        set(id, NoteText.added(get(id), t, own, LauncherApp.I.prefs.noteTop()));
         lastTouched = id;
         lastTouchedAt = System.currentTimeMillis();
         touched(id);
@@ -119,6 +116,8 @@ final class Notes {
     static void forget(String id) {
         set(id, "");
         setName(id, "");
+        // or the next quick note would go to a note that no longer shows anywhere
+        if (id.equals(LauncherApp.I.prefs.getString("qn_target", null))) LauncherApp.I.prefs.edit().remove("qn_target").apply();
     }
 
     // ------------------------------------------------------------------ where quick notes go
