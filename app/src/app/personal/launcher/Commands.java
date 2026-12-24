@@ -17,8 +17,10 @@ import java.util.regex.Pattern;
  */
 final class Commands {
     // dates typed in search ("dec 25", "25 december", "12/25/2026"), compiled once
-    private static final Pattern DAY_DATE = Pattern.compile("^([a-z]+)\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,? (\\d{4}))?$|^(\\d{1,2})(?:st|nd|rd|th)?\\s+([a-z]+)(?:,? (\\d{4}))?$|^(\\d{1,2})/(\\d{1,2})(?:/(\\d{2,4}))?$");
-    private static final Pattern COUNTDOWN_DATE = Pattern.compile("^([a-z]+)\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?$|^(\\d{1,2})(?:st|nd|rd|th)?\\s+([a-z]+)$|^(\\d{1,2})/(\\d{1,2})$");
+    private static final Pattern DAY_DATE = Pattern.compile("^([a-z]+)\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?$|^(\\d{1,2})(?:st|nd|rd|th)?\\s+([a-z]+)$|^(\\d{1,2})/(\\d{1,2})$");
+    // the year at the end of one ("dec 25, 2027", "christmas 2027", "12/25/27"), or the whole date as 2027-12-25
+    private static final Pattern YEAR_LAST = Pattern.compile("^(.*[a-z0-9.])(?:\\s*,\\s*|\\s+|/)(\\d{4})$|^(\\d{1,2}/\\d{1,2})/(\\d{2})$");
+    private static final Pattern YEAR_FIRST = Pattern.compile("^(\\d{4})-(\\d{1,2})-(\\d{1,2})$");
 
     private Commands() {}
 
@@ -485,7 +487,7 @@ final class Commands {
 
     /**
      * A day from "today", "tomorrow", a weekday (the next one, today included), "dec 25",
-     * "25 dec", "12/25" or a holiday; midnight of that day, or null.
+     * "25 dec", "12/25" or a holiday, with or without a year; midnight of that day, or null.
      */
     static Calendar parseDay(String t) {
         t = t.trim().toLowerCase(Locale.ROOT).replace("'s", "").replace("’s", "").replace(".", "");
@@ -506,7 +508,9 @@ final class Commands {
                 return c;
             }
         }
-        int month = -1, day = -1;
+        int[] typed = {0};
+        t = withoutYear(t, typed);
+        int year = typed[0], month, day;
         if (CHRISTMAS_EVE.matcher(t).find()) { month = 11; day = 24; }
         else if (NEW_YEARS_EVE.matcher(t).find()) { month = 11; day = 31; }
         else if (t.startsWith("christmas") || t.equals("xmas")) { month = 11; day = 25; }
@@ -514,39 +518,56 @@ final class Commands {
         else if (t.startsWith("halloween")) { month = 9; day = 31; }
         else if (t.startsWith("valentine")) { month = 1; day = 14; }
         else {
-            Matcher md = DAY_DATE.matcher(t);
-            if (!md.find()) return null;
-            String year = null;
-            if (md.group(7) != null) {
-                month = Integer.parseInt(md.group(7)) - 1;
-                day = Integer.parseInt(md.group(8));
-                year = md.group(9);
-            } else {
-                String mon = md.group(1) != null ? md.group(1) : md.group(5);
-                day = Integer.parseInt(md.group(2) != null ? md.group(2) : md.group(4));
-                year = md.group(3) != null ? md.group(3) : md.group(6);
-                for (int i = 0; i < 12; i++) if (mon.startsWith(MONTHS[i])) month = i;
-            }
-            if (year != null) {
-                int y = Integer.parseInt(year);
-                if (y < 100) y += 2000;
-                c.set(Calendar.DAY_OF_MONTH, 1);
-                c.set(Calendar.YEAR, y);
-                if (month < 0 || month > 11) return null;
-                c.set(Calendar.MONTH, month);
-                if (day < 1 || day > c.getActualMaximum(Calendar.DAY_OF_MONTH)) return null;
-                c.set(Calendar.DAY_OF_MONTH, day);
-                return c;
-            }
+            int[] md = monthAndDay(t);
+            if (md == null) return null;
+            month = md[0];
+            day = md[1];
         }
-        if (month < 0 || month > 11 || day < 1) return null;
-        Calendar today = (Calendar) c.clone();
-        c.set(Calendar.DAY_OF_MONTH, 1);
+        return dateIn(c, year, month, day);
+    }
+
+    /** What is left of a typed date without its year, and the year (0 when none was typed). */
+    private static String withoutYear(String t, int[] year) {
+        Matcher m = YEAR_FIRST.matcher(t);
+        if (m.find()) {
+            year[0] = Math.max(1, Integer.parseInt(m.group(1))); // 0 means none
+            return m.group(2) + "/" + m.group(3);
+        }
+        m = YEAR_LAST.matcher(t);
+        if (!m.find()) return t;
+        if (m.group(3) != null) {
+            year[0] = 2000 + Integer.parseInt(m.group(4));
+            return m.group(3);
+        }
+        year[0] = Math.max(1, Integer.parseInt(m.group(2)));
+        return m.group(1);
+    }
+
+    /** "dec 25", "25 december" or "12/25" as {month from 0, day}, or null. */
+    private static int[] monthAndDay(String t) {
+        Matcher m = DAY_DATE.matcher(t);
+        if (!m.find()) return null;
+        if (m.group(5) != null) return new int[]{Integer.parseInt(m.group(5)) - 1, Integer.parseInt(m.group(6))};
+        String mon = m.group(1) != null ? m.group(1) : m.group(4);
+        int day = Integer.parseInt(m.group(2) != null ? m.group(2) : m.group(3));
+        for (int i = 0; i < 12; i++) if (mon.startsWith(MONTHS[i])) return new int[]{i, day};
+        return null;
+    }
+
+    /**
+     * That day in the given year, or with year 0 the next one from today on (Feb 29 waits for a leap year);
+     * null when there is no such day.
+     */
+    private static Calendar dateIn(Calendar today, int year, int month, int day) {
+        if (month < 0 || month > 11 || day < 1 || (year != 0 && year < 1600)) return null;
+        Calendar c = (Calendar) today.clone();
+        c.set(Calendar.DAY_OF_MONTH, 1); // so setting the month can't roll over (Oct 31 → "Nov 31")
         c.set(Calendar.MONTH, month);
-        for (int tries = 0; tries < 8; tries++) {
+        if (year != 0) c.set(Calendar.YEAR, year);
+        for (int tries = 0; tries < (year != 0 ? 1 : 9); tries++) {
             if (day <= c.getActualMaximum(Calendar.DAY_OF_MONTH)) {
                 c.set(Calendar.DAY_OF_MONTH, day);
-                if (!c.before(today)) return c;
+                if (year != 0 || !c.before(today)) return c;
             }
             c.set(Calendar.DAY_OF_MONTH, 1);
             c.add(Calendar.YEAR, 1);
@@ -593,14 +614,17 @@ final class Commands {
     private static final Pattern DAYS_UNTIL = Pattern.compile("^(?:how many )?days? (?:until|till|til|to|before)\\s+(.+?)\\??$", Pattern.CASE_INSENSITIVE);
     private static final String[] MONTHS = {"jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"};
 
-    /** "days until christmas", "days until mar 3": a countdown. */
+    /** "days until christmas", "days until mar 3", "days until dec 25 2027": a countdown. */
     static Command daysUntil(String q) {
         Matcher m = DAYS_UNTIL.matcher(q);
         if (!m.find()) return null;
         String t = m.group(1).trim().toLowerCase(Locale.ROOT).replace("'s", "").replace("’s", "");
-        int month = -1, dayOfMonth = -1;
+        int[] typed = {0};
+        t = withoutYear(t, typed);
+        int year = typed[0], month, dayOfMonth;
         String label = null;
-        if (CHRISTMAS_EVE.matcher(t).find()) { month = 11; dayOfMonth = 24; label = "Christmas Eve"; }
+        if (t.matches("\\d{4}")) { year = Math.max(1, Integer.parseInt(t)); month = 0; dayOfMonth = 1; label = "New Year’s Day"; }
+        else if (CHRISTMAS_EVE.matcher(t).find()) { month = 11; dayOfMonth = 24; label = "Christmas Eve"; }
         else if (NEW_YEARS_EVE.matcher(t).find()) { month = 11; dayOfMonth = 31; label = "New Year’s Eve"; }
         else if (t.startsWith("christmas") || t.equals("xmas")) { month = 11; dayOfMonth = 25; label = "Christmas"; }
         else if (t.startsWith("new year")) { month = 0; dayOfMonth = 1; label = "New Year’s Day"; }
@@ -608,41 +632,25 @@ final class Commands {
         else if (t.startsWith("valentine")) { month = 1; dayOfMonth = 14; label = "Valentine’s Day"; }
         else if (t.startsWith("independence day") || t.equals("july 4") || t.equals("4th of july")) { month = 6; dayOfMonth = 4; label = "Independence Day"; }
         else {
-            Matcher md = COUNTDOWN_DATE.matcher(t);
-            if (!md.find()) return null;
-            String mon = md.group(1) != null ? md.group(1) : md.group(4);
-            String dd = md.group(2) != null ? md.group(2) : md.group(3);
-            if (md.group(5) != null) {
-                month = Integer.parseInt(md.group(5)) - 1;
-                dayOfMonth = Integer.parseInt(md.group(6));
-            } else {
-                for (int i = 0; i < 12; i++) if (mon.startsWith(MONTHS[i])) month = i;
-                dayOfMonth = Integer.parseInt(dd);
-            }
+            int[] md = monthAndDay(t);
+            if (md == null) return null;
+            month = md[0];
+            dayOfMonth = md[1];
         }
-        if (month < 0 || month > 11 || dayOfMonth < 1 || dayOfMonth > 31) return null;
         Calendar today = Calendar.getInstance();
         today.set(Calendar.HOUR_OF_DAY, 0);
         today.set(Calendar.MINUTE, 0);
         today.set(Calendar.SECOND, 0);
         today.set(Calendar.MILLISECOND, 0);
-        Calendar target = (Calendar) today.clone();
-        target.set(Calendar.DAY_OF_MONTH, 1); // so setting the month can't roll over (Oct 31 → "Nov 31")
-        target.set(Calendar.MONTH, month);
-        for (int tries = 0; tries < 8; tries++) {
-            // the next year in which that date exists and hasn't passed (Feb 29 waits for a leap year)
-            if (dayOfMonth <= target.getActualMaximum(Calendar.DAY_OF_MONTH)) {
-                target.set(Calendar.DAY_OF_MONTH, dayOfMonth);
-                if (!target.before(today)) break;
-            }
-            target.set(Calendar.DAY_OF_MONTH, 1);
-            target.add(Calendar.YEAR, 1);
-        }
-        if (target.before(today) || target.get(Calendar.DAY_OF_MONTH) != dayOfMonth) return null;
+        Calendar target = dateIn(today, year, month, dayOfMonth);
+        if (target == null) return null;
         long days = Math.round((target.getTimeInMillis() - today.getTimeInMillis()) / 86400000.0);
-        String date = new java.text.SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(target.getTime());
-        if (label == null) label = new java.text.SimpleDateFormat("MMM d", Locale.getDefault()).format(target.getTime());
-        String title = days == 0 ? label + " is today" : days + (days == 1 ? " day until " : " days until ") + label;
+        boolean past = days < 0; // only when a year was typed
+        days = Math.abs(days);
+        String date = new java.text.SimpleDateFormat(year != 0 ? "EEEE, MMMM d, yyyy" : "EEEE, MMMM d", Locale.getDefault()).format(target.getTime());
+        if (label == null) label = new java.text.SimpleDateFormat(year != 0 ? "MMM d, yyyy" : "MMM d", Locale.getDefault()).format(target.getTime());
+        else if (year != 0) label += " " + year;
+        String title = days == 0 ? label + " is today" : days + (days == 1 ? " day " : " days ") + (past ? "since " : "until ") + label;
         return new Command(Glyphs.CLOCK, title, date, copier(days + (days == 1 ? " day" : " days")));
     }
 

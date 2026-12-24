@@ -132,6 +132,32 @@ public class PartChecks {
         assertEquals("= 180", Answers.parse("15% of 1,200", a).get(0).title);
     }
 
+    /** "days until dec 25 2027": the year typed is the year counted to. */
+    @Test
+    public void datesWithAYear() {
+        int next = java.time.LocalDate.now().getYear() + 2;
+        java.time.LocalDate today = java.time.LocalDate.now(), xmas = java.time.LocalDate.of(next, 12, 25);
+        long n = java.time.temporal.ChronoUnit.DAYS.between(today, xmas);
+        for (String s : new String[]{"dec 25 " + next, "Dec. 25, " + next, "25 december " + next, "12/25/" + next, "12/25/" + next % 100, next + "-12-25"}) {
+            Commands.Command c = Commands.daysUntil("days until " + s);
+            assertNotNull(s, c);
+            assertEquals(s, n + " days until Dec 25, " + next, c.title);
+            assertTrue(c.sub, c.sub.endsWith("December 25, " + next));
+        }
+        assertEquals(n + " days until Christmas " + next, Commands.daysUntil("how many days until christmas " + next + "?").title);
+        n = java.time.temporal.ChronoUnit.DAYS.between(today, java.time.LocalDate.of(next, 1, 1));
+        assertEquals(n + " days until New Year’s Day " + next, Commands.daysUntil("days until " + next).title);
+        n = java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.of(2020, 12, 25), today);
+        assertEquals(n + " days since Dec 25, 2020", Commands.daysUntil("days until dec 25 2020").title);
+        for (String s : new String[]{"feb 29 2027", "dec 25 20", "dec 25 202", "13/1/2027", "0000"}) assertNull(s, Commands.daysUntil("days until " + s));
+        assertTrue(Commands.daysUntil("days until dec 25").title.endsWith("Dec 25"));
+        assertEquals("Saturday, December 25, 2027", Answers.dateMath("what day is christmas 2027").title);
+        Commands.Command e = Answers.event("dentist mar 3 " + next + " 2pm");
+        assertEquals("New event: Dentist", e.title);
+        assertTrue(e.sub, e.sub.contains("Mar 3, " + next));
+        assertTrue(Answers.event("dentist 3/3/" + next + " at 2pm").sub.contains("Mar 3, " + next));
+    }
+
     /** "call sam" and Enter rings Sam, not whoever comes first in the alphabet. */
     @Test
     public void theClosestNameIsCalled() {
