@@ -25,7 +25,7 @@ import java.util.Set;
 
 /** The home surface: feed page, home pages, dock, drawer, search, and all the gestures between them. */
 public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.Listener, PagerView.Listener {
-    static final int NONE = 0, PAGER = 1, DRAWER_OPEN = 2, SEARCH_OPEN = 3, DRAWER_CLOSE = 4, SEARCH_CLOSE = 5, DRAG = 6;
+    static final int NONE = 0, PAGER = 1, DRAWER_OPEN = 2, SEARCH_OPEN = 3, DRAWER_CLOSE = 4, SEARCH_CLOSE = 5, DRAG = 6, ICON_UP = 7;
 
     final HomeActivity act;
     final HomeModel model;
@@ -427,7 +427,17 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                         togglePick(it);
                         return;
                     }
-                    openFolder(it, fv);
+                    final AppEntry first = it.cover ? firstOf(it) : null;
+                    if (first == null) {
+                        openFolder(it, fv);
+                        return;
+                    }
+                    fv.liftThen(new Runnable() {
+                        @Override
+                        public void run() {
+                            LauncherApp.I.apps.launch(first, fv);
+                        }
+                    });
                 }
             });
             fv.setOnLongClickListener(new Ui.LongPress() {
@@ -829,40 +839,46 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         }
     };
 
-    private List<MenuOverlay.Entry> shortcutEntries(final AppEntry e) {
-        List<MenuOverlay.Entry> out = new ArrayList<MenuOverlay.Entry>();
+    /** An app's own actions, at most four, in the order the app intends as the system launcher shows them:
+     *  its built-in ones first, then those it adds as you use it, each by rank. */
+    private static List<ShortcutInfo> shortcutsOf(AppEntry e) {
+        List<ShortcutInfo> out = new ArrayList<ShortcutInfo>();
         try {
-            final LauncherApps la = LauncherApp.I.apps.launcherApps();
             LauncherApps.ShortcutQuery q = new LauncherApps.ShortcutQuery();
             q.setPackage(e.pkg);
             q.setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC | LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST);
-            List<ShortcutInfo> got = la.getShortcuts(q, e.user);
-            if (got != null) {
-                // the order the app intends, as the system launcher shows them: its built-in
-                // shortcuts first, then the ones it adds as you use it, each by rank
-                List<ShortcutInfo> l = new ArrayList<ShortcutInfo>(got);
-                Collections.sort(l, SHORTCUT_ORDER);
-                for (final ShortcutInfo si : l) {
-                    if (!si.isEnabled() || si.getShortLabel() == null) continue;
-                    if (out.size() >= 4) break;
-                    out.add(new MenuOverlay.Entry(0, String.valueOf(si.getShortLabel()), false, new Runnable() {
-                        @Override
-                        public void run() {
-                            try {
-                                la.startShortcut(si, null, null);
-                            } catch (Exception ex) {
-                                Util.toast(getContext(), "Can’t open shortcut");
-                            }
-                        }
-                    }, true).aside(e.isPrivate ? null : new Runnable() {
-                        @Override
-                        public void run() {
-                            pinToHome(Pins.of(e, si));
-                        }
-                    }, "Add " + si.getShortLabel() + " to Home"));
-                }
+            List<ShortcutInfo> got = LauncherApp.I.apps.launcherApps().getShortcuts(q, e.user);
+            if (got == null) return out;
+            List<ShortcutInfo> l = new ArrayList<ShortcutInfo>(got);
+            Collections.sort(l, SHORTCUT_ORDER);
+            for (ShortcutInfo si : l) {
+                if (!si.isEnabled() || si.getShortLabel() == null) continue;
+                if (out.size() >= 4) break;
+                out.add(si);
             }
         } catch (Exception ignored) {
+        }
+        return out;
+    }
+
+    private List<MenuOverlay.Entry> shortcutEntries(final AppEntry e) {
+        List<MenuOverlay.Entry> out = new ArrayList<MenuOverlay.Entry>();
+        for (final ShortcutInfo si : shortcutsOf(e)) {
+            out.add(new MenuOverlay.Entry(0, String.valueOf(si.getShortLabel()), false, new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        LauncherApp.I.apps.launcherApps().startShortcut(si, null, null);
+                    } catch (Exception ex) {
+                        Util.toast(getContext(), "Can’t open shortcut");
+                    }
+                }
+            }, true).aside(e.isPrivate ? null : new Runnable() {
+                @Override
+                public void run() {
+                    pinToHome(Pins.of(e, si));
+                }
+            }, "Add " + si.getShortLabel() + " to Home"));
         }
         return out;
     }
@@ -1002,9 +1018,10 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                 @Override
                 public void run() {
                     String before = model.snapshot();
+                    HomeItem was = model.findApp(e);
                     model.removeApp(e);
                     syncHome(true);
-                    offerUndo("Removed " + e.label + " from Home", before, null);
+                    offerUndo("Removed " + e.label + " from Home", before, was == null ? null : letGo(was));
                 }
             }));
         }
@@ -1045,6 +1062,28 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                     }).show();
                 }
             }));
+            final View icon = v;
+            if (folder.cover) {
+                es.add(0, new MenuOverlay.Entry(Glyphs.OPEN, "Open Folder", false, new Runnable() {
+                    @Override
+                    public void run() {
+                        openFolder(folder, icon);
+                    }
+                }));
+            }
+            AppEntry lead = firstOf(folder);
+            if (lead != null) {
+                final String name = lead.label;
+                MenuOverlay.Entry way = new MenuOverlay.Entry(Glyphs.ARROWUP, folder.cover ? "Tap Opens the Folder" : "Tap Opens " + name, false, new Runnable() {
+                    @Override
+                    public void run() {
+                        folder.cover = !folder.cover;
+                        model.save();
+                        Util.toast(getContext(), folder.cover ? "Tap for " + name + ", swipe up for the folder" : "Tap opens the folder again");
+                    }
+                });
+                es.add(way);
+            }
             es.add(new MenuOverlay.Entry(Glyphs.CLOSE, "Remove Folder", true, new Runnable() {
                 @Override
                 public void run() {
@@ -1061,6 +1100,19 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                 return;
             }
             es = appEntries(e, v, true, false);
+            final HomeItem icon = it;
+            final AppEntry on = e;
+            AppEntry up = it.up == null ? null : LauncherApp.I.apps.find(it.up);
+            MenuOverlay.Entry way = new MenuOverlay.Entry(Glyphs.ARROWUP, up == null ? "Swipe Up…" : "Swipe Up: " + up.label, false, new Runnable() {
+                @Override
+                public void run() {
+                    chooseSwipe(icon, on);
+                }
+            });
+            // with what is done to the icon, above what takes it away
+            int at = es.size();
+            for (int i = es.size() - 1; i >= 0; i--) if (es.get(i).destructive) at = i;
+            es.add(at, way);
         } else {
             es = null;
         }
@@ -2091,6 +2143,88 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
 
     // ------------------------------------------------------------------ gestures
 
+    private HomeItem upItem;
+
+    /** The icon under a touch that has a swipe of its own, or null. */
+    private HomeItem swiped(float rx, float ry) {
+        int[] loc = new int[2];
+        for (HomeItem it : model.items) {
+            if (it.type == HomeItem.APP ? it.up == null || LauncherApp.I.apps.find(it.up) == null : !it.cover) continue;
+            if (!it.isDock() && it.page != currentModelPage()) continue;
+            View v = views.get(it);
+            if (v == null || !v.isShown()) continue;
+            v.getLocationOnScreen(loc);
+            if (rx >= loc[0] && rx < loc[0] + v.getWidth() && ry >= loc[1] && ry < loc[1] + v.getHeight()) return it;
+        }
+        return null;
+    }
+
+    private void swipeUp(HomeItem it) {
+        View v = views.get(it);
+        if (v == null) return;
+        Util.tick(v);
+        if (it.isFolder()) openFolder(it, v);
+        else {
+            AppEntry e = LauncherApp.I.apps.find(it.up);
+            if (e != null) LauncherApp.I.apps.launch(e, v);
+        }
+    }
+
+    /** The first app in a folder that is still there. */
+    private static AppEntry firstOf(HomeItem folder) {
+        for (HomeItem k : folder.kids) {
+            AppEntry e = LauncherApp.I.apps.find(k);
+            if (e != null) return e;
+        }
+        return null;
+    }
+
+    /** What swiping up on an app's icon does: chosen from the app's own actions or any other app. */
+    private void chooseSwipe(final HomeItem it, final AppEntry app) {
+        final Context c = getContext();
+        Sheet s = new Sheet(c, "Swipe up on " + app.label);
+        AppEntry now = it.up == null ? null : LauncherApp.I.apps.find(it.up);
+        s.row(now == null ? Glyphs.CHECK : 0, "Open the app drawer", "As anywhere else on Home", false, new Runnable() {
+            @Override
+            public void run() {
+                setSwipe(it, null);
+            }
+        });
+        boolean listed = false;
+        for (final ShortcutInfo si : app.sid == null ? shortcutsOf(app) : new ArrayList<ShortcutInfo>()) {
+            final AppEntry e = Pins.of(app, si);
+            boolean is = now != null && it.up.sameApp(e);
+            listed |= is;
+            s.row(is ? Glyphs.CHECK : 0, e.label, null, false, new Runnable() {
+                @Override
+                public void run() {
+                    if (Pins.pin(e)) setSwipe(it, e);
+                    else Util.toast(c, "Make Prism the default home app to use this");
+                }
+            });
+        }
+        s.row(now != null && !listed ? Glyphs.CHECK : 0, "Another app…", now != null && !listed ? now.label : null, false, new Runnable() {
+            @Override
+            public void run() {
+                act.pushPane(new AppPickerPane(c, "Swipe up opens", new AppPickerPane.Picked() {
+                    @Override
+                    public void onPicked(AppEntry e) {
+                        setSwipe(it, e);
+                    }
+                }));
+            }
+        });
+        s.show();
+    }
+
+    private void setSwipe(HomeItem it, AppEntry e) {
+        HomeItem was = it.up;
+        it.up = e == null ? null : HomeItem.forApp(e, 0, 0, 0);
+        model.save();
+        if (was != null) Pins.letGo(java.util.Collections.singletonList(was));
+        if (e != null) Util.toast(getContext(), "Swipe up on it to open " + e.label);
+    }
+
     /** Whether a touch is on something that may want an up or down swipe itself (a widget, a stack). */
     private boolean hitWidget(float rx, float ry) {
         CellLayout l = currentPageLayout();
@@ -2254,7 +2388,10 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
             return true;
         }
         if (vert && !onFeed && !pager.isAnimating() && !downOnWidget) {
-            if (dy < 0) begin(DRAWER_OPEN, rx, ry);
+            if (dy < 0) {
+                upItem = editing ? null : swiped(downX, downY);
+                begin(upItem != null ? ICON_UP : DRAWER_OPEN, rx, ry);
+            }
             else begin(SEARCH_OPEN, rx, ry);
             return true;
         }
@@ -2317,6 +2454,12 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                     case SEARCH_CLOSE:
                         setSearchP(1f - (startY - ry) / travelSearch());
                         break;
+                    case ICON_UP: {
+                        // the icon comes along a little, so it is clear what the swipe is for
+                        View iv = views.get(upItem);
+                        if (iv != null) iv.setTranslationY(-Math.min(Util.dpf(getContext(), 18), Math.max(0, startY - ry) * 0.4f));
+                        break;
+                    }
                     case DRAG:
                         drag.move(rx, ry);
                         break;
@@ -2363,6 +2506,16 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                         float tgt = (searchP + v * 0.12f > 0.5f) ? 1f : 0f;
                         if (tgt == 0f) search.hideKeyboard();
                         searchSpring.start(searchP, tgt, v);
+                        break;
+                    }
+                    case ICON_UP: {
+                        HomeItem it = upItem;
+                        upItem = null;
+                        View iv = views.get(it);
+                        if (iv != null) iv.animate().translationY(0).setDuration(Moon.PRESS_MS).setInterpolator(Moon.FLOAT).start();
+                        // far enough, or a flick; back down again changes its mind
+                        boolean far = downY - ry > Util.dpf(getContext(), 36) && vy <= 0 || vy < -Util.dpf(getContext(), 500);
+                        if (!cancel && far) swipeUp(it);
                         break;
                     }
                     case DRAG:

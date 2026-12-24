@@ -98,7 +98,7 @@ public final class SettingsIndex {
             {"Charging glow", "charging glow plug in"}, {"Drawer wave", "drawer wave animation"}, {"Glyph lift", "glyph lift launch open animation"},
             {"Background blur", "background blur"}, {"Lock screen clock", "lock screen clock cut glass lockscreen numerals"}, {"Haptic feedback", "haptic feedback vibration"},
             {"Error log", "error log crash bug"}, {"Reset Home layout", "reset home layout"},
-            {"Back up…", "backup back up export"}, {"Restore…", "restore import backup"},
+            {"Back up…", "backup back up export"}, {"Weekly backup", "weekly automatic backup auto back up"}, {"Restore…", "restore import backup"},
         };
         for (String[] m : mine) own(m[0], m[1].toLowerCase(Locale.ROOT), Glyphs.SLIDERS);
     }
