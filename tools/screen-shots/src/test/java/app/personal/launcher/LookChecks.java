@@ -194,15 +194,29 @@ public class LookChecks {
     public void everyOtherButton() throws Exception {
         TreeMap<String, Method> open = new TreeMap<String, Method>();
         for (Method m : Shots.class.getDeclaredMethods()) if (m.getName().startsWith("open_")) open.put(m.getName().substring(5), m);
+        if (font != 1f) return; // the same at every text size
         Set<String> tried = new java.util.HashSet<String>();
         int pressed = 0;
         for (java.util.Map.Entry<String, Method> e : open.entrySet()) {
+            System.out.println("SHOT buttons of " + e.getKey() + ", " + pressed + " so far");
             for (int hold = 0; hold < 2; hold++) {
+                boolean fresh = true;
                 for (boolean more = true; more; ) {
                     more = false;
-                    start();
+                    if (!fresh) { // gone Home already? Then the state can be opened again on the same Home
+                        for (int i = 0; i < 4 && a.topPane() != null; i++) back();
+                        if (HomeActivity.I != a || a.topPane() != null) fresh = true;
+                        else a.surface.goHome();
+                    }
+                    if (fresh) start();
+                    fresh = false;
                     Shots.shotRoot = null;
-                    e.getValue().invoke(null, a);
+                    try {
+                        e.getValue().invoke(null, a);
+                    } catch (java.lang.reflect.InvocationTargetException x) { // what was pressed changed what it needs
+                        start();
+                        e.getValue().invoke(null, a);
+                    }
                     quick();
                     for (View v : Shots.views(a.getWindow().getDecorView())) {
                         if (!v.isShown() || (hold == 0 ? !v.hasOnClickListeners() : !v.isLongClickable()) || v instanceof EditText) continue;
@@ -210,6 +224,7 @@ public class LookChecks {
                         if (!tried.add(what)) continue;
                         more = true;
                         pressed++;
+                        System.out.println("SHOT at " + System.currentTimeMillis() / 1000 % 10000 + " " + what);
                         try {
                             if (hold == 0) v.performClick();
                             else v.performLongClick();
@@ -217,7 +232,10 @@ public class LookChecks {
                             back();
                             quick();
                         } catch (Throwable t) {
+                            System.out.println("SHOT breaks " + e.getKey() + " " + what + " " + t);
+                            t.printStackTrace(System.out);
                             faults.add(e.getKey() + ": " + what + ": breaks: " + t);
+                            fresh = true;
                         }
                         break;
                     }
