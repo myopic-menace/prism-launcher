@@ -824,8 +824,7 @@ public class SettingsView extends ListPane {
                                             @Override
                                             public void onText(String t) {
                                                 if (t.length() == 0) return;
-                                                if (!t.startsWith("http")) t = "https://" + t;
-                                                LauncherApp.I.prefs.setCustomEngine(t);
+                                                LauncherApp.I.prefs.setCustomEngine(Util.ensureScheme(t));
                                                 LauncherApp.I.prefs.setEngine("custom");
                                                 value.setText(SearchEngines.displayName(SearchEngines.current()));
                                             }

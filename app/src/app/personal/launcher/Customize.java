@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
+import android.graphics.ImageDecoder;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 
@@ -195,6 +196,21 @@ final class Customize {
         if (spec == null || !spec.startsWith("file:")) return null;
         Bitmap b = BitmapFactory.decodeFile(new File(dir(c), spec.substring(5)).getPath());
         return b == null ? null : new BitmapDrawable(c.getResources(), b);
+    }
+
+    /** A chosen picture, shrunk to a sensible size and the way up its camera held it. Throws if it can't be read. */
+    static Bitmap picture(byte[] file) throws java.io.IOException {
+        ImageDecoder.Source from = ImageDecoder.createSource(java.nio.ByteBuffer.wrap(file));
+        return ImageDecoder.decodeBitmap(from, new ImageDecoder.OnHeaderDecodedListener() {
+            @Override
+            public void onHeaderDecoded(ImageDecoder d, ImageDecoder.ImageInfo info, ImageDecoder.Source s) {
+                d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE); // its pixels are read
+                // by the longest side, so a tall panorama is shrunk too
+                int by = 1, side = Math.max(info.getSize().getWidth(), info.getSize().getHeight());
+                while (side / by > 1024) by *= 2;
+                d.setTargetSampleSize(by);
+            }
+        });
     }
 
     // ------------------------------------------------------------------ backup helpers

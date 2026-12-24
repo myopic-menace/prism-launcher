@@ -1032,7 +1032,7 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
                     for (int i = 0; i < n; i++) nm.append(i > 0 ? " " : "").append(words[i]);
                     List<String[]> found = queryContacts(nm.toString().toLowerCase(Locale.ROOT));
                     if (!found.isEmpty()) {
-                        hits = found;
+                        hits = closest(found, nm.toString());
                         StringBuilder rest = new StringBuilder();
                         for (int i = n; i < words.length; i++) rest.append(rest.length() > 0 ? " " : "").append(words[i]);
                         msg = rest.toString();
@@ -1133,6 +1133,25 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
     }
 
     // ---------------------------------------------------------------- providers
+
+    /**
+     * The people whose name fits best first, as Enter calls the first one: the whole name, then the first name,
+     * then another whole word of it, then the start of a word. Within each the order stays.
+     */
+    static List<String[]> closest(List<String[]> hits, String typed) {
+        List<String[]> out = new ArrayList<String[]>();
+        String q = AppEntry.fold(typed.trim());
+        for (int rank = 0; rank < 4; rank++) {
+            for (String[] h : hits) if (rank(h[2] == null ? "" : AppEntry.fold(h[2].trim()), q) == rank) out.add(h);
+        }
+        return out;
+    }
+
+    private static int rank(String name, String q) {
+        if (name.equals(q)) return 0;
+        if (name.startsWith(q + " ")) return 1;
+        return (" " + name + " ").contains(" " + q + " ") ? 2 : 3;
+    }
 
     private List<String[]> queryContacts(String q) {
         List<String[]> out = new ArrayList<String[]>();

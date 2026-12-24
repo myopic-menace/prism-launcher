@@ -21,6 +21,9 @@ public final class HtmlBlocks {
         public int depth;          // quote / list nesting
     }
 
+    /** Past this many blocks, paragraphs that follow each other share one; past the most, the rest is left out. */
+    private static final int MANY = 500, MOST = 3000, LONGEST = 4000;
+
     private static final Pattern STRIP = Pattern.compile("<(script|style|noscript|svg|template|head)\\b.*?</\\1>",
             Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
     private static final Pattern TOKEN = Pattern.compile("<!--.*?-->|<(/?)([a-zA-Z][a-zA-Z0-9]*)\\b([^>]*)>", Pattern.DOTALL);
@@ -39,7 +42,27 @@ public final class HtmlBlocks {
         Matcher m = p.matcher(attrs);
         if (!m.find()) return null;
         String v = m.group(1) != null ? m.group(1) : (m.group(2) != null ? m.group(2) : m.group(3));
-        return v == null ? null : v.replace("&amp;", "&").trim();
+        return v == null ? null : unescape(v).trim();
+    }
+
+    private static final Pattern ENTITY = Pattern.compile("&(?:#(\\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-zA-Z][a-zA-Z0-9]*));");
+
+    /** Characters written as "&amp;amp;", "&amp;#038;" or "&amp;rsquo;", as themselves; anything unknown stays as it is. */
+    static String unescape(String v) {
+        if (v.indexOf('&') < 0) return v;
+        Matcher m = ENTITY.matcher(v);
+        StringBuffer sb = new StringBuffer(v.length());
+        while (m.find()) {
+            String c = null;
+            if (m.group(3) != null) {
+                c = HtmlNames.character(m.group(3));
+            } else {
+                int n = m.group(1) != null ? Integer.parseInt(m.group(1)) : Integer.parseInt(m.group(2), 16);
+                if (n > 0 && Character.isValidCodePoint(n)) c = new String(Character.toChars(n));
+            }
+            m.appendReplacement(sb, Matcher.quoteReplacement(c == null ? m.group() : c));
+        }
+        return m.appendTail(sb).toString();
     }
 
     private static String bestSrcset(String srcset) {
@@ -112,7 +135,7 @@ public final class HtmlBlocks {
                     String href = attr(attrs, "href");
                     if (href != null && !href.toLowerCase(Locale.ROOT).startsWith("javascript:")
                             && !href.startsWith("#")) {
-                        buf.append("<a href=\"").append(FeedFetcher.resolve(base, href).replace("\"", "%22")).append("\">");
+                        buf.append("<a href=\"").append(link(base, href)).append("\">");
                     } else {
                         buf.append("<a>");
                     }
@@ -163,7 +186,7 @@ public final class HtmlBlocks {
                 if (yt.find()) {
                     b.html = "<a href=\"https://www.youtube.com/watch?v=" + yt.group(1) + "\">\u25B6 Watch on YouTube</a>";
                 } else {
-                    b.html = "<a href=\"" + src + "\">Open embedded content</a>";
+                    b.html = "<a href=\"" + link(null, src) + "\">Open embedded content</a>";
                 }
                 out.add(b);
             } else if (tag.equals("hr")) {
@@ -209,11 +232,20 @@ public final class HtmlBlocks {
                 flush(out, buf, headLevel, quoteDepth, inPre, inLi, liMarker, lists.size());
             }
             // unknown / presentational tags are dropped
-            if (out.size() > 500) break;
+            if (out.size() > MOST) {
+                last = html.length();
+                buf.setLength(0);
+                break;
+            }
         }
         if (last < html.length()) buf.append(html.substring(last));
         flush(out, buf, headLevel, quoteDepth, inPre, inLi, liMarker, lists.size());
         return out;
+    }
+
+    /** An address ready to stand in an href. */
+    private static String link(String base, String href) {
+        return (base == null ? href : FeedFetcher.resolve(base, href)).replace("&", "&amp;").replace("\"", "%22").replace("<", "%3C").replace(">", "%3E");
     }
 
     private static int number(String v, int otherwise) {
@@ -341,6 +373,11 @@ public final class HtmlBlocks {
             b.depth = listDepth;
         } else {
             b.type = P;
+            Block prev = out.size() > MANY ? out.get(out.size() - 1) : null;
+            if (prev != null && prev.type == P && prev.html.length() < LONGEST) {
+                prev.html += "<br><br>" + b.html;
+                return;
+            }
         }
         out.add(b);
     }

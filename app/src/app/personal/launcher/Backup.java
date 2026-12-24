@@ -14,6 +14,9 @@ import java.util.Set;
 final class Backup {
     private Backup() {}
 
+    /** The settings Home's layout can't be read without. */
+    private static final String[] GRID = {"home_cols", "home_rows", "home_grid", "clock_header", "clock_card_50", "hdr_migrated"};
+
     static JSONObject build(Context c) throws Exception {
         JSONObject root = new JSONObject();
         root.put("app", "prism");
@@ -104,6 +107,9 @@ final class Backup {
         // the live Home must not write its old layout over the restored one before the reload
         HomeModel.frozen = true;
         android.content.SharedPreferences.Editor ed = LauncherApp.I.prefs.edit();
+        // a layout belongs to the grid it was arranged on: what the backup leaves out was at its default then,
+        // and this phone's own value would put icons outside the grid
+        if (prefs.has("home_json")) for (String k : GRID) if (!prefs.has(k)) ed.remove(k);
         Iterator<String> it = prefs.keys();
         while (it.hasNext()) {
             String k = it.next();

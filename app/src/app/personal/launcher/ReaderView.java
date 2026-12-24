@@ -369,8 +369,15 @@ public class ReaderView extends Pane {
                         public void run() {
                             fetching = false;
                             if (destroyed) return;
-                            if (better) prepared = prep;
-                            fullBtn.setContentDescription("Full article shown");
+                            if (better) {
+                                prepared = prep;
+                                fullBtn.setContentDescription("Full article shown");
+                            } else {
+                                // the page had nothing to add: don't say it is shown
+                                fullLoaded = false;
+                                fullBtn.setColor(accent());
+                                if (manual) Util.toast(getContext(), "The page has no more than this");
+                            }
                             render();
                         }
                     });

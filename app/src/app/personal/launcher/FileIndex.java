@@ -96,14 +96,17 @@ public final class FileIndex {
                 do {
                     again = false;
                     List<Doc> out = new ArrayList<Doc>();
-                    try {
-                        for (String r : roots()) crawl(app.getContentResolver(), Uri.parse(r), out);
-                    } catch (Exception ignored) {
+                    for (String r : roots()) {
+                        try {
+                            crawl(app.getContentResolver(), Uri.parse(r), out);
+                        } catch (Exception ignored) { // this folder is gone; the others still count
+                        }
                     }
                     docs = out;
                     builtAt = System.currentTimeMillis();
                 } while (again);
                 building = false;
+                if (again) rebuild(app); // asked for just as this one ended
             }
         });
     }
