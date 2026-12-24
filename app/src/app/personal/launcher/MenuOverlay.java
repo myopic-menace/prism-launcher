@@ -20,13 +20,24 @@ public class MenuOverlay extends FrameLayout {
         public final boolean destructive;
         public final Runnable action;
         public final boolean plain; // no trailing glyph (e.g. shortcut rows)
-        /** A second thing the row can do, from a plus at its end (null: none), and what it says to a screen reader. */
+        /** A quieter second line (null: none). */
+        String sub;
+        /** A second thing the row can do, from a glyph at its end (null: none), and what it says to a screen reader. */
         Runnable aside;
         String asideSays;
+        int asideGlyph;
+        /** The second thing takes only this row away, and the menu stays. */
+        boolean asideStays;
 
         Entry aside(Runnable r, String says) {
+            return aside(r, says, Glyphs.PLUS, false);
+        }
+
+        Entry aside(Runnable r, String says, int glyph, boolean stays) {
             aside = r;
             asideSays = says;
+            asideGlyph = glyph;
+            asideStays = stays;
             return this;
         }
 
@@ -47,7 +58,10 @@ public class MenuOverlay extends FrameLayout {
         void onDismiss();
     }
 
-    private final LinearLayout card;
+    private final FrameLayout card;
+    private final LinearLayout list;
+    /** Opened above the icon: the card's foot stays put when a row goes. */
+    private final boolean above;
     private final Dismiss dismissCb;
     private boolean gone;
     private final float pivotX, pivotY;
@@ -61,25 +75,39 @@ public class MenuOverlay extends FrameLayout {
         final Pal pal = HomeActivity.I.pal;
         dismissCb = d;
         setClickable(true);
-        card = new LinearLayout(c);
-        card.setOrientation(LinearLayout.VERTICAL);
+        card = new FrameLayout(c);
+        list = new LinearLayout(c);
+        list.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(new GlassDrawable(Aurora.SHEET_FILL, Aurora.EDGE, Util.dpf(c, 1f), Util.dpf(c, Aurora.R_CARD))
                         .moonglass().frosted());
         // wide and tall enough for its longest label at the phone's text size
         int rowH = Util.dp(c, 48);
         float widest = 0;
-        List<View> rows = new ArrayList<View>();
+        List<LinearLayout> rows = new ArrayList<LinearLayout>();
+        int[] tall = new int[entries.size()];
         for (int i = 0; i < entries.size(); i++) {
             final Entry e = entries.get(i);
-            if (i > 0) card.addView(Rows.divider(c, pal, 18, 18));
-            LinearLayout row = new LinearLayout(c);
+            if (i > 0) list.addView(Rows.divider(c, pal, 18, 18));
+            final LinearLayout row = new LinearLayout(c);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(Util.dp(c, 18), 0, Util.dp(c, 18), 0);
-            TextView t = Ui.ellipsized(c, e.label, 16f, e.destructive ? pal.danger : pal.text, null, 1);
-            widest = Math.max(widest, t.getPaint().measureText(e.label) + (e.aside != null ? Util.dp(c, 40) : e.plain || e.glyph == 0 ? 0 : Util.dp(c, 36)));
-            rowH = Math.max(rowH, t.getLineHeight() + Util.dp(c, 18));
-            row.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+            TextView t = Ui.ellipsized(c, e.label, 16f, e.destructive ? pal.danger : pal.text, e.sub != null ? Ui.medium() : null, 1);
+            float text = t.getPaint().measureText(e.label);
+            if (e.sub != null) {
+                LinearLayout two = new LinearLayout(c);
+                two.setOrientation(LinearLayout.VERTICAL);
+                two.addView(t);
+                TextView u = Ui.ellipsized(c, e.sub, 14f, pal.text2, null, 1);
+                two.addView(u);
+                text = Math.max(text, u.getPaint().measureText(e.sub));
+                tall[i] = Math.max(Util.dp(c, 60), t.getLineHeight() + u.getLineHeight() + Util.dp(c, 18));
+                row.addView(two, new LinearLayout.LayoutParams(0, -2, 1f));
+            } else {
+                rowH = Math.max(rowH, t.getLineHeight() + Util.dp(c, 18));
+                row.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+            }
+            widest = Math.max(widest, text + (e.aside != null ? Util.dp(c, 40) : e.plain || e.glyph == 0 ? 0 : Util.dp(c, 36)));
             if (!e.plain && e.glyph != 0) {
                 Ui.IconButton g = new Ui.IconButton(c, e.glyph, e.destructive ? pal.danger : pal.text, 20f);
                 g.setClickable(false);
@@ -88,20 +116,21 @@ public class MenuOverlay extends FrameLayout {
                 row.addView(g, glp);
             }
             if (e.aside != null) {
-                Ui.IconButton plus = new Ui.IconButton(c, Glyphs.PLUS, pal.text2, 20f);
-                plus.setContentDescription(e.asideSays);
-                plus.setOnClickListener(new OnClickListener() {
+                Ui.IconButton more = new Ui.IconButton(c, e.asideGlyph, pal.text2, 20f);
+                more.setContentDescription(e.asideSays);
+                more.setOnClickListener(new OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        if (gone) return;
+                        if (gone || row.getVisibility() != VISIBLE) return;
                         Util.tick(v);
-                        hide(true);
+                        if (e.asideStays) takeAway(row);
+                        else hide(true);
                         e.aside.run();
                     }
                 });
-                // a finger's width, reaching to the menu's edge; the plus lines up with the glyphs below it
+                // a finger's width, reaching to the menu's edge; it lines up with the glyphs below it
                 row.setPadding(Util.dp(c, 18), 0, Util.dp(c, 6), 0);
-                row.addView(plus, new LinearLayout.LayoutParams(Util.dp(c, 48), -1));
+                row.addView(more, new LinearLayout.LayoutParams(Util.dp(c, 48), -1));
             }
             row.setClickable(true);
             Rows.dim(row);
@@ -113,24 +142,34 @@ public class MenuOverlay extends FrameLayout {
                     if (e.action != null) e.action.run();
                 }
             });
-            card.addView(row);
+            list.addView(row);
             rows.add(row);
         }
-        for (View r : rows) r.setLayoutParams(new LinearLayout.LayoutParams(-1, rowH));
+        for (int i = 0; i < rows.size(); i++) {
+            rows.get(i).setLayoutParams(new LinearLayout.LayoutParams(-1, tall[i] > 0 ? tall[i] : rowH));
+        }
         int cardW = Math.max(Util.dp(c, 238), Math.min((int) Math.ceil(widest) + Util.dp(c, 38),
                 c.getResources().getDisplayMetrics().widthPixels - Util.dp(c, 28)));
-        // the lines between the rows take room too, or the last row is cut short
-        int cardH = rowH * entries.size() + Util.dp(c, 1f) * Math.max(0, entries.size() - 1);
         int screenW = c.getResources().getDisplayMetrics().widthPixels;
         int screenH = c.getResources().getDisplayMetrics().heightPixels;
         int margin = Util.dp(c, 14);
         int gap = Util.dp(c, 10);
+        // a long menu at a large text size scrolls instead of running off the screen
+        int top = HomeActivity.I.insetTop + margin;
+        list.measure(MeasureSpec.makeMeasureSpec(cardW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+        int cardH = Math.min(list.getMeasuredHeight(), screenH - top - HomeActivity.I.insetBottom - margin);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(c);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setOverScrollMode(OVER_SCROLL_NEVER);
+        scroll.addView(list, new FrameLayout.LayoutParams(-1, -2));
+        card.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
         int x = anchor.centerX() - cardW / 2;
         x = Util.clampi(x, margin, screenW - cardW - margin);
         int y;
         boolean below = anchor.bottom + gap + cardH + HomeActivity.I.insetBottom < screenH;
         if (below) y = anchor.bottom + gap;
-        else y = Math.max(HomeActivity.I.insetTop + margin, anchor.top - gap - cardH);
+        else y = Math.max(top, anchor.top - gap - cardH);
+        above = !below;
         LayoutParams lp = new LayoutParams(cardW, cardH);
         lp.leftMargin = x;
         lp.topMargin = y;
@@ -146,6 +185,25 @@ public class MenuOverlay extends FrameLayout {
         card.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(Moon.PRESS_MS)
                 .setInterpolator(Moon.FLOAT).start();
         animate().setDuration(0);
+    }
+
+    /** One row goes and the rest close up; the menu goes with its last row. */
+    private void takeAway(View row) {
+        int at = list.indexOfChild(row), full = list.getHeight();
+        View line = list.getChildAt(at == 0 ? 1 : at - 1);
+        if (line == null) {
+            hide(true);
+            return;
+        }
+        int off = row.getHeight() + line.getHeight();
+        row.setVisibility(GONE);
+        list.removeView(line);
+        list.removeView(row);
+        LayoutParams lp = (LayoutParams) card.getLayoutParams();
+        int h = Math.min(lp.height, full - off);
+        if (above) lp.topMargin += lp.height - h;
+        lp.height = h;
+        card.setLayoutParams(lp);
     }
 
     @Override

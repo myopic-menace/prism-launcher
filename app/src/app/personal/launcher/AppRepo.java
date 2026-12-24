@@ -494,6 +494,7 @@ public final class AppRepo {
         try {
             if (e.sid != null) la.startShortcut(e.pkg, e.sid, bounds, opts, e.user);
             else la.startMainActivity(e.cn, e.user, bounds, opts);
+            LikelyApps.opened(e);
         } catch (Exception ex) {
             if (e.sid != null && Pins.allowed(la)) {
                 Util.toast(ctx, e.origLabel + " is no longer offered by its app. Hold the icon to remove it");

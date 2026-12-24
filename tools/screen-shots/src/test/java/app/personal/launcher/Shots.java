@@ -597,6 +597,32 @@ public class Shots {
         fillHome(a);
         later(a, new Runnable() { public void run() { HomeItem f = first(a, HomeItem.APP); a.surface.onItemLongPress(a.surface.viewOf(f), f); } });
     }
+    /** Search before anything is typed, once Prism has seen some use. */
+    static void open_likely(final HomeActivity a) {
+        fillHome(a);
+        int n = 0;
+        for (AppEntry e : LauncherApp.I.apps.all()) if (n++ % 3 == 0) LauncherApp.I.apps.launch(e, null);
+        later(a, new Runnable() { public void run() { a.surface.openSearch(); } });
+    }
+    /** An icon's menu with what is waiting, and an action of the app's that can go on Home. */
+    static void open_peek(final HomeActivity a) {
+        fillHome(a);
+        later(a, new Runnable() { public void run() {
+            HomeItem f = first(a, HomeItem.APP);
+            View v = a.surface.viewOf(f);
+            java.util.List<MenuOverlay.Entry> es = new java.util.ArrayList<MenuOverlay.Entry>();
+            Runnable none = new Runnable() { public void run() { } };
+            String[][] said = {{"Sam", "Running late, see you at six"}, {"Hiking group", "Lee: the upper trail is open again"}};
+            for (String[] s : said) {
+                MenuOverlay.Entry e = new MenuOverlay.Entry(0, s[0], false, none).aside(none, "Clear " + s[0], Glyphs.CLOSE, true);
+                e.sub = s[1];
+                es.add(e);
+            }
+            es.add(new MenuOverlay.Entry(0, "New message", false, none, true).aside(none, "Add New message to Home"));
+            es.addAll(a.surface.appEntries(((AppIconView) v).entry, v, true, false));
+            a.surface.showMenu(v, es);
+        } });
+    }
     static void open_stackmenu(final HomeActivity a) {
         fillHome(a);
         later(a, new Runnable() { public void run() { HomeItem f = first(a, HomeItem.STACK); a.surface.onItemLongPress(a.surface.viewOf(f), f); } });

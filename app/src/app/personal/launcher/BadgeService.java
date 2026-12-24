@@ -11,7 +11,8 @@ import java.util.Map;
 
 /**
  * Reads which apps have notifications waiting so their icons can show a badge. Only counts are
- * kept, in memory; notification content is never read or stored. The same access lets the Music
+ * kept, in memory; what notifications say is never stored, and only read, once you have turned that on,
+ * while an icon's menu shows it ({@link Peek}). The same access lets the Music
  * widget ({@link MusicCard}) see the phone's media players: what is playing, and its controls.
  *
  * All notifications are read once, when Android connects this service. After that each one is added
@@ -23,7 +24,11 @@ public class BadgeService extends NotificationListenerService {
         String badge;
         int count;
         boolean allowed;
+        long posted;
     }
+
+    /** The service while Android has it connected. Main thread. */
+    static BadgeService connected;
 
     private final java.util.concurrent.ExecutorService worker = java.util.concurrent.Executors.newSingleThreadExecutor();
     /** By notification key. Main thread, where Android calls this service. */
@@ -59,6 +64,7 @@ public class BadgeService extends NotificationListenerService {
     @Override
     public void onDestroy() {
         reading++;
+        if (connected == this) connected = null;
         LauncherApp.I.main.removeCallbacks(show);
         worker.shutdownNow();
         super.onDestroy();
@@ -67,6 +73,7 @@ public class BadgeService extends NotificationListenerService {
     @Override
     public void onListenerConnected() {
         final int mine = ++reading;
+        connected = this;
         meanwhile = new HashMap<String, Waiting>();
         try {
             worker.execute(new Runnable() {
@@ -83,6 +90,7 @@ public class BadgeService extends NotificationListenerService {
     @Override
     public void onListenerDisconnected() {
         reading++;
+        if (connected == this) connected = null;
         meanwhile = null;
         waiting.clear();
         LauncherApp.I.main.removeCallbacks(show);
@@ -125,6 +133,7 @@ public class BadgeService extends NotificationListenerService {
     private void put(String key, Waiting w) {
         if (meanwhile != null) meanwhile.put(key, w);
         Waiting old = w == null ? waiting.remove(key) : waiting.put(key, w);
+        // an update with the same number was put in place above, and shows nothing new
         if (w == null ? old == null : old != null && old.count == w.count && old.allowed == w.allowed) return;
         schedule();
     }
@@ -144,8 +153,33 @@ public class BadgeService extends NotificationListenerService {
         Waiting w = new Waiting();
         w.badge = Badges.keyFor(sbn.getPackageName(), serial(sbn.getUser()));
         w.count = n.number > 0 ? n.number : 1;
+        w.posted = sbn.getPostTime();
         w.allowed = allowed(sbn.getKey(), ranking);
         return w;
+    }
+
+    /** An app's newest waiting notifications, asked of Android now. */
+    java.util.List<StatusBarNotification> newest(String badge, int most) {
+        java.util.List<String> keys = new java.util.ArrayList<String>();
+        for (Map.Entry<String, Waiting> e : waiting.entrySet()) {
+            if (e.getValue().allowed && badge.equals(e.getValue().badge)) keys.add(e.getKey());
+        }
+        java.util.Collections.sort(keys, new java.util.Comparator<String>() {
+            @Override
+            public int compare(String a, String b) {
+                return Long.compare(waiting.get(b).posted, waiting.get(a).posted);
+            }
+        });
+        java.util.List<StatusBarNotification> out = new java.util.ArrayList<StatusBarNotification>();
+        if (keys.isEmpty()) return out;
+        if (keys.size() > most) keys = keys.subList(0, most);
+        try {
+            StatusBarNotification[] got = getActiveNotifications(keys.toArray(new String[0]));
+            // in the order asked for, whatever order they come in
+            for (String k : keys) for (StatusBarNotification n : got) if (n != null && k.equals(n.getKey())) out.add(n);
+        } catch (Exception ignored) {
+        }
+        return out;
     }
 
     private long serial(UserHandle u) {

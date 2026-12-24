@@ -24,6 +24,9 @@ java -cp "$OUT/dates" DatesTest | tail -1
 # what the reader keeps of a page, links in shared text, typed addresses and phone numbers
 javac -nowarn -encoding UTF-8 -cp "$OUT/classes:$AJ" -d "$OUT/reading" "$ROOT/tests/ReadingTest.java"
 java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp "$OUT/reading:$OUT/classes:$AJ" app.personal.launcher.ReadingTest
+# which apps search suggests
+javac -nowarn -d "$OUT/likely" "$APP/src/app/personal/launcher/Likely.java" "$ROOT/tests/LikelyTest.java"
+java -cp "$OUT/likely" app.personal.launcher.LikelyTest | tail -20
 jar cf "$OUT/classes.jar" -C "$OUT/classes" .
 java -cp "$TC/bt/common/framework/dx.jar" com.android.dx.command.Main --dex --min-sdk-version=36 --output="$OUT/classes.dex" "$OUT/classes.jar"
 python3 -I "$APP/tools/mkres.py" "$APP/res" "$OUT/resout"

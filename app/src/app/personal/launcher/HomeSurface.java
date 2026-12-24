@@ -930,7 +930,14 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
     List<MenuOverlay.Entry> appEntries(final AppEntry e, final View anchor, final boolean fromHome, final boolean fromDrawer) {
         final AppRepo repo = LauncherApp.I.apps;
         if (e.sid != null) return pinEntries(e, anchor);
-        List<MenuOverlay.Entry> es = new ArrayList<MenuOverlay.Entry>(shortcutEntries(e));
+        List<MenuOverlay.Entry> es = Peek.entries(this, e, new Runnable() {
+            @Override
+            public void run() {
+                // turned on just now: the same menu again, with what is waiting in it
+                showMenu(anchor, appEntries(e, anchor, fromHome, fromDrawer));
+            }
+        });
+        es.addAll(shortcutEntries(e));
         if (e.isPrivate) {
             // private space apps live only in the drawer's Private section: info and uninstall,
             // nothing that would pin, rename or remember them outside the space
