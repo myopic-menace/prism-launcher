@@ -45,7 +45,7 @@ final class Commands {
 
     private static final Pattern TIMER_A = Pattern.compile("^(?:set (?:a )?|start (?:a )?)?timer(?: for)? (.+)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern BARE_TIMER = Pattern.compile("^(?:set (?:a )?|start (?:a )?)?timers?$", Pattern.CASE_INSENSITIVE);
-    private static final Pattern TIMER_B = Pattern.compile("^(.+?) timer$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern TIMER_B = Pattern.compile("^(?:(?:set|start) )?(.+?) timer$", Pattern.CASE_INSENSITIVE);
     private static final Pattern PART = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)?(?![a-z])");
     private static final Pattern ALARM = Pattern.compile("^(?:set (?:an )?)?alarm(?: for| at)? (.+)$|^wake me(?: up)?(?: at)? (.+)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern TIME = Pattern.compile("^(\\d{1,2})(?:[:.](\\d{2}))?\\s*(a\\.?m\\.?|p\\.?m\\.?|a|p)?$");
@@ -68,9 +68,21 @@ final class Commands {
         return NUMBER.matcher(first).matches() ? first : null;
     }
 
-    /** Seconds in "10 min", "1h 30m", "90s", "5" (minutes), or -1. */
+    private static final Pattern HALF_HOUR = Pattern.compile("^(?:an? )?half(?: an?)?[ -]hour$");
+    private static final Pattern AND_A_HALF = Pattern.compile("^(an?|one|\\d+)(?: (hour|minute))? and a half(?: (hour|minute)s?)?$");
+    private static final Pattern ONE = Pattern.compile("^(?:(?:an?|one) )?(hour|minute)\\b");
+
+    /** Seconds in "10 min", "1h 30m", "90s", "5" (minutes), "an hour", "half an hour", or -1. */
     static int duration(String s) {
-        s = s.trim().replace(" and ", " ");
+        s = s.trim();
+        if (HALF_HOUR.matcher(s).matches()) return 30 * 60;
+        Matcher w = AND_A_HALF.matcher(s);
+        if (w.find() && (w.group(2) == null) != (w.group(3) == null)) {
+            s = (Character.isDigit(s.charAt(0)) ? w.group(1) : "1") + ".5 " + (w.group(2) != null ? w.group(2) : w.group(3));
+        }
+        s = ONE.matcher(s).replaceFirst("1 $1");
+        s = s.replaceFirst("^an? (?=\\d)", ""); // "set a 10 minute timer"
+        s = s.replace(" and ", " ");
         if (s.length() == 0) return -1;
         Matcher m = PART.matcher(s);
         long total = 0; // long, so an absurd length can't wrap round into a valid one
@@ -100,7 +112,7 @@ final class Commands {
 
     /** {hour, minute} for "6:30", "6:30pm", "7 am", "18:45"; plain "6" means the next 6 o'clock. */
     static int[] time(String s) {
-        Matcher m = TIME.matcher(s.trim().toLowerCase(Locale.ROOT).replace("o'clock", "").trim());
+        Matcher m = TIME.matcher(Moments.plain(s));
         if (!m.find()) return null;
         int h = Integer.parseInt(m.group(1));
         int min = m.group(2) == null ? 0 : Integer.parseInt(m.group(2));
@@ -128,8 +140,14 @@ final class Commands {
         return android.text.format.DateFormat.getTimeFormat(LauncherApp.I).format(c.getTime());
     }
 
+    /** "Start a 10 minute timer", "Start an 8 minute timer". */
+    static String timerTitle(int secs) {
+        String d = describe(secs).replace("hours", "hour").replace("minutes", "minute").replace("seconds", "second");
+        return (d.startsWith("8") || d.startsWith("11 ") || d.startsWith("18 ") ? "Start an " : "Start a ") + d + " timer";
+    }
+
     private static Command timerCommand(final HomeActivity act, final int secs) {
-        return new Command(Glyphs.TIMER, "Start a " + describe(secs) + " timer", "Clock", new Runnable() {
+        return new Command(Glyphs.TIMER, timerTitle(secs), "Clock", new Runnable() {
             @Override
             public void run() {
                 Intent i = new Intent(AlarmClock.ACTION_SET_TIMER)
@@ -149,15 +167,16 @@ final class Commands {
         if (q.length() < 3 || act == null) return out;
 
         Matcher m = TIMER_A.matcher(q);
-        String dur = m.find() ? m.group(1) : null;
-        if (dur == null) {
+        boolean bare = BARE_TIMER.matcher(q).matches();
+        String dur = !bare && m.find() ? m.group(1) : null;
+        if (dur == null && !bare) {
             m = TIMER_B.matcher(q);
             if (m.find()) dur = m.group(1);
         }
         if (dur != null) {
             final int secs = duration(dur.toLowerCase(Locale.ROOT));
             if (secs > 0) out.add(timerCommand(act, secs));
-        } else if (BARE_TIMER.matcher(q).matches()) {
+        } else if (bare) {
             // just "timer": offer the usual lengths
             int[] mins = {15, 30, 45, 60};
             for (int mn : mins) out.add(timerCommand(act, mn * 60));
@@ -166,9 +185,21 @@ final class Commands {
         m = ALARM.matcher(q);
         if (m.find()) {
             String t = m.group(1) != null ? m.group(1) : m.group(2);
-            final int[] hm = t == null ? null : time(t);
-            if (hm != null) {
-                final String when = clock(hm[0], hm[1]);
+            int[] at = t == null ? null : time(t);
+            String day = "";
+            if (at == null && t != null) {
+                // "7 tomorrow": the Clock takes no day, so only when its next ring is that one
+                Calendar now = Calendar.getInstance(), c = Moments.alarm(t, now);
+                if (c != null && Moments.rings(c, now)) {
+                    at = new int[]{c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE)};
+                    if (!Moments.sameDay(c, now)) day = " tomorrow";
+                } else if (c != null && c.after(now)) {
+                    out.add(Answers.event("Alarm", c)); // further off: the calendar can hold it
+                }
+            }
+            if (at != null) {
+                final int[] hm = at;
+                final String when = clock(hm[0], hm[1]) + day;
                 out.add(new Command(Glyphs.CLOCK, "Set an alarm for " + when, "Clock", new Runnable() {
                     @Override
                     public void run() {

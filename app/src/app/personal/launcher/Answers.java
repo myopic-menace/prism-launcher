@@ -54,12 +54,15 @@ final class Answers {
         if ((c = split(plain)) != null) out.add(c);
         if ((c = percent(plain)) != null) out.add(c);
         if ((c = random(ql)) != null) out.add(c);
-        if ((c = event(q)) != null) out.add(c);
+        if (!CLOCKED.matcher(ql).find() && (c = event(q)) != null) out.add(c);
     }
 
     private static boolean start(Intent i) {
         return Commands.start(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
+
+    /** Reminders and alarms, which find their own day and time. */
+    private static final Pattern CLOCKED = Pattern.compile("^(?:remind me|wake me|(?:set (?:an )?)?alarm)\\b");
 
     private static Runnable opener(final Intent i) {
         return new Runnable() {
@@ -110,14 +113,13 @@ final class Answers {
 
     // ------------------------------------------------------------------ reminders
 
-    // the label is greedy, so "stop by the store at 5" splits at the last " at"
-    private static final Pattern REMIND_AT = Pattern.compile("^remind me (?:to )?(.+) (?:at|by) (.+)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern REMIND_IN = Pattern.compile("^remind me (?:to )?(.+) in (.+)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern REMIND_IN_FIRST = Pattern.compile("^remind me in (.+?) to (.+)$", Pattern.CASE_INSENSITIVE);
 
     /**
      * "remind me to call mom at 6": an alarm labelled with what to do. "remind me to stretch in
-     * 20 minutes": a labelled timer. Both go to your Clock app, so they ring even offline.
+     * 20 minutes": a labelled timer. Both go to your Clock app, so they ring even offline. One for a
+     * later day than the Clock can take becomes a calendar event.
      */
     static Commands.Command reminder(String q, final HomeActivity act) {
         if (!q.toLowerCase(Locale.ROOT).startsWith("remind me")) return null;
@@ -151,27 +153,28 @@ final class Answers {
                 });
             }
         }
-        m = REMIND_AT.matcher(q);
-        if (m.find()) {
-            final int[] hm = Commands.time(m.group(2));
-            if (hm != null) {
-                final String label = cap(m.group(1));
-                final String when = Commands.clock(hm[0], hm[1]);
-                return new Commands.Command(Glyphs.BELL, "Remind me at " + when + ": " + label, "An alarm with that label · Clock",
-                        new Runnable() {
-                            @Override
-                            public void run() {
-                                Intent i = new Intent(AlarmClock.ACTION_SET_ALARM)
-                                        .putExtra(AlarmClock.EXTRA_HOUR, hm[0])
-                                        .putExtra(AlarmClock.EXTRA_MINUTES, hm[1])
-                                        .putExtra(AlarmClock.EXTRA_MESSAGE, label)
-                                        .putExtra(AlarmClock.EXTRA_SKIP_UI, true);
-                                if (start(i)) act.toast("Reminder set for " + when, null, null, null);
-                            }
-                        });
-            }
-        }
-        return null;
+        final Calendar now = Calendar.getInstance();
+        Moments.Reminder r = Moments.reminder(q.substring("remind me".length()), now);
+        if (r == null) return null;
+        final String label = cap(r.what);
+        // the Clock takes no day: when its next ring isn't the one meant, the calendar holds the reminder
+        if (r.at != null && !Moments.rings(r.at, now)) return event(label, r.at);
+        final int[] hm = r.at == null ? Commands.time(r.time) : new int[]{r.at.get(Calendar.HOUR_OF_DAY), r.at.get(Calendar.MINUTE)};
+        if (hm == null) return null;
+        final String when = Commands.clock(hm[0], hm[1]);
+        final String day = r.at != null && !Moments.sameDay(r.at, now) ? "tomorrow " : "";
+        return new Commands.Command(Glyphs.BELL, "Remind me " + day + "at " + when + ": " + label, "An alarm with that label · Clock",
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        Intent i = new Intent(AlarmClock.ACTION_SET_ALARM)
+                                .putExtra(AlarmClock.EXTRA_HOUR, hm[0])
+                                .putExtra(AlarmClock.EXTRA_MINUTES, hm[1])
+                                .putExtra(AlarmClock.EXTRA_MESSAGE, label)
+                                .putExtra(AlarmClock.EXTRA_SKIP_UI, true);
+                        if (start(i)) act.toast("Reminder set for " + (day.length() > 0 ? "tomorrow at " : "") + when, null, null, null);
+                    }
+                });
     }
 
     private static String cap(String s) {
@@ -508,6 +511,11 @@ final class Answers {
         day.set(Calendar.MILLISECOND, 0);
         // a weekday whose time has gone by today means next week's
         if (WEEKDAY.matcher(m.group(2)).matches() && day.getTimeInMillis() < System.currentTimeMillis()) day.add(Calendar.DAY_OF_MONTH, 7);
+        return event(title, day);
+    }
+
+    /** A new event at that moment, filled in and ready to save. */
+    static Commands.Command event(final String title, Calendar day) {
         final long begin = day.getTimeInMillis();
         String when = new SimpleDateFormat(day.get(Calendar.YEAR) == Calendar.getInstance().get(Calendar.YEAR) ? "EEE MMM d" : "EEE MMM d, yyyy", Locale.getDefault()).format(day.getTime()) + ", "
                 + android.text.format.DateFormat.getTimeFormat(LauncherApp.I).format(day.getTime());

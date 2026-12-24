@@ -609,8 +609,18 @@ final class PrismCards {
             load();
         }
 
+        /** When the headlines were last read, so "5 min ago" isn't hours old when you come back. */
+        private long loadedAt;
+
+        @Override
+        public void onVisibilityAggregated(boolean visible) {
+            super.onVisibilityAggregated(visible);
+            if (visible && !sample && isAttachedToWindow() && android.os.SystemClock.elapsedRealtime() - loadedAt > 60000L) load();
+        }
+
         private void load() {
             final int g = ++gen;
+            loadedAt = android.os.SystemClock.elapsedRealtime();
             final int n = fit;
             if (sample) {
                 long now = System.currentTimeMillis();

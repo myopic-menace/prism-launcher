@@ -80,6 +80,11 @@ public final class FeedSync {
     }
 
     /** A short message for the toast after a refresh. */
+    /** The last refresh had no connection, or no feed answered it. */
+    static boolean reachedNothing() {
+        return lastOffline || (lastTotal > 0 && lastFailed >= lastTotal);
+    }
+
     public static String summary(int n) {
         if (lastOffline) return "No internet connection";
         if (lastTotal > 0 && lastFailed >= lastTotal) return "Couldn’t reach any feeds";

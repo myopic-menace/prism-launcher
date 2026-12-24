@@ -104,6 +104,13 @@ public final class SettingsIndex {
         return false;
     }
 
+    /** The setting with exactly this name; its hyphen may be an ordinary one. */
+    static Entry named(String q) {
+        String n = q.trim().replace('\u2011', '-');
+        for (Entry e : ALL) if (e.title.replace('\u2011', '-').equalsIgnoreCase(n)) return e;
+        return null;
+    }
+
     public static List<Entry> match(String q) {
         String ql = q.toLowerCase(Locale.ROOT);
         List<Entry> first = new ArrayList<Entry>(), rest = new ArrayList<Entry>();

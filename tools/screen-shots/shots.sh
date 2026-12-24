@@ -11,6 +11,7 @@
 #              PowerChecks (what Prism costs while nothing much happens; grep POWER in the log for the numbers)
 #              PartChecks (one check for each thing the 5.7.6 audit put right)
 #              ReachChecks (feed lists from other apps, connections that drop)
+#              WeekChecks (what a normal week of use turned up in 5.7.9: reminders, calls, the feed keeping its place)
 #              or TouchChecks (two fingers, double taps, clock and dark mode changes, and a random tapper: SEEDS=1,2
 #              picks its runs, TRACE=1 prints every step). Run the Checks classes one at a time.
 #     screens: comma list of home, settings, icons, drawerset, homeset, clock, drawer, drawerchips, feed, reader,
