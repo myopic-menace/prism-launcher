@@ -233,6 +233,25 @@ public class PowerChecks {
         }
     }
 
+    /** Three chats that each carry the app's total of 3 are 3, not 9; a paused player's controls are nothing. */
+    @Test
+    public void badgesDontCountTwice() throws Exception {
+        Counted b = Robolectric.buildService(Counted.class).create().get();
+        b.onListenerConnected();
+        for (int i = 0; i < 3; i++) b.post("com.chat", i, 0, 3);
+        b.post("com.mail", 9, 0, 2);
+        b.post("com.mail", 10, 0, 5);
+        Notification n = new Notification();
+        n.category = Notification.CATEGORY_TRANSPORT;
+        StatusBarNotification s = new StatusBarNotification("com.player", "com.player", 1, null, 10001, 1, 0, n, Process.myUserHandle(), 0);
+        b.all.put(s.getKey(), s);
+        b.onNotificationPosted(s, null);
+        Shots.settle(2000);
+        assertEquals(3, badge("com.chat"));
+        assertEquals(7, badge("com.mail"));
+        assertEquals(0, badge("com.player"));
+    }
+
     private static int badge(String pkg) {
         long serial = LauncherApp.I.getSystemService(android.os.UserManager.class).getSerialNumberForUser(Process.myUserHandle());
         return Badges.count(Badges.keyFor(pkg, serial));

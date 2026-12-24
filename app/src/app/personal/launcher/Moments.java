@@ -14,8 +14,8 @@ final class Moments {
 
     private static final String DAY = "(today|this morning|this afternoon|this evening|tonight|(?:tomorrow|tmrw)(?: morning| afternoon| evening| night)?"
             + "|mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:rs|rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?"
-            + "|[a-z]{3,9}\\.? \\d{1,2}(?:st|nd|rd|th)?(?:,? \\d{4})?|\\d{1,2}/\\d{1,2}(?:/(?:\\d{4}|\\d{2}))?)";
-    private static final String TIME = "(noon|\\d{1,2}(?:[:.]\\d{2})?\\s*(?:a\\.?m\\.?|p\\.?m\\.?|a|p)?(?: o'clock)?(?: in the (?:morning|afternoon|evening)| at night)?)";
+            + "|[a-z]{3,9}\\.? \\d{1,2}(?:st|nd|rd|th)?(?:,? \\d{4})?|the \\d{1,2}(?:st|nd|rd|th)|\\d{1,2}/\\d{1,2}(?:/(?:\\d{4}|\\d{2}))?)";
+    private static final String TIME = "(noon|midday|midnight|\\d{1,2}(?:[:.]\\d{2})?\\s*(?:a\\.?m\\.?|p\\.?m\\.?|a|p)?(?: o'clock)?(?: in the (?:morning|afternoon|evening)| at night)?)";
 
     private static Pattern p(String s) {
         return Pattern.compile("^" + s + "$", Pattern.CASE_INSENSITIVE);
@@ -52,6 +52,51 @@ final class Moments {
         if (r == null) r = made(WHAT_TIME_DAY.matcher(s), 1, 3, 2, now);
         if (r == null) r = made(WHAT_TIME.matcher(s), 1, 0, 2, now);
         return r == null || (r.at != null && !r.at.after(now)) ? null : r;
+    }
+
+    // a day and no time: "tomorrow to call the dentist", "pay rent on the 1st"
+    private static final Pattern DAY_WHAT = p("(?:on )?" + DAY + ",? (?:to )?(.+)");
+    private static final Pattern WHAT_DAY = p("(?:to )?(.+?) (?:on |by )?" + DAY);
+
+    /** What to do and the day, when no time was typed: nine in the morning, or eight for "tonight". Null when there is no day, or it's gone by. */
+    static Reminder dayOnly(String s, Calendar now) {
+        s = s.trim();
+        Matcher m = DAY_WHAT.matcher(s);
+        int what = 2, day = 1;
+        if (!m.find()) {
+            m = WHAT_DAY.matcher(s);
+            what = 1;
+            day = 2;
+            if (!m.find()) return null;
+        }
+        Reminder r = new Reminder();
+        r.what = m.group(what).trim();
+        String d = m.group(day).toLowerCase(Locale.ROOT);
+        for (String t : d.endsWith("night") || d.endsWith("evening") ? new String[]{d.endsWith("night") ? "8pm" : "6pm", "9:30pm"}
+                : d.endsWith("noon") ? new String[]{"2pm", "4pm"} : new String[]{"9am", "12pm", "3pm", "6pm", "9pm"}) {
+            r.at = at(d, t, false, now);
+            if (r.at == null) return null;
+            if (r.at.after(now)) return r;
+        }
+        return null;
+    }
+
+    private static final Pattern NEXT = Pattern.compile("\\bnext (?=" + Phrases.WEEKDAY + "\\b)", Pattern.CASE_INSENSITIVE);
+
+    /** Without "next" in front of a weekday, or null when it isn't there. */
+    static String withoutNext(String s) {
+        Matcher m = NEXT.matcher(s);
+        return m.find() ? m.replaceFirst("") : null;
+    }
+
+    /** "next tuesday" for a day that comes this same week usually means the one after. Both are offered, the likelier first. */
+    static Calendar[] nextOf(Calendar coming, Calendar now) {
+        Calendar after = (Calendar) coming.clone();
+        after.add(Calendar.DAY_OF_MONTH, 7);
+        Calendar sunday = (Calendar) now.clone();
+        set(sunday, 0, 0);
+        sunday.add(Calendar.DAY_OF_MONTH, 8 - now.get(Calendar.DAY_OF_WEEK));
+        return coming.before(sunday) ? new Calendar[]{after, coming} : new Calendar[]{coming, after};
     }
 
     private static Reminder made(Matcher m, int what, int day, int time, Calendar now) {
@@ -120,7 +165,8 @@ final class Moments {
     /** "noon" and "7 in the morning" the way {@link Commands#time} reads them. */
     static String plain(String t) {
         t = t.trim().toLowerCase(Locale.ROOT).replace("o'clock", "").replaceAll("\\s+", " ").trim();
-        if (t.equals("noon")) return "12 pm";
+        if (t.equals("noon") || t.equals("midday")) return "12 pm";
+        if (t.equals("midnight")) return "12 am";
         boolean night = t.endsWith(" at night");
         String half = t.endsWith(" in the morning") ? "am" : t.endsWith(" in the afternoon") || t.endsWith(" in the evening") || night ? "pm" : null;
         if (half == null) return t;
@@ -141,6 +187,20 @@ final class Moments {
             return new int[]{h % 12 + (ap.equals("p") ? 12 : 0), min, 1};
         }
         return new int[]{h, min, h == 0 || h >= 12 ? 1 : 0};
+    }
+
+    /** When a time with no day comes round next: 1 to 6 with no am or pm is the afternoon, as long as it isn't the small hours now. */
+    static Calendar next(String time, Calendar now) {
+        int[] hm = clock(time, "");
+        if (hm == null) return null;
+        Calendar c = (Calendar) now.clone();
+        set(c, hm[0], hm[1]);
+        if (hm[2] == 0 && hm[0] >= 1 && hm[0] <= 6 && now.get(Calendar.HOUR_OF_DAY) >= 5) set(c, hm[0] + 12, hm[1]);
+        else if (hm[2] == 0 && !c.after(now)) set(c, hm[0] + 12, hm[1]);
+        if (!c.after(now)) c.add(Calendar.DAY_OF_MONTH, 1);
+        // tomorrow, with nothing to say which half: the morning
+        if (hm[2] == 0 && hm[0] > 6 && !sameDay(c, now)) set(c, hm[0], hm[1]);
+        return c;
     }
 
     /** Whether an alarm for that hour and minute, set now, first rings at {@code at}. */

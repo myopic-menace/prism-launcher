@@ -1,0 +1,255 @@
+# What is typed | the first row it shows | what Enter does (web: a web search; here: something in Prism; app: that app; copy: that text)
+# SearchChecks types each of these on a phone with 48 everyday apps, at ten in the morning. A new kind of question belongs here first.
+spotfy | <Spotify> | app com.spotify.music
+calender | <Proton Calendar> | app me.proton.android.calendar
+youtub | <YouTube> | app com.google.android.youtube
+you tube | <YouTube> | app com.google.android.youtube
+protonmail | <Proton Mail> | app ch.protonmail.android
+proton mail | <Proton Mail> | app ch.protonmail.android
+mail proton | <Proton Mail> | app ch.protonmail.android
+google maps | <Maps> | app com.google.android.apps.maps
+photos | <Google Photos> | app com.google.android.apps.photos
+email | <Proton Mail> | app ch.protonmail.android
+browser | <Vanadium> | app app.vanadium.browser
+internet browser | WEB | web
+texts | <Messages> | app com.android.messaging
+sms | <Messages> | app com.android.messaging
+music | <YouTube Music> | app com.google.android.apps.youtube.music
+bank | <Chase Mobile> | app com.chase.sig.android
+chase bank | <Chase Mobile> | app com.chase.sig.android
+camra | <Camera> | app app.grapheneos.camera
+insta | Apps | web
+whats app | <WhatsApp> | app com.whatsapp
+play stor | <Play Store> | app com.android.vending
+playstore | <Play Store> | app com.android.vending
+yt | <YouTube> | app com.google.android.youtube
+ytm | <YouTube Music> | app com.google.android.apps.youtube.music
+maps google | <Maps> | app com.google.android.apps.maps
+the weather | <Weather> | app com.weather.app
+vandium | <Vanadium> | app app.vanadium.browser
+setings | <Settings> | app com.android.settings
+open spotify | <Spotify> | app com.spotify.music
+open the camera | <Camera> | app app.grapheneos.camera
+launch signal | <Signal> | app org.thoughtcrime.securesms
+messages from mom | WEB | web
+notes | Quick Note | here
+photo | <Google Photos> | app com.google.android.apps.photos
+pics | <Google Photos> | app com.google.android.apps.photos
+store | <App Store> | app app.grapheneos.apps
+timer 10 | Start a 10 minute timer | SET_TIMER
+10 min timer | Start a 10 minute timer | SET_TIMER
+10 minutes | Start a 10 minute timer | SET_TIMER
+timer 1:30 | Start a 1 minute 30 second timer | SET_TIMER
+timer 1 hour 20 min | Start a 1 hour 20 minute timer | SET_TIMER
+timer 2h | Start a 2 hour timer | SET_TIMER
+pasta timer 9 min | Start a 9 minute timer: Pasta | SET_TIMER
+9 minute pasta timer | Start a 9 minute timer: Pasta | SET_TIMER
+timer 10 minutes pasta | Start a 10 minute timer: Pasta | SET_TIMER
+ten minute timer | Start a 10 minute timer | SET_TIMER
+timer ten minutes | Start a 10 minute timer | SET_TIMER
+countdown 5 min | Start a 5 minute timer | SET_TIMER
+set timer for 25 minutes | Start a 25 minute timer | SET_TIMER
+set a timer for 25 minutes | Start a 25 minute timer | SET_TIMER
+start a timer for 25 min | Start a 25 minute timer | SET_TIMER
+nap 20 | Start a 20 minute timer: Nap | SET_TIMER
+stopwatch | Start the stopwatch | START_STOPWATCH
+stop watch | Start the stopwatch | START_STOPWATCH
+cancel timer | Open your timers | SHOW_TIMERS
+stop timer | Open your timers | SHOW_TIMERS
+dentist tomorrow at 2pm | New event: Dentist | INSERT content://com.android.calendar/events
+dentist tomorrow 2pm | New event: Dentist | INSERT content://com.android.calendar/events
+lunch with megan friday | New event: Lunch with megan | INSERT content://com.android.calendar/events
+lunch with megan friday 12:30 | New event: Lunch with megan | INSERT content://com.android.calendar/events
+lunch with megan friday at noon | New event: Lunch with megan | INSERT content://com.android.calendar/events
+dinner tonight 7 | New event: Dinner | INSERT content://com.android.calendar/events
+dinner tonight at 7 | New event: Dinner | INSERT content://com.android.calendar/events
+dinner at 7 tonight | New event: Dinner | INSERT content://com.android.calendar/events
+meeting next tuesday 10am | New event: Meeting | INSERT content://com.android.calendar/events
+haircut jan 5 3pm | New event: Haircut | INSERT content://com.android.calendar/events
+haircut 1/5 3pm | New event: Haircut | INSERT content://com.android.calendar/events
+drill weekend jan 9 | New event: Drill weekend | web
+new event drill sat 7am | New event: Drill | INSERT content://com.android.calendar/events
+call 911 | Call 911 | DIAL tel:911
+911 | Call 911 | DIAL tel:911
+call 307 555 1234 | Call 307 555 1234 | DIAL tel:3075551234
+3075551234 | Call 3075551234 | DIAL tel:3075551234
+307-555-1234 | Call 307-555-1234 | DIAL tel:3075551234
+555-1234 | Call 555-1234 | DIAL tel:5551234
+(307) 555-1234 | Call (307) 555-1234 | DIAL tel:3075551234
+1-800-555-1234 | Call 1-800-555-1234 | DIAL tel:18005551234
+12*4.5 | = 54 | copy 54
+12x4 | = 48 | copy 48
+12 x 4 | = 48 | copy 48
+100/3 | = 33.33333333 | copy 33.33333333
+15% of 80 | = 12 | copy 12
+20% off 45 | = 36 | copy 36
+45 - 20% | = 36 | copy 36
+45 less 20% | = 36 | copy 36
+tip 64 split 3 | 25.60 each | copy 25.60
+64 split 3 ways | 21.33 each | copy 21.33
+sqrt 144 | = 12 | copy 12
+sqrt(144) | = 12 | copy 12
+2^10 | = 1024 | copy 1024
+5! | = 120 | copy 120
+half of 90 | = 45 | copy 45
+1/3 cup in tbsp | 1/3 cup = 5.33 tbsp | copy 5.33 tbsp
+3 cups in ml | 3 cups = 709.8 ml | copy 709.8 ml
+5 ft 10 in cm | 5 ft 10 in = 177.8 cm | copy 177.8 cm
+5'10" in cm | 5 ft 10 in = 177.8 cm | copy 177.8 cm
+5'10 to cm | 5 ft 10 in = 177.8 cm | copy 177.8 cm
+180 lbs in kg | 180 lb = 81.65 kg | copy 81.65 kg
+180lb | 180 lb = 81.65 kg | copy 81.65 kg
+10k in miles | 10 km = 6.21 mi | copy 6.21 mi
+10 km | 10 km = 6.21 mi | copy 6.21 mi
+60 mph | 60 mph = 96.56 km/h | copy 96.56 km/h
+1 tbsp in tsp | 1 tbsp = 3 tsp | copy 3 tsp
+16 oz in cups | 16 fl oz = 2 cups | copy 2 cups
+16 oz to g | 16 oz = 453.6 g | copy 453.6 g
+2 lbs 4 oz in g | 2 lb 4 oz = 1,021 g | copy 1,021 g
+100 usd to eur | WEB | web
+20 dollars in euros | WEB | web
+$20 in euros | WEB | web
+90 min in hours | = 1.5 h | copy 1.5 h
+150 minutes in hours | = 2.5 h | copy 2.5 h
+3 days in hours | = 72 h | copy 72 h
+1 gb in mb | 1 GB = 1,000 MB | copy 1,000 MB
+2 acres in sq ft | 2 acres = 87,120 sq ft | copy 87,120 sq ft
+turn off wifi | Wi-Fi | WIFI
+turn on bluetooth | Bluetooth | BLUETOOTH_SETTINGS
+bluetooth | Bluetooth | BLUETOOTH_SETTINGS
+bluetooth off | Bluetooth | BLUETOOTH_SETTINGS
+airplane mode | Airplane mode | AIRPLANE_MODE_SETTINGS
+dark mode | Dark theme | DARK_THEME_SETTINGS
+brightness | Display | DISPLAY_SETTINGS
+hotspot | Hotspot & tethering | TETHER_SETTINGS
+flashlight | Turn on the flashlight | here
+flashlight on | Turn on the flashlight | here
+turn off flashlight | Turn off the flashlight | here
+turn on the flashlight | Turn on the flashlight | here
+torch | Turn on the flashlight | here
+dnd | Do Not Disturb | ZEN_MODE_SETTINGS
+do not disturb | Do Not Disturb | ZEN_MODE_SETTINGS
+silent | Do Not Disturb | ZEN_MODE_SETTINGS
+mute | Sound & vibration | SOUND_SETTINGS
+volume | Sound & vibration | SOUND_SETTINGS
+screen timeout | Display | DISPLAY_SETTINGS
+font size | Display | DISPLAY_SETTINGS
+nfc | NFC | NFC_SETTINGS
+vpn | <Proton VPN> | app ch.protonvpn.android
+location | Location | LOCATION_SOURCE_SETTINGS
+lock screen | Lock screen clock | SECURITY_SETTINGS
+developer options | Developer options | APPLICATION_DEVELOPMENT_SETTINGS
+software update | System update | SYSTEM_UPDATE_SETTINGS
+system update | System update | SYSTEM_UPDATE_SETTINGS
+app permissions | Permission manager | MANAGE_PERMISSIONS
+keyboard | Keyboard | INPUT_METHOD_SETTINGS
+wallpaper | Wallpaper | here
+hidden apps | Hidden apps | here
+grid | Columns | here
+backup | Back up Prism | here
+change icons | Icon style | here
+icon size | Icon size | here
+dock | Colours & Gradient | here
+gestures | Double-tap Home | here
+swipe down | Getting around | here
+uninstall netflix | Uninstall Netflix | DELETE package:com.netflix.mediaclient
+info signal | App info: Signal | APPLICATION_DETAILS_SETTINGS package:org.thoughtcrime.securesms
+app info signal | App info: Signal | APPLICATION_DETAILS_SETTINGS package:org.thoughtcrime.securesms
+settings signal | App info: Signal | APPLICATION_DETAILS_SETTINGS package:org.thoughtcrime.securesms
+notification settings | Notifications | NOTIFICATION_SETTINGS
+note buy milk | Add to Quick Note | here
+note: buy milk | Add to Quick Note | here
+add milk to my note | Add to Quick Note | here
+buy milk | WEB | web
+remember the milk | Add to Quick Note | here
+todo buy milk | Add to Quick Note | here
+walmart near me | Find walmart nearby | VIEW geo:0,0?q=walmart
+map laramie | Directions to laramie | web
+coffee near me | Find coffee nearby | VIEW geo:0,0?q=coffee
+weather | <Weather> | app com.weather.app
+weather tomorrow | WEB | web
+!g cats | WEB | web
+!zzz cats | WEB | web
+w aurora | WEB | web
+wiki aurora | WEB | web
+define serendipity | WEB | web
+define: serendipity | WEB | web
+translate hello to spanish | WEB | web
+github.com | Open github.com | VIEW https://github.com
+reddit.com/r/pixel | Open reddit.com | VIEW https://reddit.com/r/pixel
+http://192.168.1.1 | Open 192.168.1.1 | VIEW http://192.168.1.1
+192.168.1.1 | Open 192.168.1.1 | VIEW http://192.168.1.1
+localhost:3000 | WEB | web
+news.ycombinator.com | Open news.ycombinator.com | VIEW https://news.ycombinator.com
+readme.md | WEB | web
+node.js | WEB | web
+v1.2 | WEB | web
+1.5 | WEB | web
+e.g. this | WEB | web
+bob@example.com | WEB | web
+play some music | Play music | here
+play daft punk | WEB | web
+pick up milk or eggs | WEB | web
+who won the 2024 election | WEB | web
+how to tie a tie | WEB | web
+is it going to snow in march 3 | WEB | web
+call of duty | WEB | web
+call of duty mobile | WEB | web
+text to speech | WEB | web
+text message not sending | WEB | web
+message in a bottle | WEB | web
+phone case | WEB | web
+phone number for walmart | WEB | web
+note 9 pro | Add to Quick Note | web
+map projection types | Directions to projection types | web
+charge 5 fitbit | WEB | web
+split pea soup | WEB | web
+tip of the iceberg | WEB | web
+info on taxes | WEB | web
+100 days | WEB | web
+help | What you can type | here
+what can you do | What you can type | here
+what can i say | What you can type | here
+commands | What you can type | here
+settings | <Settings> | app com.android.settings
+hide app | Hidden Apps | here
+backup prism | Back up Prism | here
+change wallpaper | Wallpaper | here
+add widget | Add a widget | here
+edit home | Arrange Home | here
+quick note | Quick Note | here
+my note | Quick Note | here
+show note | Quick Note | here
+feed | Your feed | here
+news | Your feed | here
+refresh feed | Check for new articles | here
+pause music | Pause the music | here
+play music | Play music | here
+next song | Next song | here
+torch on | Turn on the flashlight | here
+uninstall reddit | Uninstall Reddit | DELETE package:com.reddit.frontpage
+uninstall | WEB | web
+app info reddit | App info: Reddit | APPLICATION_DETAILS_SETTINGS package:com.reddit.frontpage
+spotify info | App info: Spotify | APPLICATION_DETAILS_SETTINGS package:com.spotify.music
+define ubiquitous | WEB | web
+lock phone | WEB | web
+qr | WEB | web
+scan qr code | WEB | web
+take a photo | Take a photo | STILL_IMAGE_CAMERA
+selfie | Take a selfie | STILL_IMAGE_CAMERA
+record video | Record a video | VIDEO_CAMERA
+new contact | New contact | INSERT content://com.android.contacts/contacts
+new event | New event | INSERT content://com.android.calendar/events
+new email | New email | SENDTO mailto:
+new tab | WEB | web
+private space | Private space | here
+saved articles | Saved articles | here
+alarm 6 | Set an alarm for 6:00 AM | SET_ALARM {HOUR=6 MINUTES=0}
+wake me up at 6:30 | Set an alarm for 6:30 AM | SET_ALARM {HOUR=6 MINUTES=30}
+alarm 6:30 am weekdays | Set an alarm every weekday at 6:30 AM | SET_ALARM {HOUR=6 MINUTES=30 DAYS=[2, 3, 4, 5, 6]}
+remind me to call mom | Remind me in 1 hour: Call mom | SET_TIMER {LENGTH=3600 MESSAGE=Call mom}
+remind me about the meeting at 3 | Remind me | SET_ALARM {HOUR=15 MESSAGE=The meeting}
+remind me every day at 9 to stretch | Remind me every day at 9:00 AM: Stretch | SET_ALARM {HOUR=9 DAYS=[1, 2, 3, 4, 5, 6, 7]}
+remind me in 2 hours check the oven | Remind me in 2 hours: Check the oven | SET_TIMER {LENGTH=7200}
+tokyo time | Tokyo · | copy
+time in denver | Denver · | copy

@@ -12,6 +12,10 @@
 #              PartChecks (one check for each thing the 5.7.6 audit put right)
 #              ReachChecks (feed lists from other apps, connections that drop)
 #              WeekChecks (what a normal week of use turned up in 5.7.9: reminders, calls, the feed keeping its place)
+#              LookChecks (measures every screen and what every button in Settings opens: cut-off, overlapping, hard to
+#              read, too close to an edge; run it with FONT=1.3 and FONT=2 too; faults are the LOOK lines in the log)
+#              StayChecks (settings are kept, Back gets Home, leaving and coming back, files and internet that fail,
+#              updating over old data, unread counts that agree)
 #              or TouchChecks (two fingers, double taps, clock and dark mode changes, and a random tapper: SEEDS=1,2
 #              picks its runs, TRACE=1 prints every step). Run the Checks classes one at a time.
 #     screens: comma list of home, settings, icons, drawerset, homeset, clock, drawer, drawerchips, feed, reader,
@@ -28,7 +32,8 @@
 #
 # Needs Java 17+, Maven, git and the toolchain from tools/toolchain.sh (TC). The first run downloads about 600 MB
 # into ~/.m2. Only github.com and Maven Central are used: androidx.test:monitor, which Robolectric needs and only
-# Google's Maven publishes, is compiled here from its source. Not part of build.sh or CI; nothing here goes into the APK.
+# Google's Maven publishes, is compiled here from its source. .github/workflows/checks.yml
+# runs all of them on every pull request and before every release. Nothing here goes into the APK.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$(cd "$HERE/../.." && pwd)
 OUT=${1:-/tmp/prism-screen-shots/out}; T=${2:-Shots}; SCR=${3:-home,settings,drawer,feed,reader,sheet}

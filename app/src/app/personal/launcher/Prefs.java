@@ -283,6 +283,8 @@ public final class Prefs {
 
     public SharedPreferences.Editor edit() { return sp.edit(); }
 
+    public long getLong(String k, long d) { return sp.getLong(k, d); }
+    public void putLong(String k, long v) { sp.edit().putLong(k, v).apply(); }
     public int getInt(String k, int d) { return sp.getInt(k, d); }
     public void putInt(String k, int v) {
         sp.edit().putInt(k, v).apply();

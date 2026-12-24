@@ -210,6 +210,14 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
                 act.openFeedManager();
             }
         });
+        markBtn.setOnLongClickListener(new Ui.LongPress() {
+            @Override
+            public boolean onLongClick(View v) {
+                Util.longPress(v);
+                showMarkMenu();
+                return true;
+            }
+        });
         list.setOnItemClickListener(new android.widget.AdapterView.OnItemClickListener() {
             @Override
             public void onItemClick(android.widget.AdapterView<?> p, View v, int pos, long id) {
@@ -248,6 +256,10 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
 
             @Override
             public void onScroll(android.widget.AbsListView v, int first, int visible, int total) {
+                if (items.size() >= limit && first + visible > limit - 40) {
+                    limit += STEP;
+                    load();
+                }
                 if (!LauncherApp.I.prefs.getBool("feed_scroll_read", false)) return;
                 if (first <= topSeen) {
                     topSeen = first;
@@ -385,6 +397,10 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
         return 0;
     }
 
+    /** How many articles are listed; more join as you near the end. */
+    private static final int STEP = 300;
+    private int limit = STEP;
+
     private void load() {
         if (!attached) return;
         final int g = ++loadGen;
@@ -393,25 +409,27 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
         final String filter = q.length() > 0 && f == 0 ? FeedDb.ALL : (f == 0 ? FeedDb.UNREAD_KEPT : (f == 2 ? FeedDb.SAVED : FeedDb.ALL));
         final long feedId = scopeFeed();
         final String cat = scopeCategory();
+        final String what = filter + "|" + feedId + "|" + cat + "|" + q;
+        if (!what.equals(shownFor)) limit = STEP;
+        final int most = limit;
         LauncherApp.I.io.execute(new Runnable() {
             @Override
             public void run() {
                 final FeedDb db = LauncherApp.I.feedDb;
-                final List<Article> res = db.articles(filter, feedId, cat, q, 300);
+                final List<Article> res = db.articles(filter, feedId, cat, q, most);
                 final List<Feed> feeds = db.feeds();
                 final List<String> cats = db.categories();
-                final int unreadN = db.countArticles(FeedDb.UNREAD, 0, null, null, 999);
+                final int unreadN = db.countArticles(FeedDb.UNREAD, 0, null, null, 1000);
                 LauncherApp.I.main.post(new Runnable() {
                     @Override
                     public void run() {
                         if (g != loadGen) return;
-                        String now = filter + "|" + feedId + "|" + cat + "|" + q;
-                        int[] place = now.equals(shownFor) ? placeIn(res) : null;
-                        shownFor = now;
+                        int[] place = what.equals(shownFor) ? placeIn(res) : null;
+                        shownFor = what;
                         items = res;
                         agesAt = android.os.SystemClock.elapsedRealtime();
                         hasFeeds = !feeds.isEmpty();
-                        countV.setText(feeds.isEmpty() ? "" : (unreadN == 0 ? "All caught up" : unreadN + (unreadN >= 999 ? "+" : "") + " unread"));
+                        countV.setText(feeds.isEmpty() ? "" : (unreadN == 0 ? "All caught up" : (unreadN > 999 ? "999+" : unreadN) + " unread"));
                         adapter.notifyDataSetChanged();
                         if (place != null) {
                             topSeen = place[0]; // the new ones above haven't been scrolled past
@@ -567,12 +585,27 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
                         LauncherApp.I.io.execute(new Runnable() {
                             @Override
                             public void run() {
-                                LauncherApp.I.feedDb.deleteFeed(feedId);
+                                LauncherApp.I.feedDb.removeFeed(feedId);
                             }
                         });
-                        act.toast("Unsubscribed from " + name, null, null, null);
+                        undoUnsubscribe(act, feedId, name);
                     }
                 }).show();
+    }
+
+    /** Says so, with a way back. */
+    static void undoUnsubscribe(final HomeActivity act, final long feedId, final String name) {
+        act.toast("Unsubscribed from " + name, "Undo", new Runnable() {
+            @Override
+            public void run() {
+                LauncherApp.I.io.execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        LauncherApp.I.feedDb.restoreFeed(feedId);
+                    }
+                });
+            }
+        }, null);
     }
 
     /** A Glyphs icon as a drawable, for a chip's leading icon. */
@@ -689,6 +722,15 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
     }
 
     // ---------------------------------------------------------------- actions
+
+    /** Unread (0), All (1) or Saved (2), as if chosen at the top. */
+    void show(int which) {
+        LauncherApp.I.prefs.putInt("feed_filter", which);
+        segmented.select(which);
+        FeedDb.clearKept();
+        list.setSelection(0);
+        load();
+    }
 
     public void refresh() {
         refresh(false);
@@ -827,16 +869,40 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
         return false;
     }
 
+    /** Catching up after a while away: leave today's, let the older ones go. */
+    private void showMarkMenu() {
+        Sheet s = new Sheet(getContext(), "Mark as read");
+        final long day = 24L * 3600 * 1000;
+        String[] names = {"Everything", "Older than a day", "Older than three days", "Older than a week"};
+        final long[] ages = {0, day, 3 * day, 7 * day};
+        for (int i = 0; i < names.length; i++) {
+            final long age = ages[i];
+            s.row(i == 0 ? Glyphs.CHECKALL : Glyphs.CLOCK, names[i], null, false, new Runnable() {
+                @Override
+                public void run() {
+                    markAllRead(age == 0 ? 0 : System.currentTimeMillis() - age);
+                }
+            });
+        }
+        s.show();
+    }
+
     private void markAllRead() {
+        markAllRead(0);
+    }
+
+    /** Marks what is shown as read, or only what was published before a moment. */
+    private void markAllRead(final long before) {
         final long feedId = scopeFeed();
         final String cat = scopeCategory();
         Util.confirm(this);
         FeedDb.clearKept();
+        if (before == 0) ReadPlaces.unlist(null);
         // while searching, only what the search shows; otherwise everything in the chosen feed or category
         final long[] shown;
         if (query.length() > 0) {
             List<Long> l = new ArrayList<Long>();
-            for (Article a : items) if (!a.read) l.add(a.id);
+            for (Article a : items) if (!a.read && (before == 0 || a.published < before)) l.add(a.id);
             shown = new long[l.size()];
             for (int i = 0; i < shown.length; i++) shown[i] = l.get(i);
         } else {
@@ -846,13 +912,13 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
             @Override
             public void run() {
                 final FeedDb db = LauncherApp.I.feedDb;
-                final long[] ids = shown != null ? shown : db.unreadIds(feedId, cat);
+                final long[] ids = shown != null ? shown : db.unreadIds(feedId, cat, before);
                 db.markRead(ids);
                 LauncherApp.I.main.post(new Runnable() {
                     @Override
                     public void run() {
                         if (ids.length == 0) {
-                            act.toast("Nothing unread", null, null, null);
+                            act.toast(before == 0 ? "Nothing unread" : "Nothing unread that old", null, null, null);
                             return;
                         }
                         act.toast(ids.length == 1 ? "Marked 1 article as read" : "Marked " + ids.length + " articles as read",
@@ -896,6 +962,16 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
                 });
             }
         });
+        if (a.read && ReadPlaces.listed(a.id)) {
+            s.row(Glyphs.CHECK, "Finished with It", "Takes it out of Unread", false, new Runnable() {
+                @Override
+                public void run() {
+                    ReadPlaces.unlist(a.id);
+                    FeedDb.clearKept();
+                    load();
+                }
+            });
+        }
         s.row(Glyphs.BOOKMARK, a.saved ? "Remove from Saved" : "Save for Later", null, false, new Runnable() {
             @Override
             public void run() {
@@ -1063,6 +1139,8 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
             m.append(a.feedTitle != null && a.feedTitle.length() > 0 ? a.feedTitle : "Feed");
             m.append("  ·  ").append(Util.relativeTime(a.published));
             if (a.saved) m.append("  ·  Saved");
+            ReadPlaces.Place left = ReadPlaces.of(a.id);
+            if (left != null) m.append("  ·  ").append(Math.round(left.part * 100)).append("% read");
             metaV.setText(m.toString());
             titleV.setText(a.title == null ? "(untitled)" : a.title);
             // new articles have a bold white title (no dot); read ones step down to regular

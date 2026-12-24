@@ -123,6 +123,56 @@ public final class AppEntry {
         return 0;
     }
 
+    /** Words that say little about which app is meant. */
+    private static final java.util.Set<String> FILLER = new java.util.HashSet<String>(java.util.Arrays.asList("the", "my", "app", "a", "bank", "mobile", "for", "android"));
+
+    /** Without its spaces, or with its words in any order: "you tube", "whats app", "mail proton", "google maps". */
+    boolean loose(String q) {
+        String tight = q.replaceAll("[^\\p{L}\\p{Nd}]+", ""), mine = matchKey.replaceAll("[^\\p{L}\\p{Nd}]+", "");
+        if (tight.length() >= 3 && mine.startsWith(tight)) return true;
+        String[] words = q.split("[^\\p{L}\\p{Nd}]+"), has = matchKey.split("[^\\p{L}\\p{Nd}]+");
+        if (words.length < 2) return false;
+        boolean named = false;
+        for (String w : words) {
+            if (w.length() == 0) continue;
+            boolean hit = false;
+            for (String h : has) hit |= h.startsWith(w);
+            named |= hit;
+            if (!hit && !FILLER.contains(w) && !(w.length() >= 4 && (pkg.contains("." + w + ".") || pkg.startsWith(w + ".")))) return false;
+        }
+        return named;
+    }
+
+    /** 1 when what was typed is this app's name with one letter wrong, missing, extra or swapped (two in a long one), 2 when it's the start of it, else 0. */
+    int slip(String q) {
+        int best = 0;
+        String tight = q.replace(" ", "");
+        for (String n : (matchKey.replace(" ", "") + " " + matchKey).split(" ")) {
+            if (n.length() < 4 || n.charAt(0) != tight.charAt(0) && (n.length() < 2 || n.charAt(1) != tight.charAt(0) && n.charAt(0) != tight.charAt(Math.min(1, tight.length() - 1)))) continue;
+            int allowed = tight.length() >= 8 ? 2 : 1;
+            if (Math.abs(n.length() - tight.length()) <= allowed && apart(n, tight) <= allowed) return 1;
+            for (int len = tight.length() - 1; len <= tight.length() + 1; len++) {
+                if (len < n.length() && len >= 4 && apart(n.substring(0, len), tight) <= 1) best = 2;
+            }
+        }
+        return best;
+    }
+
+    /** How many slips (a letter wrong, missing, extra, or two swapped) lie between two words. */
+    static int apart(String a, String b) {
+        int[][] d = new int[a.length() + 1][b.length() + 1];
+        for (int i = 0; i <= a.length(); i++) d[i][0] = i;
+        for (int j = 0; j <= b.length(); j++) d[0][j] = j;
+        for (int i = 1; i <= a.length(); i++) {
+            for (int j = 1; j <= b.length(); j++) {
+                int same = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+                d[i][j] = Math.min(Math.min(d[i - 1][j], d[i][j - 1]) + 1, d[i - 1][j - 1] + same);
+                if (i > 1 && j > 1 && a.charAt(i - 1) == b.charAt(j - 2) && a.charAt(i - 2) == b.charAt(j - 1)) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+            }
+        }
+        return d[a.length()][b.length()];
+    }
+
     /** Hide / grouping key: package and profile. */
     public String key() {
         return key;

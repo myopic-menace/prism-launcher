@@ -26,7 +26,6 @@ import android.widget.TextView;
 import org.json.JSONArray;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
@@ -187,7 +186,22 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
         setVisibility(p <= 0.001f ? INVISIBLE : VISIBLE);
     }
 
+    /** What was typed and not run when a call, the lock or another app took over, and when. Offered when search opens again. */
+    private static String left = "";
+    private static long leftAt;
+    private boolean ran;
+
+    /** Prism is going out of sight with search open. */
+    void onInterrupted() {
+        String q = field.getText().toString().trim();
+        if (!ran && q.length() >= 4) {
+            left = q;
+            leftAt = android.os.SystemClock.elapsedRealtime();
+        }
+    }
+
     public void onOpening() {
+        ran = false;
         cascadeNext = true;
         field.setText("");
         run("");
@@ -396,6 +410,8 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
     }
 
     private void go(Runnable action) {
+        ran = true;
+        left = "";
         remember(query);
         hideKeyboard();
         surface.closeSearch();
@@ -425,6 +441,19 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
     private void showEmpty() {
         Context c = getContext();
         final Prefs p = LauncherApp.I.prefs;
+        if (left.length() > 0 && android.os.SystemClock.elapsedRealtime() - leftAt < 30 * 60000L) {
+            final String was = left;
+            List<View> one = new ArrayList<View>();
+            one.add(resultRowNoClose(Glyphs.SEARCH, "Carry on: " + was, "What you were typing", new Runnable() {
+                @Override
+                public void run() {
+                    field.setText(was);
+                    field.setSelection(field.getText().length());
+                    onOpened();
+                }
+            }));
+            fill(newSection(), null, one);
+        }
         View clip = clipboardRow();
         if (clip != null) {
             List<View> one = new ArrayList<View>();
@@ -566,13 +595,6 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
 
     // ---------------------------------------------------------------- query
 
-    private final java.util.Comparator<AppEntry> usage = new java.util.Comparator<AppEntry>() {
-        @Override
-        public int compare(AppEntry a, AppEntry b) {
-            return LauncherApp.I.apps.launchCount(b) - LauncherApp.I.apps.launchCount(a);
-        }
-    };
-
     private boolean cascadeNext = true, lastEmpty = true;
 
     private final Runnable cascade = new Runnable() {
@@ -630,7 +652,7 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
         }
         for (final Commands.Command cmd : cmds) {
             top.add(commandRow(cmd));
-            if (topHit == null) {
+            if (topHit == null && !cmd.guess) {
                 topHit = new Runnable() {
                     @Override
                     public void run() {
@@ -694,39 +716,23 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
 
         // apps
         LinearLayout secApps = newSection();
-        // best match tier first, most-used first within a tier; hidden apps stay searchable
-        String qa = q;
-        String qal = q.toLowerCase(Locale.ROOT);
-        if (qal.startsWith("open ") || qal.startsWith("launch ")) qa = q.substring(q.indexOf(' ') + 1).trim();
-        final String qf = AppEntry.fold(qa);
-        List<List<AppEntry>> tiers = new ArrayList<List<AppEntry>>();
-        for (int i = 0; i <= 5; i++) tiers.add(new ArrayList<AppEntry>());
-        for (AppEntry e : LauncherApp.I.apps.all()) {
-            int m = e.match(qf);
-            if (m > 0) tiers.get(m).add(e);
-        }
-        List<AppEntry> starts = new ArrayList<AppEntry>();
-        for (int i = 5; i >= 1; i--) {
-            Collections.sort(tiers.get(i), usage);
-            starts.addAll(tiers.get(i));
-        }
+        // the best match first, the most used first among equals; hidden apps stay searchable
+        final AppSearch.Found found = AppSearch.find(LauncherApp.I.apps.all(), q);
+        final List<AppEntry> starts = found.apps;
         Runnable exactHit = null;
-        for (AppEntry e : tiers.get(5)) {
-            if (e.isExact(qf)) {
-                final AppEntry ex = e;
-                exactHit = new Runnable() {
-                    @Override
-                    public void run() {
-                        go(new Runnable() {
-                            @Override
-                            public void run() {
-                                LauncherApp.I.apps.launch(ex, null);
-                            }
-                        });
-                    }
-                };
-                break;
-            }
+        if (!starts.isEmpty() && starts.get(0).isExact(AppSearch.name(q))) {
+            final AppEntry ex = starts.get(0);
+            exactHit = new Runnable() {
+                @Override
+                public void run() {
+                    go(new Runnable() {
+                        @Override
+                        public void run() {
+                            LauncherApp.I.apps.launch(ex, null);
+                        }
+                    });
+                }
+            };
         }
         if (!starts.isEmpty()) {
             final List<AppEntry> hits = starts.size() > 8 ? new ArrayList<AppEntry>(starts.subList(0, 8)) : starts;
@@ -753,7 +759,7 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
                 card.addView(more, new LinearLayout.LayoutParams(-1, -2));
             }
             secApps.addView(card, cardLp());
-            if (topHit == null) {
+            if (topHit == null && !found.unsure) {
                 final AppEntry first = hits.get(0);
                 topHit = new Runnable() {
                     @Override
@@ -780,9 +786,9 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
             }));
         }
         fillFew(secSettings, "Settings", srows, false);
-        final SettingsIndex.Entry named = topHit == null ? SettingsIndex.named(q) : null;
+        final SettingsIndex.Entry named = topHit != null ? null : SettingsIndex.named(q) != null ? SettingsIndex.named(q) : SettingsIndex.known(q);
         if (named != null) {
-            // Enter opens the setting you named; it's the first result, above the web
+            // Enter opens the setting you named, by its title or a word for it, before the web
             topHit = new Runnable() {
                 @Override
                 public void run() {
@@ -831,6 +837,10 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
         final LinearLayout secMessages = newSection();
         final LinearLayout secFiles = newSection();
         final LinearLayout secWeb = newSection();
+        boolean askPeople = topHit == null && person == null && p.searchContacts() && has(Manifest.permission.READ_CONTACTS);
+        webOnly = null;
+        peopleDue = askPeople;
+        webWaits = false;
 
         if (p.searchFiles()) {
             LauncherApp.I.io.execute(new Runnable() {
@@ -870,22 +880,19 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
                 @Override
                 public void run() {
                     if (g != gen) return;
-                    final List<String[]> hits = queryContacts(ql, false);
+                    final List<String[]> hits = closest(queryContacts(ql, ""), ql);
                     LauncherApp.I.main.post(new Runnable() {
                         @Override
                         public void run() {
                             if (g != gen) return;
+                            someone(hits, ql);
                             fillFewData(secContacts, "Contacts", hits, new Maker<String[]>() {
                                 @Override
                                 public View make(final String[] h) {
                                     return resultRow(Glyphs.PERSON, h[2], h[3], new Runnable() {
                                         @Override
                                         public void run() {
-                                            try {
-                                                Uri u = ContactsContract.Contacts.getLookupUri(Long.parseLong(h[0]), h[1]);
-                                                act.startSafely(new Intent(Intent.ACTION_VIEW, u));
-                                            } catch (Exception ignored) {
-                                            }
+                                            openContact(h);
                                         }
                                     });
                                 }
@@ -983,6 +990,8 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
             @Override
             public void onClick(View view) {
                 remember(query);
+                ran = true;
+                left = "";
                 hideKeyboard();
                 LauncherApp.I.apps.launch(e, v);
                 surface.closeSearch();
@@ -1022,8 +1031,10 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
         personDone = false;
         enterPending = false;
         if (!has(Manifest.permission.READ_CONTACTS)) {
+            // "phone case", "mail proton": more likely about something else than worth asking for
+            if (query.trim().toLowerCase(java.util.Locale.ROOT).matches("(?:phone|mail) .*")) return;
             List<View> rows = new ArrayList<View>();
-            rows.add(resultRowNoClose(pq.text ? Glyphs.MESSAGE : Glyphs.PHONE, (pq.text ? "Text " : "Call ") + "by name",
+            rows.add(resultRowNoClose(pq.email ? Glyphs.MESSAGE : pq.text ? Glyphs.MESSAGE : Glyphs.PHONE, verb(pq) + "by name",
                     "Allow access to your contacts", new Runnable() {
                         @Override
                         public void run() {
@@ -1043,12 +1054,13 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
                 for (int n = pq.text ? Math.min(3, words.length) : words.length; n >= 1 && hits.isEmpty(); n--) {
                     StringBuilder nm = new StringBuilder();
                     for (int i = 0; i < n; i++) nm.append(i > 0 ? " " : "").append(words[i]);
-                    List<String[]> found = queryContacts(nm.toString().toLowerCase(Locale.ROOT), pq.text);
+                    String who = nm.toString().toLowerCase(Locale.ROOT);
+                    List<String[]> found = pq.email ? queryEmails(who) : queryContacts(who, pq.text ? "text" : pq.kind);
                     if (!found.isEmpty()) {
                         hits = closest(found, nm.toString());
                         StringBuilder rest = new StringBuilder();
                         for (int i = n; i < words.length; i++) rest.append(rest.length() > 0 ? " " : "").append(words[i]);
-                        msg = rest.toString();
+                        msg = rest.toString().replaceFirst("(?i)^that ", ""); // "text mom that I'm late"
                     }
                     if (!pq.text) break;
                 }
@@ -1065,7 +1077,8 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
                             final Runnable act1 = new Runnable() {
                                 @Override
                                 public void run() {
-                                    if (pq.text) Commands.sms(number, message);
+                                    if (pq.email) Commands.start(new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + Uri.encode(number))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                                    else if (pq.text) Commands.sms(number, message);
                                     else Commands.start(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number)))
                                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                                 }
@@ -1078,9 +1091,9 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
                                     }
                                 };
                             }
-                            String title = (pq.text ? "Text " : "Call ") + h[2];
+                            String title = verb(pq) + h[2];
                             String sub = pq.text && message.length() > 0 ? "“" + message + "”  ·  " + number : number;
-                            rows.add(commandRow(new Commands.Command(pq.text ? Glyphs.MESSAGE : Glyphs.PHONE, title, sub, act1)));
+                            rows.add(commandRow(new Commands.Command(pq.email ? Glyphs.MESSAGE : pq.text ? Glyphs.MESSAGE : Glyphs.PHONE, title, sub, act1)));
                         }
                         fillLate(sec, null, rows);
                         personDone = true;
@@ -1093,6 +1106,30 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
                 });
             }
         });
+    }
+
+    private static String verb(Commands.PersonQuery pq) {
+        return pq.email ? "Email " : pq.text ? "Text " : "Call ";
+    }
+
+    /** One row for each person: {id, lookup key, name, address}. */
+    private List<String[]> queryEmails(String q) {
+        List<String[]> out = new ArrayList<String[]>();
+        java.util.Set<String> seen = new java.util.HashSet<String>();
+        Cursor c = null;
+        try {
+            c = getContext().getContentResolver().query(Uri.withAppendedPath(ContactsContract.CommonDataKinds.Email.CONTENT_FILTER_URI, Uri.encode(q)), new String[]{
+                ContactsContract.CommonDataKinds.Email.CONTACT_ID, ContactsContract.CommonDataKinds.Email.LOOKUP_KEY,
+                ContactsContract.CommonDataKinds.Email.DISPLAY_NAME, ContactsContract.CommonDataKinds.Email.ADDRESS}, null, null,
+                ContactsContract.CommonDataKinds.Email.IS_SUPER_PRIMARY + " DESC, " + ContactsContract.CommonDataKinds.Email.IS_PRIMARY + " DESC");
+            while (c != null && c.moveToNext() && out.size() < 20) {
+                if (c.getString(3) != null && seen.add(c.getString(0))) out.add(new String[]{c.getString(0), c.getString(1), c.getString(2), c.getString(3)});
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (c != null) c.close();
+        }
+        return out;
     }
 
     private void fillWeb(LinearLayout sec, final String q, List<String> suggestions) {
@@ -1116,12 +1153,48 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
         }
         fill(sec, "Web", rows);
         if (topHit == null) {
+            topHit = webOnly = new Runnable() {
+                @Override
+                public void run() {
+                    if (peopleDue) webWaits = true; // the contacts are still being read: it may be someone's name
+                    else go(search);
+                }
+            };
+        }
+    }
+
+    /** Set while nothing but the web answers Enter. */
+    private Runnable webOnly;
+    private boolean peopleDue, webWaits;
+
+    /** The contacts are read: someone whose name is just what was typed goes before the web. */
+    private void someone(List<String[]> hits, String typed) {
+        if (!peopleDue) return;
+        peopleDue = false;
+        if (topHit == webOnly && !hits.isEmpty() && rank(AppEntry.fold(hits.get(0)[2] == null ? "" : hits.get(0)[2].trim()), AppEntry.fold(typed.trim())) == 0) {
+            final String[] h = hits.get(0);
             topHit = new Runnable() {
                 @Override
                 public void run() {
-                    go(search);
+                    go(new Runnable() {
+                        @Override
+                        public void run() {
+                            openContact(h);
+                        }
+                    });
                 }
             };
+        }
+        if (webWaits) {
+            webWaits = false;
+            if (topHit != null) topHit.run();
+        }
+    }
+
+    private void openContact(String[] h) {
+        try {
+            act.startSafely(new Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.getLookupUri(Long.parseLong(h[0]), h[1])));
+        } catch (Exception ignored) {
         }
     }
 
@@ -1174,8 +1247,9 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
         return (superPrimary ? 4 : 0) + (primary ? 2 : 0) + (mobile ? (text ? 8 : 1) : 0) - (fax ? 16 : 0);
     }
 
-    /** One row for each person: {id, lookup key, name, number}. */
-    private List<String[]> queryContacts(String q, boolean text) {
+    /** One row for each person: {id, lookup key, name, number}. {@code want}: "text", or "mobile", "home", "work" when that number was asked for. */
+    private List<String[]> queryContacts(String q, String want) {
+        boolean text = want.equals("text");
         List<String[]> out = new ArrayList<String[]>();
         Cursor c = null;
         try {
@@ -1196,7 +1270,9 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
             while (c != null && c.moveToNext()) {
                 String id = c.getString(0);
                 if (id == null) continue;
-                int fit = suits(c.getInt(4), c.getInt(5) != 0, c.getInt(6) != 0, text);
+                int type = c.getInt(4), fit = suits(type, c.getInt(5) != 0, c.getInt(6) != 0, text);
+                if (want.equals("mobile") && type == ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE || want.equals("home") && type == ContactsContract.CommonDataKinds.Phone.TYPE_HOME
+                        || want.equals("work") && (type == ContactsContract.CommonDataKinds.Phone.TYPE_WORK || type == ContactsContract.CommonDataKinds.Phone.TYPE_WORK_MOBILE)) fit += 32;
                 String[] had = seen.get(id);
                 if (had != null) {
                     if (fit > best.get(id)) {

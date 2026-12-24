@@ -117,6 +117,31 @@ final class PrismTimer {
         run(c, 60000L);
     }
 
+    /** Past this, the moment it was for is gone: it's told without a sound. */
+    private static final long TOO_LATE = 3 * 60000L;
+
+    /** It ended while the phone was off or asleep: said once, quietly, with when it was. */
+    private static void missed(Context c, long end) {
+        sp().edit().putInt("timer_state", IDLE).commit();
+        cancelAlarm(c);
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        NotificationChannel ch = new NotificationChannel("timer_missed", "Missed timer", NotificationManager.IMPORTANCE_LOW);
+        ch.setDescription("Tells you, without a sound, about a timer that ended while the phone was off");
+        ch.setShowBadge(false);
+        nm.createNotificationChannel(ch);
+        String n = name(), at = android.text.format.DateFormat.getTimeFormat(c).format(new java.util.Date(end));
+        boolean today = android.text.format.DateUtils.isToday(end);
+        nm.notify(ID, new Notification.Builder(c, "timer_missed")
+                .setSmallIcon(Icon.createWithBitmap(glyph()))
+                .setColor(0xFFBFD2FF)
+                .setContentTitle((n.length() > 0 ? n : "Your timer") + " ended at " + at + (today ? "" : " " + new java.text.SimpleDateFormat("EEEE", java.util.Locale.getDefault()).format(new java.util.Date(end))))
+                .setContentText("The phone was off or restarting")
+                .setContentIntent(home(c))
+                .setAutoCancel(true)
+                .build());
+        tell();
+    }
+
     /** Time's up (from the alarm). A late or stray alarm for a timer that was paused or stopped does nothing. */
     static void ring(Context c) {
         if (sp().getInt("timer_state", IDLE) != RUNNING) return;
@@ -129,6 +154,10 @@ final class PrismTimer {
         if (early > 2000) {
             alarm(c); // it was moved on in the meantime
             tell();
+            return;
+        }
+        if (-early > TOO_LATE) {
+            missed(c, System.currentTimeMillis() + early);
             return;
         }
         sp().edit().putInt("timer_state", RINGING).putLong("timer_end", System.currentTimeMillis()).commit();

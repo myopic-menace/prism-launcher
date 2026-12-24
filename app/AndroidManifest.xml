@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="app.personal.launcher"
-    android:versionCode="77"
-    android:versionName="5.7.9">
+    android:versionCode="79"
+    android:versionName="5.8.0">
     <uses-sdk android:minSdkVersion="36" android:targetSdkVersion="36" />
 
     <uses-permission android:name="android.permission.INTERNET" />

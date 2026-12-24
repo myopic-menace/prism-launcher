@@ -36,7 +36,13 @@ public final class FeedDb extends SQLiteOpenHelper {
 
     /** Ids of unread articles in a scope (for undoing Mark All as Read). */
     public long[] unreadIds(long feedId, String category) {
-        String sql = "SELECT a.id FROM articles a JOIN feeds f ON f.id=a.feed_id WHERE a.is_read=0";
+        return unreadIds(feedId, category, 0);
+    }
+
+    /** The same, but only those published before a moment (0 for all). */
+    long[] unreadIds(long feedId, String category, long before) {
+        String sql = "SELECT a.id FROM articles a JOIN feeds f ON f.id=a.feed_id WHERE a.is_read=0 AND f.url NOT LIKE '" + GONE + "%'";
+        if (before > 0) sql += " AND a.published<" + before;
         String[] args = null;
         if (feedId > 0) {
             sql += " AND a.feed_id=?";
@@ -335,6 +341,58 @@ public final class FeedDb extends SQLiteOpenHelper {
         return id;
     }
 
+    /** What an unsubscribed feed's address starts with while Undo can still bring it back. */
+    private static final String GONE = "prism:gone:";
+    private static final long GONE_FOR = 60000;
+
+    /** Unsubscribes. The feed is out of sight at once and really deleted a minute later, or never, after {@link #restoreFeed}. */
+    void removeFeed(final long id) {
+        Feed f = feed(id);
+        if (f == null || f.url.startsWith("prism:")) return;
+        ContentValues v = new ContentValues();
+        v.put("url", GONE + f.url);
+        v.put("last_fetch", System.currentTimeMillis());
+        getWritableDatabase().update("feeds", v, "id=?", new String[]{String.valueOf(id)});
+        changed();
+        LauncherApp.I.main.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                LauncherApp.I.io.execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        purgeGone();
+                    }
+                });
+            }
+        }, GONE_FOR + 1000);
+    }
+
+    /** Undo for {@link #removeFeed}. @return false when it is too late, or you subscribed to it again since. */
+    boolean restoreFeed(long id) {
+        Feed f = feed(id);
+        if (f == null || !f.url.startsWith(GONE)) return false;
+        String url = f.url.substring(GONE.length());
+        if (feedByUrl(url) != null) return false;
+        ContentValues v = new ContentValues();
+        v.put("url", url);
+        getWritableDatabase().update("feeds", v, "id=?", new String[]{String.valueOf(id)});
+        changed();
+        return true;
+    }
+
+    /** Deletes what was unsubscribed more than a minute ago (also at the next check, if Prism was closed meanwhile). */
+    void purgeGone() {
+        List<Long> old = new ArrayList<Long>();
+        Cursor c = getReadableDatabase().rawQuery("SELECT id FROM feeds WHERE url LIKE '" + GONE + "%' AND last_fetch<"
+                + (System.currentTimeMillis() - GONE_FOR), null);
+        try {
+            while (c.moveToNext()) old.add(c.getLong(0));
+        } finally {
+            c.close();
+        }
+        for (long id : old) deleteFeed(id);
+    }
+
     public void deleteFeed(long id) {
         long keep = savedLinksFeedId();
         // the list of links you saved is Prism's own, not a subscription: deleting it would take every link with it
@@ -459,7 +517,7 @@ public final class FeedDb extends SQLiteOpenHelper {
     public List<String> categories() {
         List<String> out = new ArrayList<String>();
         Cursor c = getReadableDatabase().rawQuery(
-                "SELECT DISTINCT category FROM feeds WHERE category IS NOT NULL AND category<>''"
+                "SELECT DISTINCT category FROM feeds WHERE category IS NOT NULL AND category<>'' AND url NOT LIKE '" + GONE + "%'"
                         + " ORDER BY category COLLATE NOCASE", null);
         try {
             while (c.moveToNext()) out.add(c.getString(0));
@@ -624,10 +682,13 @@ public final class FeedDb extends SQLiteOpenHelper {
                     ids.append(id.longValue());
                 }
             }
+            String unfinished = ReadPlaces.listedIds();
+            if (unfinished.length() > 0) ids.append(ids.length() > 0 ? "," : "").append(unfinished);
             if (ids.length() == 0) sql.append(" AND a.is_read=0");
             else sql.append(" AND (a.is_read=0 OR a.id IN (").append(ids).append("))");
         }
         if (SAVED.equals(filter)) sql.append(" AND a.saved=1");
+        else sql.append(" AND f.url NOT LIKE '" + GONE + "%'"); // what you saved stays yours either way
         if (feedId > 0) {
             sql.append(" AND a.feed_id=?");
             args.add(String.valueOf(feedId));
@@ -796,6 +857,7 @@ public final class FeedDb extends SQLiteOpenHelper {
 
     /** Drop old unsaved articles. */
     public void trim() {
+        purgeGone();
         SQLiteDatabase db = getWritableDatabase();
         long now = System.currentTimeMillis();
         long cutoff = retentionCutoff(now);

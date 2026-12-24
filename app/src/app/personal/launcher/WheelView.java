@@ -249,6 +249,7 @@ final class WheelView extends ViewGroup implements Choreographer.FrameCallback {
         private final TextPaint heavy = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
         private final TextPaint light = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
         private CharSequence nameHeavy = "", nameLight = "";
+        private float fit = 1f;
         private String label = "";
         private boolean mid;
         private int forW = -1;
@@ -333,12 +334,17 @@ final class WheelView extends ViewGroup implements Choreographer.FrameCallback {
             if (forW != getWidth()) {
                 forW = getWidth();
                 float room = forW - x - Util.dpf(getContext(), 10f);
-                nameHeavy = TextUtils.ellipsize(label, heavy, room, TextUtils.TruncateAt.END);
-                nameLight = TextUtils.ellipsize(label, light, room, TextUtils.TruncateAt.END);
+                // a name a little too long is drawn smaller; only a very long one is shortened
+                fit = Util.clamp(room / Math.max(1f, Math.max(heavy.measureText(label), light.measureText(label))), 0.72f, 1f);
+                nameHeavy = TextUtils.ellipsize(label, heavy, room / fit, TextUtils.TruncateAt.END);
+                nameLight = TextUtils.ellipsize(label, light, room / fit, TextUtils.TruncateAt.END);
             }
             TextPaint p = mid ? heavy : light;
             CharSequence s = mid ? nameHeavy : nameLight;
+            c.save();
+            c.scale(fit, fit, x, getHeight() / 2f);
             c.drawText(s, 0, s.length(), x, getHeight() / 2f - (p.ascent() + p.descent()) / 2f, p);
+            c.restore();
             if (at(index) == null && index >= 0) {
                 Glyphs.draw(c, Glyphs.LOCK, Util.dpf(getContext(), 59f), getHeight() / 2f, Util.dpf(getContext(), 28f), 0xFFFFFFFF, false);
             }
