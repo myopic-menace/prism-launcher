@@ -9,6 +9,7 @@
     { "name": "Home", "steps": [] },
     { "name": "Home menu", "steps": ["holdat:50,45"], "see": "Settings|Wallpaper|Widgets" },
     { "name": "App drawer", "steps": ["swipe:up"], "see": "Switch layout|More" },
+    { "name": "Search before typing", "steps": ["Search apps or type a command"], "see": "Cancel" },
     { "name": "Search", "steps": ["Search apps or type a command", "type:12*3"], "see": "36" },
     { "name": "Feed", "steps": ["swipe:right"], "see": "Manage feeds|feeds" },
     { "name": "Settings", "steps": ["holdat:50,45", "Launcher Settings"], "see": "Animation and glow", "explore": 20 },

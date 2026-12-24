@@ -16,6 +16,7 @@
 #              read, too close to an edge; run it with FONT=1.3 and FONT=2 too; faults are the LOOK lines in the log)
 #              StayChecks (settings are kept, Back gets Home, leaving and coming back, files and internet that fail,
 #              updating over old data, unread counts that agree)
+#              PinChecks (Add to Home from other apps), HandyChecks (likely apps, what is waiting in an icon's menu)
 #              or TouchChecks (two fingers, double taps, clock and dark mode changes, and a random tapper: SEEDS=1,2
 #              picks its runs, TRACE=1 prints every step). Run the Checks classes one at a time.
 #     screens: comma list of home, settings, icons, drawerset, homeset, clock, drawer, drawerchips, feed, reader,
