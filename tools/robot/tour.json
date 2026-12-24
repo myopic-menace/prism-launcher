@@ -11,15 +11,18 @@
     { "name": "App drawer", "steps": ["swipe:up"], "see": "Switch layout|More" },
     { "name": "Search", "steps": ["Search apps or type a command", "type:12*3"], "see": "36" },
     { "name": "Feed", "steps": ["swipe:right"], "see": "Manage feeds|feeds" },
-    { "name": "Settings", "steps": ["holdat:50,45", "Launcher Settings"], "see": "^Icons$|Notification badges", "explore": 60 },
+    { "name": "Settings", "steps": ["holdat:50,45", "Launcher Settings"], "see": "Animation and glow", "explore": 20 },
     { "name": "Edit Home", "steps": ["holdat:50,45", "Edit Home"] },
     { "name": "Widgets", "steps": ["holdat:50,45", "Widgets"] },
     { "name": "Wallpaper", "steps": ["holdat:50,45", "Wallpaper"] },
     { "name": "Add a feed", "steps": ["swipe:right", "Add a feed"] },
-    { "name": "Colours and gradient", "steps": ["holdat:50,45", "Launcher Settings", "Colours & Gradient"] },
-    { "name": "Hidden apps", "steps": ["holdat:50,45", "Launcher Settings", "Hidden apps"] },
-    { "name": "Search engine", "steps": ["holdat:50,45", "Launcher Settings", "Search engine"] },
-    { "name": "Manage feeds", "steps": ["holdat:50,45", "Launcher Settings", "Manage feeds"] },
-    { "name": "Default home app", "steps": ["holdat:50,45", "Launcher Settings", "Default home app"] }
+    { "name": "Icons settings", "steps": ["holdat:50,45", "Launcher Settings", "~^Icons[.]"], "explore": 30 },
+    { "name": "Home screen settings", "steps": ["holdat:50,45", "Launcher Settings", "~^Home screen[.]"], "explore": 24 },
+    { "name": "App drawer settings", "steps": ["holdat:50,45", "Launcher Settings", "~^App drawer[.]"], "explore": 24 },
+    { "name": "Search settings", "steps": ["holdat:50,45", "Launcher Settings", "~^Search[.]"], "explore": 24 },
+    { "name": "Quick Note settings", "steps": ["holdat:50,45", "Launcher Settings", "~^Quick Note[.]"], "explore": 20 },
+    { "name": "Feed settings", "steps": ["holdat:50,45", "Launcher Settings", "~^Feed[.]"], "explore": 20 },
+    { "name": "Motion settings", "steps": ["holdat:50,45", "Launcher Settings", "~^Motion[.]"], "explore": 20 },
+    { "name": "General settings", "steps": ["holdat:50,45", "Launcher Settings", "~^General[.]"], "explore": 24 }
   ]
 }
