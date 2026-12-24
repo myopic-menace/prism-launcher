@@ -43,18 +43,20 @@ final class Answers {
             out.add(c);
             return; // a prefix means exactly that
         }
-        if ((c = reminder(q, act)) != null) out.add(c);
+        reminders(q, act, out);
+        if ((c = Things.parse(q, act)) != null) out.add(c);
         if ((c = stopwatch(ql)) != null) out.add(c);
         if ((c = toggleOrSetting(ql, act)) != null) out.add(c);
         if ((c = appInfo(ql)) != null) out.add(c);
-        if ((c = dateMath(ql)) != null) out.add(c);
+        boolean dated = (c = dateMath(ql)) != null;
+        if (dated) out.add(c);
         if ((c = zoneConvert(ql)) != null) out.add(c);
         String plain = ql.replaceAll("(?<=\\d),(?=\\d{3}(?!\\d))", ""); // "1,200" is 1200
         if ((c = tip(plain)) != null) out.add(c);
         if ((c = split(plain)) != null) out.add(c);
         if ((c = percent(plain)) != null) out.add(c);
         if ((c = random(ql)) != null) out.add(c);
-        if (!CLOCKED.matcher(ql).find() && (c = event(q)) != null) out.add(c);
+        if (!dated && !CLOCKED.matcher(ql).find()) events(q, out);
     }
 
     private static boolean start(Intent i) {
@@ -113,68 +115,128 @@ final class Answers {
 
     // ------------------------------------------------------------------ reminders
 
-    private static final Pattern REMIND_IN = Pattern.compile("^remind me (?:to )?(.+) in (.+)$", Pattern.CASE_INSENSITIVE);
-    private static final Pattern REMIND_IN_FIRST = Pattern.compile("^remind me in (.+?) to (.+)$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern REMIND_IN = Pattern.compile("^(?:to )?(.+) in (.+)$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern IN_DAYS = Pattern.compile("^(a|an|\\d{1,3}) (day|week|month|year)s?$");
 
     /**
-     * "remind me to call mom at 6": an alarm labelled with what to do. "remind me to stretch in
-     * 20 minutes": a labelled timer. Both go to your Clock app, so they ring even offline. One for a
-     * later day than the Clock can take becomes a calendar event.
+     * "remind me to call mom at 6": an alarm labelled with what to do. "remind me to stretch in 20 minutes": a labelled
+     * timer. Both go to your Clock app, so they ring even offline. One for a later day than the Clock can take becomes
+     * a calendar event. Without a time it offers three.
      */
-    static Commands.Command reminder(String q, final HomeActivity act) {
-        if (!q.toLowerCase(Locale.ROOT).startsWith("remind me")) return null;
-        Matcher m = REMIND_IN_FIRST.matcher(q);
-        String what = null, in = null;
-        if (m.find()) {
-            in = m.group(1);
-            what = m.group(2);
+    static void reminders(String q, final HomeActivity act, List<Commands.Command> out) {
+        if (!q.toLowerCase(Locale.ROOT).startsWith("remind me")) return;
+        String s = q.substring("remind me".length()).trim();
+        if (s.length() == 0) return;
+        Calendar now = Calendar.getInstance();
+        if (in(s, act, now, out)) return;
+        // "every day at 9 to stretch"
+        Phrases.Often o = Phrases.often(s);
+        if (o != null) {
+            Moments.Reminder r = Moments.reminder(o.rest, now);
+            if (r == null) r = Moments.reminder((o.rest.startsWith("to ") ? o.rest : "to " + o.rest) + " at " + o.time, now);
+            int[] at = r == null ? null : o.time.equals("9am") ? Commands.morning(r.time) : Commands.time(r.time);
+            if (at != null) out.add(Commands.alarm(act, at, o.said + " at " + Commands.clock(at[0], at[1]), todo(r.what), o.days, "A repeating alarm · Clock"));
+            return;
         }
-        if (what == null) {
-            m = REMIND_IN.matcher(q);
+        String plain = Moments.withoutNext(s);
+        if (plain != null) {
+            // this week's or the one after: both, with their dates
+            Moments.Reminder r = Moments.reminder(plain, now);
+            if (r == null || r.at == null) r = Moments.dayOnly(plain, now);
+            if (r != null && r.at != null) for (Calendar c : Moments.nextOf(r.at, now)) out.add(event(todo(r.what), c));
+            return;
+        }
+        Moments.Reminder r = Moments.reminder(s, now);
+        if (r == null) r = Moments.dayOnly(s, now);
+        if (r != null && r.at == null) {
+            r.at = Moments.next(r.time, now);
+        }
+        if (r != null && r.at != null) {
+            out.add(remind(act, todo(r.what), r.at, now));
+            return;
+        }
+        String what = s.replaceFirst("(?i)^(?:to|about) ", "").trim();
+        if (r != null || what.length() < 3 || what.matches("(?i)(?:to|at|in|on|by|about|tomorrow|today|tonight)|.*\\b(?:at|on|in|by|at \\d+[:.]?)")) return; // still being typed
+        String label = cap(what);
+        out.add(timed(act, label, 3600));
+        Calendar c = (Calendar) now.clone();
+        c.set(Calendar.MINUTE, 0);
+        c.set(Calendar.SECOND, 0);
+        c.set(Calendar.MILLISECOND, 0);
+        if (now.get(Calendar.HOUR_OF_DAY) < 17) {
+            c.set(Calendar.HOUR_OF_DAY, 18);
+            out.add(remind(act, label, (Calendar) c.clone(), now));
+        }
+        c.set(Calendar.HOUR_OF_DAY, 9);
+        c.add(Calendar.DAY_OF_MONTH, 1);
+        out.add(remind(act, label, c, now));
+    }
+
+    /** What to do, as a label: "about the meeting" is "The meeting". */
+    private static String todo(String what) {
+        return cap(what.replaceFirst("(?i)^about ", ""));
+    }
+
+    /** "in 20 minutes to stretch", "stretch in 20 minutes", "in 2 hours check the oven", "renew it in 3 weeks". */
+    private static boolean in(String s, HomeActivity act, Calendar now, List<Commands.Command> out) {
+        String what = null, span = null;
+        if (s.toLowerCase(Locale.ROOT).startsWith("in ")) {
+            // the longest start that is a length of time; the rest is what to do
+            String[] w = s.substring(3).trim().split("\\s+");
+            for (int n = Math.min(6, w.length - 1); n >= 1 && what == null; n--) {
+                StringBuilder a = new StringBuilder(), b = new StringBuilder();
+                for (int i = 0; i < w.length; i++) (i < n ? a : b).append(i == 0 || i == n ? "" : " ").append(w[i]);
+                String at = a.toString().toLowerCase(Locale.ROOT);
+                if (n == 1 && !at.matches(".*[a-z].*")) break; // "in 5 ..." of what?
+                if (Commands.duration(at) > 0 || IN_DAYS.matcher(at).matches()) {
+                    span = at;
+                    what = b.toString().replaceFirst("(?i)^(?:to|that|about) ", "");
+                }
+            }
+        } else {
+            Matcher m = REMIND_IN.matcher(s);
             if (m.find()) {
                 what = m.group(1);
-                in = m.group(2);
+                span = m.group(2).toLowerCase(Locale.ROOT);
             }
         }
-        if (what != null && in != null) {
-            final int secs = Commands.duration(in.toLowerCase(Locale.ROOT));
-            if (secs > 0) {
-                final String label = cap(what);
-                return new Commands.Command(Glyphs.TIMER, "Remind me in " + Commands.describe(secs) + ": " + label,
-                        "A labelled timer · Clock", new Runnable() {
-                    @Override
-                    public void run() {
-                        Intent i = new Intent(AlarmClock.ACTION_SET_TIMER)
-                                .putExtra(AlarmClock.EXTRA_LENGTH, secs)
-                                .putExtra(AlarmClock.EXTRA_MESSAGE, label)
-                                .putExtra(AlarmClock.EXTRA_SKIP_UI, true);
-                        if (start(i)) act.toast("Reminder in " + Commands.describe(secs), null, null, null);
-                    }
-                });
-            }
+        if (what == null || what.trim().length() == 0) return false;
+        int secs = Commands.duration(span);
+        if (secs > 0) {
+            out.add(timed(act, cap(what), secs));
+            return true;
         }
-        final Calendar now = Calendar.getInstance();
-        Moments.Reminder r = Moments.reminder(q.substring("remind me".length()), now);
-        if (r == null) return null;
-        final String label = cap(r.what);
-        // the Clock takes no day: when its next ring isn't the one meant, the calendar holds the reminder
-        if (r.at != null && !Moments.rings(r.at, now)) return event(label, r.at);
-        final int[] hm = r.at == null ? Commands.time(r.time) : new int[]{r.at.get(Calendar.HOUR_OF_DAY), r.at.get(Calendar.MINUTE)};
-        if (hm == null) return null;
-        final String when = Commands.clock(hm[0], hm[1]);
-        final String day = r.at != null && !Moments.sameDay(r.at, now) ? "tomorrow " : "";
-        return new Commands.Command(Glyphs.BELL, "Remind me " + day + "at " + when + ": " + label, "An alarm with that label · Clock",
-                new Runnable() {
-                    @Override
-                    public void run() {
-                        Intent i = new Intent(AlarmClock.ACTION_SET_ALARM)
-                                .putExtra(AlarmClock.EXTRA_HOUR, hm[0])
-                                .putExtra(AlarmClock.EXTRA_MINUTES, hm[1])
-                                .putExtra(AlarmClock.EXTRA_MESSAGE, label)
-                                .putExtra(AlarmClock.EXTRA_SKIP_UI, true);
-                        if (start(i)) act.toast("Reminder set for " + (day.length() > 0 ? "tomorrow at " : "") + when, null, null, null);
-                    }
-                });
+        Matcher d = IN_DAYS.matcher(span);
+        if (!d.matches()) return false;
+        int n = d.group(1).startsWith("a") ? 1 : Integer.parseInt(d.group(1));
+        Calendar c = (Calendar) now.clone();
+        c.add(d.group(2).equals("day") ? Calendar.DAY_OF_MONTH : d.group(2).equals("week") ? Calendar.WEEK_OF_YEAR : d.group(2).equals("month") ? Calendar.MONTH : Calendar.YEAR, n);
+        c.set(Calendar.HOUR_OF_DAY, 9);
+        c.set(Calendar.MINUTE, 0);
+        c.set(Calendar.SECOND, 0);
+        c.set(Calendar.MILLISECOND, 0);
+        out.add(remind(act, cap(what), c, now));
+        return true;
+    }
+
+    private static Commands.Command timed(final HomeActivity act, final String label, final int secs) {
+        return new Commands.Command(Glyphs.TIMER, "Remind me in " + Commands.describe(secs) + ": " + label, "A labelled timer · Clock", new Runnable() {
+            @Override
+            public void run() {
+                Intent i = new Intent(AlarmClock.ACTION_SET_TIMER)
+                        .putExtra(AlarmClock.EXTRA_LENGTH, secs)
+                        .putExtra(AlarmClock.EXTRA_MESSAGE, label)
+                        .putExtra(AlarmClock.EXTRA_SKIP_UI, true);
+                if (start(i)) act.toast("Reminder in " + Commands.describe(secs), null, null, null);
+            }
+        });
+    }
+
+    /** The Clock takes no day: when its next ring isn't the one meant, the calendar holds the reminder. */
+    private static Commands.Command remind(HomeActivity act, String label, Calendar at, Calendar now) {
+        if (!Moments.rings(at, now)) return event(label, at);
+        int[] hm = {at.get(Calendar.HOUR_OF_DAY), at.get(Calendar.MINUTE)};
+        return Commands.alarm(act, hm, (Moments.sameDay(at, now) ? "" : "tomorrow ") + "at " + Commands.clock(hm[0], hm[1]), label, null, "An alarm with that label · Clock");
     }
 
     private static String cap(String s) {
@@ -254,13 +316,13 @@ final class Answers {
         return null;
     }
 
-    private static final Pattern APP_INFO = Pattern.compile("^(?:app info|info|uninstall|app settings for) (.+)$");
+    private static final Pattern APP_INFO = Pattern.compile("^(?:app info|info|uninstall|app settings for|settings) (?!for )(.+)$|^(.+) (?:app )?info$");
 
     /** "app info proton mail": that app's system info page. */
     static Commands.Command appInfo(String ql) {
         Matcher m = APP_INFO.matcher(ql);
         if (!m.find()) return null;
-        String name = AppEntry.fold(m.group(1).trim());
+        String name = AppEntry.fold((m.group(1) != null ? m.group(1) : m.group(2)).trim());
         AppEntry best = null;
         for (AppEntry e : LauncherApp.I.apps.all()) {
             String l = AppEntry.fold(e.label);
@@ -287,10 +349,20 @@ final class Answers {
     // ------------------------------------------------------------------ dates
 
     private static final Pattern FROM_NOW = Pattern.compile("^(?:in )?(\\d{1,6}) (day|days|week|weeks|month|months|year|years)(?: (from now|from today|later|ago|before today))?$");
-    private static final Pattern WHAT_DAY = Pattern.compile("^(?:what day is|what day of the week is|day of|which day is) (.+?)\\??$");
+    private static final Pattern FROM_DAY = Pattern.compile("^(?:in )?(\\d{1,6}) (day|week|month|year)s? (from|after|before) (.+?)\\??$");
+    private static final Pattern WHAT_DAY = Pattern.compile("^(?:what day is|what day of the week is|what date is|day of|which day is|when is|when's|whens) (.+?)\\??$");
+    private static final Pattern TODAY = Pattern.compile("^(?:what's |whats |what is )?(?:the |today's )?(?:date|today|day is it|day is today|date today)(?: today)?\\??$|^what (?:day|date) is (?:it|today)(?: today)?\\??$");
+
+    private static String full(Calendar c) {
+        return new SimpleDateFormat("EEEE, MMMM d, yyyy", Locale.getDefault()).format(c.getTime());
+    }
 
     /** "in 3 weeks", "90 days from today", "100 days ago", "what day is dec 25". */
     static Commands.Command dateMath(String ql) {
+        if (TODAY.matcher(ql).matches()) {
+            String date = full(Calendar.getInstance());
+            return new Commands.Command(Glyphs.CLOCK, date, "Today · tap to copy", Commands.copier(date));
+        }
         Matcher m = FROM_NOW.matcher(ql);
         if (m.find() && (ql.startsWith("in ") || m.group(3) != null)) {
             int n = Integer.parseInt(m.group(1));
@@ -301,14 +373,25 @@ final class Answers {
             int field = u.startsWith("day") ? Calendar.DAY_OF_MONTH : u.startsWith("week") ? Calendar.WEEK_OF_YEAR
                     : u.startsWith("month") ? Calendar.MONTH : Calendar.YEAR;
             c.add(field, ago ? -n : n);
-            String date = new SimpleDateFormat("EEEE, MMMM d, yyyy", Locale.getDefault()).format(c.getTime());
+            String date = full(c);
             return new Commands.Command(Glyphs.CLOCK, date, n + " " + u + (ago ? " ago" : " from today"), Commands.copier(date));
+        }
+        m = FROM_DAY.matcher(ql);
+        if (m.find()) {
+            Calendar c = Commands.parseDay(m.group(4));
+            int n = Integer.parseInt(m.group(1));
+            if (c == null || n > 100000) return null;
+            String u = m.group(2);
+            c.add(u.equals("day") ? Calendar.DAY_OF_MONTH : u.equals("week") ? Calendar.WEEK_OF_YEAR : u.equals("month") ? Calendar.MONTH : Calendar.YEAR,
+                    m.group(3).equals("before") ? -n : n);
+            String date = full(c);
+            return new Commands.Command(Glyphs.CLOCK, date, n + " " + u + (n == 1 ? "" : "s") + " " + m.group(3) + " " + Phrases.title(m.group(4)), Commands.copier(date));
         }
         m = WHAT_DAY.matcher(ql);
         if (m.find()) {
             Calendar c = Commands.parseDay(m.group(1).trim());
             if (c == null) return null;
-            String date = new SimpleDateFormat("EEEE, MMMM d, yyyy", Locale.getDefault()).format(c.getTime());
+            String date = full(c);
             return new Commands.Command(Glyphs.CLOCK, date, "Tap to copy", Commands.copier(date));
         }
         return null;
@@ -318,16 +401,26 @@ final class Answers {
 
     private static final Pattern ZONE = Pattern.compile("^(\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm|a|p)?)(?: in| at)?(?: ([a-z .]+?))? (?:in|to) ([a-z .]+)$");
 
+    private static final Pattern ZONE_HERE = Pattern.compile("^(\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm)) ([a-z .]+)$");
+
     /** "3pm denver in tokyo", "9am in london": that moment in another city. */
     static Commands.Command zoneConvert(String ql) {
         Matcher m = ZONE.matcher(ql);
-        if (!m.find()) return null;
+        String fromCity, toCity;
+        if (m.find()) {
+            fromCity = m.group(2) == null ? null : m.group(2).trim();
+            toCity = m.group(3).trim();
+        } else {
+            // "3pm est": here
+            m = ZONE_HERE.matcher(ql);
+            if (!m.find() || Commands.zoneFor(m.group(2)) == null) return null;
+            fromCity = m.group(2).trim();
+            toCity = "";
+        }
         int[] hm = Commands.time(m.group(1));
         if (hm == null) return null;
-        String fromCity = m.group(2) == null ? null : m.group(2).trim();
-        String toCity = m.group(3).trim();
         String fromId = fromCity == null || fromCity.isEmpty() ? java.util.TimeZone.getDefault().getID() : Commands.zoneFor(fromCity);
-        String toId = Commands.zoneFor(toCity);
+        String toId = toCity.isEmpty() ? java.util.TimeZone.getDefault().getID() : Commands.zoneFor(toCity);
         if (fromId == null || toId == null) return null;
         java.util.TimeZone from = java.util.TimeZone.getTimeZone(fromId), to = java.util.TimeZone.getTimeZone(toId);
         Calendar c = Calendar.getInstance(from);
@@ -341,9 +434,9 @@ final class Answers {
         String b = tf.format(c.getTime());
         SimpleDateFormat day = new SimpleDateFormat("EEE", Locale.getDefault());
         day.setTimeZone(to);
-        String fromName = fromCity == null || fromCity.isEmpty() ? "here" : cap(fromCity);
-        String answer = b + " " + cap(toCity);
-        return new Commands.Command(Glyphs.CLOCK, a + " " + fromName + " = " + b + " " + cap(toCity) + " (" + day.format(c.getTime()) + ")",
+        String fromName = fromCity == null || fromCity.isEmpty() ? "here" : Phrases.title(fromCity);
+        String toName = toCity.isEmpty() ? "here" : Phrases.title(toCity), answer = b + (toCity.isEmpty() ? "" : " " + toName);
+        return new Commands.Command(Glyphs.CLOCK, a + " " + fromName + " = " + b + " " + toName + " (" + day.format(c.getTime()) + ")",
                 "Tap to copy", Commands.copier(answer));
     }
 
@@ -378,9 +471,20 @@ final class Answers {
 
     private static final Pattern SPLIT = Pattern.compile("^split \\$?(\\d+(?:\\.\\d+)?)(?: (?:by|between|among|in|into))? (\\d{1,4})(?: ways| people)?$|^\\$?(\\d+(?:\\.\\d+)?) split (?:by |between )?(\\d{1,4})(?: ways| people)?$");
 
+    private static final Pattern TIP_SPLIT = Pattern.compile("^(?:tip )?(?:(\\d+(?:\\.\\d+)?) ?% (?:tip )?(?:on |of )?)?(?:tip )?\\$?(\\d+(?:\\.\\d+)?) (?:split|divided)(?: by| between)? (\\d{1,3})(?: ways| people)?$");
+
     /** "split 120 by 4", "120 split 3 ways": each share. */
     static Commands.Command split(String ql) {
-        Matcher m = SPLIT.matcher(ql);
+        Matcher m = TIP_SPLIT.matcher(ql);
+        if (ql.contains("tip") && m.find()) {
+            // "tip 64 split 3": the bill with its tip, shared
+            double pct = m.group(1) == null ? 20 : Double.parseDouble(m.group(1)), bill = Double.parseDouble(m.group(2));
+            int n = Integer.parseInt(m.group(3));
+            if (n < 2 || pct > 100) return null;
+            String each = money(bill * (1 + pct / 100) / n);
+            return new Commands.Command(Glyphs.PLUS, each + " each", money(bill) + " and a " + num(pct) + "% tip, split " + n + " ways · tap to copy", Commands.copier(each));
+        }
+        m = SPLIT.matcher(ql);
         if (!m.find()) return null;
         double total = Double.parseDouble(m.group(1) != null ? m.group(1) : m.group(3));
         int n = Integer.parseInt(m.group(2) != null ? m.group(2) : m.group(4));
@@ -441,7 +545,7 @@ final class Answers {
 
     private static final Pattern DICE = Pattern.compile("^roll (?:a )?(?:(\\d{0,3})d(\\d{1,4})|die|dice|a die)$");
     private static final Pattern RANGE = Pattern.compile("^(?:random|random number|pick a number|rand)(?: (?:between|from))? (-?\\d{1,9})\\s?(?:-|to|and)\\s?(-?\\d{1,9})$");
-    private static final Pattern PICK = Pattern.compile("^(?:pick|choose|decide)(?: between| from)? (.+)$");
+    private static final Pattern PICK = Pattern.compile("^(?:pick|choose|decide)(?! up\\b)(?: between| from)? (.+)$");
 
     /** "flip a coin", "roll d20", "roll 2d6", "random 1-100", "pick pizza or tacos". */
     static Commands.Command random(String ql) {
@@ -475,7 +579,7 @@ final class Answers {
         }
         m = PICK.matcher(ql);
         if (m.find()) {
-            String[] opts = m.group(1).split("\\s*(?:,|\\bor\\b)\\s*");
+            String[] opts = m.group(1).split(ql.contains("between") ? "\\s*(?:,|\\bor\\b|\\band\\b)\\s*" : "\\s*(?:,|\\bor\\b)\\s*");
             List<String> real = new ArrayList<String>();
             for (String o : opts) if (o.trim().length() > 0) real.add(o.trim());
             if (real.size() < 2) return null;
@@ -489,36 +593,99 @@ final class Answers {
 
     private static final String PROTON_CALENDAR = "me.proton.android.calendar";
     private static final Pattern WEEKDAY = Pattern.compile("(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*", Pattern.CASE_INSENSITIVE);
-    private static final Pattern EVENT = Pattern.compile(
-            "^(?:(?:add |new )?event:? )?(.+?)\\s+(?:on\\s+)?(today|tomorrow|tmrw|mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:rs|rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|[a-z]{3,9}\\.? \\d{1,2}(?:,? \\d{4})?|\\d{1,2}/\\d{1,2}(?:/(?:\\d{4}|\\d{2}))?)\\s+(?:at\\s+)?(\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm|a|p)?)$",
+    private static final String DAY = "(today|tonight|this afternoon|this evening|(?:tomorrow|tmrw)(?: morning| afternoon| evening| night)?|" + Phrases.WEEKDAY
+            + "|[a-z]{3,9}\\.? \\d{1,2}(?:st|nd|rd|th)?(?:,? \\d{4})?|the \\d{1,2}(?:st|nd|rd|th)|\\d{1,2}/\\d{1,2}(?:/(?:\\d{4}|\\d{2}))?)";
+    private static final String HOUR = "(noon|midday|midnight|\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm|a|p)?)";
+    private static final Pattern WHAT_DAY_AT = Pattern.compile("^(.+?)\\s+(?:on\\s+)?" + DAY + ",?\\s+(?:at\\s+)?" + HOUR + "$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern WHAT_AT_DAY = Pattern.compile("^(.+?)\\s+(?:at\\s+)" + HOUR + "\\s+(?:on\\s+)?" + DAY + "$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern WHAT_ON = Pattern.compile("^(.+?)\\s+(?:on\\s+)?" + DAY + "$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SAID_EVENT = Pattern.compile("^(?:(?:add|new|create|schedule) (?:an? )?)?(?:event|appointment):? |^schedule (?:an? )?", Pattern.CASE_INSENSITIVE);
+    /** A question, or a name with a day in it, is not a plan. */
+    private static final Pattern NO_PLAN = Pattern.compile("^(?:is|are|was|will|does|do|did|can|how|what|what's|when|when's|who|where|why|which|days?|weeks?|time|countdown|weather|news|directions|call|text|email|timer|alarm|note)\\b.*|^(?:black|good|ash|super|easter|palm|cyber|fat|giving)$",
             Pattern.CASE_INSENSITIVE);
+    private static final Object[][] MEALS = {{"breakfast", 8}, {"brunch", 11}, {"lunch", 12}, {"happy hour", 17}, {"dinner", 18}, {"supper", 18}, {"drinks", 19}, {"date night", 19}};
 
     /**
-     * "lunch with Sam fri 12:30", "dentist tomorrow at 2pm", "event standup mon 9am": a new event,
-     * filled in and ready to save in your calendar app (Proton Calendar when it can take it).
+     * "lunch with Sam fri 12:30", "dentist tomorrow at 2pm", "event standup mon 9am", "dinner at 7 tonight": a new event,
+     * filled in and ready to save in your calendar app (Proton Calendar when it can take it). "next tuesday" offers both
+     * it could be. Without a time, a meal has its own hour and anything else is a whole day, offered as a guess.
      */
-    static Commands.Command event(String q) {
-        Matcher m = EVENT.matcher(q.trim());
-        if (!m.find()) return null;
-        final String title = cap(m.group(1));
-        if (title.length() < 2) return null;
-        Calendar day = Commands.parseDay(m.group(2).toLowerCase(Locale.ROOT));
-        int[] hm = eventTime(m.group(3));
-        if (day == null || hm == null) return null;
-        day.set(Calendar.HOUR_OF_DAY, hm[0]);
-        day.set(Calendar.MINUTE, hm[1]);
-        day.set(Calendar.SECOND, 0);
-        day.set(Calendar.MILLISECOND, 0);
+    static void events(String q, List<Commands.Command> out) {
+        String s = SAID_EVENT.matcher(q.trim()).replaceFirst("");
+        boolean said = s.length() < q.trim().length();
+        if (!said && NO_PLAN.matcher(s).matches()) return;
+        String plain = Moments.withoutNext(s);
+        if (plain != null) s = plain;
+        String what, on, at = null;
+        Matcher m = WHAT_DAY_AT.matcher(s);
+        if (m.find()) {
+            what = m.group(1);
+            on = m.group(2);
+            at = m.group(3);
+        } else if ((m = WHAT_AT_DAY.matcher(s)).find()) {
+            what = m.group(1);
+            on = m.group(3);
+            at = m.group(2);
+        } else if ((m = WHAT_ON.matcher(s)).find()) {
+            what = m.group(1);
+            on = m.group(2);
+        } else {
+            return;
+        }
+        String title = cap(what);
+        if (title.length() < 2 || (!said && NO_PLAN.matcher(title).matches())) return;
+        on = on.toLowerCase(Locale.ROOT);
+        Calendar now = Calendar.getInstance(), day = Commands.parseDay(on.startsWith("this ") || on.equals("tonight") ? "today" : on.replaceFirst("^(tomorrow|tmrw) .*", "$1"));
+        if (day == null) return;
+        boolean late = on.endsWith("night") || on.endsWith("evening") || on.endsWith("noon"), guess = false;
+        if (at != null) {
+            int[] hm = late && at.trim().matches("(?:[1-9]|1[01])(?:[:.]\\d{2})?") ? Commands.time(at.trim() + "pm")
+                    : on.endsWith("morning") && at.trim().matches("(?:[1-9]|1[01])(?:[:.]\\d{2})?") ? Commands.time(at.trim() + "am") : eventTime(at);
+            if (hm == null) return;
+            set(day, hm[0], hm[1]);
+        } else {
+            int hour = -1;
+            for (Object[] meal : MEALS) if (what.toLowerCase(Locale.ROOT).contains((String) meal[0])) hour = (Integer) meal[1];
+            if (hour < 0 && late) hour = on.endsWith("noon") ? 14 : 19;
+            if (hour < 0) {
+                set(day, 12, 0);
+                Calendar[] days = plain != null ? Moments.nextOf(day, now) : new Calendar[]{day};
+                for (Calendar c : days) out.add(allDay(title, c).guess(!said));
+                return;
+            }
+            guess = !said && late && !what.toLowerCase(Locale.ROOT).matches(".*(?:lunch|dinner|supper|drinks).*");
+            set(day, hour, 0);
+            if (!day.after(now)) {
+                if (Moments.sameDay(day, now) && !WEEKDAY.matcher(on).matches()) return;
+            }
+        }
         // a weekday whose time has gone by today means next week's
-        if (WEEKDAY.matcher(m.group(2)).matches() && day.getTimeInMillis() < System.currentTimeMillis()) day.add(Calendar.DAY_OF_MONTH, 7);
-        return event(title, day);
+        if (WEEKDAY.matcher(on).matches() && !day.after(now)) day.add(Calendar.DAY_OF_MONTH, 7);
+        if (plain != null) for (Calendar c : Moments.nextOf(day, now)) out.add(event(title, c));
+        else out.add(event(title, day).guess(guess));
+    }
+
+    private static void set(Calendar c, int h, int min) {
+        c.set(Calendar.HOUR_OF_DAY, h);
+        c.set(Calendar.MINUTE, min);
+        c.set(Calendar.SECOND, 0);
+        c.set(Calendar.MILLISECOND, 0);
+    }
+
+    private static Commands.Command allDay(String title, Calendar noon) {
+        // noon is that day on any clock, whichever one the calendar app reads a whole day by
+        return event(title, noon, true);
+    }
+
+    static Commands.Command event(String title, Calendar day) {
+        return event(title, day, false);
     }
 
     /** A new event at that moment, filled in and ready to save. */
-    static Commands.Command event(final String title, Calendar day) {
+    private static Commands.Command event(final String title, Calendar day, final boolean whole) {
         final long begin = day.getTimeInMillis();
-        String when = new SimpleDateFormat(day.get(Calendar.YEAR) == Calendar.getInstance().get(Calendar.YEAR) ? "EEE MMM d" : "EEE MMM d, yyyy", Locale.getDefault()).format(day.getTime()) + ", "
-                + android.text.format.DateFormat.getTimeFormat(LauncherApp.I).format(day.getTime());
+        String when = new SimpleDateFormat(day.get(Calendar.YEAR) == Calendar.getInstance().get(Calendar.YEAR) ? "EEE MMM d" : "EEE MMM d, yyyy", Locale.getDefault()).format(day.getTime())
+                + (whole ? ", all day" : ", " + android.text.format.DateFormat.getTimeFormat(LauncherApp.I).format(day.getTime()));
         final boolean proton = installed(PROTON_CALENDAR);
         return new Commands.Command(Glyphs.PLUS, "New event: " + title, when + (proton ? " · Proton Calendar" : " · your calendar"),
                 new Runnable() {
@@ -528,6 +695,7 @@ final class Answers {
                                 .putExtra(CalendarContract.Events.TITLE, title)
                                 .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, begin)
                                 .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, begin + 3600000L)
+                                .putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, whole)
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                         if (proton) {
                             Intent p = new Intent(i).setPackage(PROTON_CALENDAR);

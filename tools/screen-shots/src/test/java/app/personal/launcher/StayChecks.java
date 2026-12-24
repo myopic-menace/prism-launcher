@@ -416,4 +416,167 @@ public class StayChecks {
         assertEquals("99+ new", c[0]);
         assertEquals("100 unread", c[1]);
     }
+
+    // ------------------------------------------------------------------ carrying on where you left off
+
+    private static long longArticle(long feed, String title) {
+        Article x = new Article();
+        x.guid = title;
+        x.link = "https://example.com/" + title;
+        x.title = title;
+        x.published = System.currentTimeMillis();
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < 60; i++) b.append("<p>Paragraph ").append(i).append(" of a long read, with enough in it to run over a few lines on a phone, as most paragraphs in an article do.</p>");
+        x.content = b.toString();
+        List<Article> l = new ArrayList<Article>();
+        l.add(x);
+        return LauncherApp.I.feedDb.insertArticles(feed, l).get(0).id;
+    }
+
+    private ReaderView read(long id) throws Exception {
+        ReaderView r = new ReaderView(a, new long[]{id}, 0);
+        a.pushPane(r);
+        Shots.idle();
+        return r;
+    }
+
+    private static android.widget.ScrollView pageOf(ReaderView r) throws Exception {
+        java.lang.reflect.Field f = ReaderView.class.getDeclaredField("scroll");
+        f.setAccessible(true);
+        return (android.widget.ScrollView) f.get(r);
+    }
+
+    @Test
+    public void anArticleOpensWhereYouLeftIt() throws Exception {
+        long feed = LauncherApp.I.feedDb.addFeed("https://example.com/long", "Long", null, null, null);
+        long id = longArticle(feed, "one");
+        ReaderView r = read(id);
+        assertEquals("a new one opens at its top", 0, pageOf(r).getScrollY());
+        pageOf(r).scrollTo(0, 4000);
+        Shots.idle();
+        back();
+        FeedDb.clearKept();
+        assertEquals("half read: still in Unread", 1, LauncherApp.I.feedDb.articles(FeedDb.UNREAD_KEPT, feed, null, null, 9).size());
+        assertEquals("but not counted as new", 0, LauncherApp.I.feedDb.countArticles(FeedDb.UNREAD, feed, null, null, 9));
+        ReadPlaces.reset(); // Prism was closed in between
+        r = read(id);
+        assertEquals(4000, pageOf(r).getScrollY(), 3);
+        pageOf(r).scrollTo(0, 1000000); // to the end
+        pageOf(r).dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, 10, 10, 0));
+        pageOf(r).scrollTo(0, 1000000);
+        Shots.idle();
+        back();
+        FeedDb.clearKept();
+        assertEquals("finished", 0, LauncherApp.I.feedDb.articles(FeedDb.UNREAD_KEPT, feed, null, null, 9).size());
+        r = read(id);
+        assertEquals("a finished one opens at its top", 0, pageOf(r).getScrollY());
+    }
+
+    @Test
+    public void unsubscribingCanBeUndone() throws Exception {
+        FeedDb db = LauncherApp.I.feedDb;
+        long feed = db.addFeed("https://example.com/undo", "Undo", null, "Cat", null);
+        longArticle(feed, "two");
+        long kept = longArticle(feed, "three");
+        db.setSaved(kept, true);
+        int feeds = db.feedCount();
+        db.removeFeed(feed);
+        assertEquals(feeds - 1, db.feedCount());
+        assertFalse(db.categories().contains("Cat"));
+        assertEquals(0, db.articles(FeedDb.ALL, 0, null, "two", 9).size());
+        assertEquals("what you saved stays", 1, db.articles(FeedDb.SAVED, 0, null, "three", 9).size());
+        db.purgeGone();
+        assertTrue("not gone within the minute", db.restoreFeed(feed));
+        assertEquals(feeds, db.feedCount());
+        assertEquals(1, db.articles(FeedDb.ALL, feed, null, "two", 9).size());
+        db.removeFeed(feed);
+        db.getWritableDatabase().execSQL("UPDATE feeds SET last_fetch=0 WHERE id=" + feed);
+        db.purgeGone();
+        assertNull(db.feed(feed));
+        assertFalse(db.restoreFeed(feed));
+        assertEquals("what you saved stays for good", 1, db.articles(FeedDb.SAVED, 0, null, "three", 9).size());
+    }
+
+    @Test
+    public void theFeedGoesPast300() throws Exception {
+        FeedDb db = LauncherApp.I.feedDb;
+        long now = System.currentTimeMillis();
+        for (int f = 0; f < 4; f++) {
+            long feed = db.addFeed("https://example.com/many" + f, "Many" + f, null, null, null);
+            List<Article> l = new ArrayList<Article>();
+            for (int i = 0; i < 200; i++) {
+                Article x = new Article();
+                x.guid = f + "-" + i;
+                x.link = "https://example.com/" + x.guid;
+                x.title = "Number " + x.guid;
+                x.published = now - (i * 4L + f) * 3600000L;
+                l.add(x);
+            }
+            db.insertArticles(feed, l);
+        }
+        LauncherApp.I.prefs.putBool("feed_scroll_read", false);
+        a.surface.showFeed();
+        Shots.idle();
+        java.lang.reflect.Field lf = FeedPageView.class.getDeclaredField("list");
+        lf.setAccessible(true);
+        android.widget.ListView list = (android.widget.ListView) lf.get(a.surface.feedPage);
+        assertEquals(300, list.getAdapter().getCount());
+        for (int i = 0; i < 4; i++) {
+            list.setSelection(list.getAdapter().getCount() - 5);
+            Shots.idle();
+        }
+        assertTrue("" + list.getAdapter().getCount(), list.getAdapter().getCount() >= 800);
+        // and older than a day can go by itself
+        int all = db.countArticles(FeedDb.UNREAD, 0, null, null, 5000), old = db.unreadIds(0, null, now - 24 * 3600000L).length;
+        assertTrue(old > 0 && old < all);
+    }
+
+    @Test
+    public void theBackupRowSaysWhen() throws Exception {
+        Pane p = open("General");
+        assertTrue(texts(p).toString(), texts(p).toString().contains("Never backed up"));
+        back();
+        LauncherApp.I.prefs.putLong("last_backup", System.currentTimeMillis() - 12L * 24 * 3600 * 1000);
+        p = open("General");
+        assertTrue(texts(p).toString(), texts(p).toString().contains("Last backup 12 days ago"));
+    }
+
+    private static List<String> texts(View root) {
+        List<String> out = new ArrayList<String>();
+        for (View v : Shots.views(root)) if (v instanceof TextView) out.add(((TextView) v).getText().toString());
+        return out;
+    }
+
+    /** What was typed in search is still offered after a call or another app. */
+    @Test
+    public void halfTypedSearchIsKept() throws Exception {
+        a.surface.openSearch();
+        Shots.idle();
+        java.lang.reflect.Field f = SearchView.class.getDeclaredField("field");
+        f.setAccessible(true);
+        ((android.widget.EditText) f.get(a.surface.search)).setText("remind me to pick up the prescription");
+        quick();
+        ctl.pause().stop();
+        quick();
+        ctl.start().resume();
+        quick();
+        a.surface.openSearch();
+        Shots.idle();
+        assertTrue(texts(a.surface.search).toString(), texts(a.surface.search).toString().contains("remind me to pick up the prescription"));
+    }
+
+    /** A timer that ended while the phone was off is told quietly, not rung hours later. */
+    @Test
+    public void aLateTimerDoesntBlare() throws Exception {
+        PrismTimer.start(a, 60000L, "Pasta");
+        LauncherApp.I.prefs.edit().putLong("timer_end", System.currentTimeMillis() - 9 * 3600000L).putInt("timer_boot", -5).commit();
+        PrismTimer.restore(a, false);
+        quick();
+        assertEquals(PrismTimer.IDLE, PrismTimer.state());
+        android.app.NotificationManager nm = a.getSystemService(android.app.NotificationManager.class);
+        List<android.app.Notification> all = Shadows.shadowOf(nm).getAllNotifications();
+        assertEquals(1, all.size());
+        assertEquals("timer_missed", all.get(0).getChannelId());
+        assertTrue(all.get(0).extras.getString("android.title"), all.get(0).extras.getString("android.title").contains(" ended at "));
+    }
 }

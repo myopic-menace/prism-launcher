@@ -144,6 +144,9 @@ public final class Util {
         return s.regionMatches(true, 0, "http://", 0, 7) || s.regionMatches(true, 0, "https://", 0, 8);
     }
 
+    private static final java.util.regex.Pattern HOME_NET = java.util.regex.Pattern.compile("(?:\\d{1,3}\\.){3}\\d{1,3}");
+    private static final java.util.regex.Pattern A_FILE = java.util.regex.Pattern.compile("(?i)md|js|ts|txt|pdf|docx?|xlsx?|pptx?|csv|jpe?g|png|gif|webp|mp3|mp4|mkv|zip|apk|json|xml|html?|css|exe|epub|sh|py");
+
     public static boolean looksLikeUrl(String s) {
         if (s == null) return false;
         s = s.trim();
@@ -157,16 +160,18 @@ public final class Util {
         int dot = host.lastIndexOf('.');
         if (dot <= 0) return false;
         String tld = host.substring(dot + 1);
+        if (HOME_NET.matcher(host).matches()) return true;
         if (tld.length() < 2 || tld.length() > 24) return false;
         for (int i = 0; i < tld.length(); i++) {
             if (!Character.isLetter(tld.charAt(i))) return false;
         }
-        return true;
+        // "readme.md" and "node.js" are files, though both endings are countries or nothing at all
+        return end < s.length() || !A_FILE.matcher(tld).matches();
     }
 
     public static String ensureScheme(String url) {
         String u = url.trim();
-        if (!hasScheme(u)) return "https://" + u;
+        if (!hasScheme(u)) return (HOME_NET.matcher(u.split("[:/?#]")[0]).matches() ? "http://" : "https://") + u;
         // some keyboards write "Https"
         int colon = u.indexOf(':');
         return u.substring(0, colon).toLowerCase(java.util.Locale.ROOT) + u.substring(colon);

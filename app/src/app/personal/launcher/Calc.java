@@ -17,6 +17,7 @@ public final class Calc {
     /** @return formatted result, or null if the text is not a calculation worth showing. */
     public static String eval(String input) {
         if (input == null) return null;
+        input = Phrases.sum(input);
         // a phone number ("555-123-4567") or a date ("2026-12-13", "12/25/2026") is not a sum
         if (NOT_A_SUM.matcher(input.trim()).matches()) return null;
         String t = input.toLowerCase(Locale.ROOT).replace(" ", "").replace(",", "").replace('×', '*')
@@ -38,7 +39,7 @@ public final class Calc {
     }
 
     private static final java.util.regex.Pattern NOT_A_SUM = java.util.regex.Pattern.compile(
-            "(?:\\+?\\d{1,3}[ -]?)?\\(?\\d{3}\\)?[ -]?\\d{3}-\\d{4}|\\d{4}([-/.])\\d{1,2}\\1\\d{1,2}|\\d{1,2}([-/.])\\d{1,2}\\2\\d{4}|\\d{1,2}/\\d{1,2}/\\d{2}");
+            "\\d{3}-\\d{4}|(?:\\+?\\d{1,3}[ -]?)?\\(?\\d{3}\\)?[ -]?\\d{3}-\\d{4}|\\d{4}([-/.])\\d{1,2}\\1\\d{1,2}|\\d{1,2}([-/.])\\d{1,2}\\2\\d{4}|\\d{1,2}/\\d{1,2}/\\d{2}");
 
     static String format(double v) {
         double size = Math.abs(v);
@@ -120,10 +121,16 @@ public final class Calc {
 
     private double unary() {
         double v = primary();
-        while (pos < s.length() && s.charAt(pos) == '%') {
-            pos++;
+        while (pos < s.length() && (s.charAt(pos) == '%' || s.charAt(pos) == '!')) {
             complex = true;
-            v /= 100.0;
+            if (s.charAt(pos++) == '%') {
+                v /= 100.0;
+            } else {
+                if (v < 0 || v > 20 || v != Math.rint(v)) throw new IllegalArgumentException();
+                double f = 1;
+                for (int i = 2; i <= v; i++) f *= i;
+                v = f;
+            }
         }
         return v;
     }

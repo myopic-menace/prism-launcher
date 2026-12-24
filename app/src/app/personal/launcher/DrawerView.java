@@ -107,19 +107,19 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
         trail.setGravity(Gravity.CENTER_VERTICAL);
         modeBtn = new Ui.IconButton(c, Glyphs.GRID, pal.text, 21f);
         modeBtn.setContentDescription("Switch layout");
-        trail.addView(modeBtn, new LinearLayout.LayoutParams(Util.dp(c, 42), Util.dp(c, 48)));
+        trail.addView(modeBtn, new LinearLayout.LayoutParams(Util.dp(c, 44), Util.dp(c, 48)));
         View sep = new View(c);
         modeSep = sep;
         sep.setBackgroundColor(0x33FFFFFF);
         LinearLayout.LayoutParams sepLp = new LinearLayout.LayoutParams(Util.dp(c, 1), Util.dp(c, 22));
-        sepLp.leftMargin = Util.dp(c, 2);
-        sepLp.rightMargin = Util.dp(c, 2);
+        sepLp.leftMargin = Util.dp(c, 1);
+        sepLp.rightMargin = Util.dp(c, 1);
         trail.addView(sep, sepLp);
         moreBtn = new Ui.IconButton(c, Glyphs.MORE, pal.text, 21f);
         moreBtn.setContentDescription("More");
-        trail.addView(moreBtn, new LinearLayout.LayoutParams(Util.dp(c, 42), Util.dp(c, 48)));
+        trail.addView(moreBtn, new LinearLayout.LayoutParams(Util.dp(c, 44), Util.dp(c, 48)));
         FrameLayout.LayoutParams trLp = new FrameLayout.LayoutParams(-2, -2, Gravity.END | Gravity.CENTER_VERTICAL);
-        trLp.rightMargin = Util.dp(c, 4);
+        trLp.rightMargin = Util.dp(c, 3);
         fieldBox.addView(trail, trLp);
         header.addView(fieldBox, new LinearLayout.LayoutParams(0, Util.dp(c, 48), 1f));
 
@@ -840,17 +840,8 @@ public class DrawerView extends FrameLayout implements Ui.InsetsAware {
     private List<AppEntry> filtered() {
         // hidden apps stay out of the list, but searching by name still finds them
         if (query.length() == 0) return LauncherApp.I.apps.visible();
-        List<AppEntry> all = LauncherApp.I.apps.all();
-        // best tier first; within a tier, keep alphabetical order
-        List<List<AppEntry>> tiers = new ArrayList<List<AppEntry>>();
-        for (int i = 0; i <= 5; i++) tiers.add(new ArrayList<AppEntry>());
-        for (AppEntry e : all) {
-            int m = e.match(query);
-            if (m > 0) tiers.get(m).add(e);
-        }
-        List<AppEntry> out = new ArrayList<AppEntry>();
-        for (int i = 5; i >= 1; i--) out.addAll(tiers.get(i));
-        return out;
+        // the same order as Home's search, so the same letters and Enter open the same app
+        return AppSearch.find(LauncherApp.I.apps.all(), query).apps;
     }
 
     private View everywhereButton() {

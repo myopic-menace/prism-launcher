@@ -415,6 +415,15 @@ public class SettingsView extends ListPane {
                     showEngines(engVal);
                 }
             });
+            LinearLayout help = Rows.row(c, pal, Glyphs.LIST, "What you can type", "Timers, reminders, calls, sums and more, by example", false);
+            Rows.addTrailing(help, Rows.chevron(c, pal));
+            help.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    HomeActivity.I.pushPane(new CommandsPane(getContext()));
+                }
+            });
+            sg.add(help);
             sg.add(engine);
             sg.add(new Rows.SwitchRow(c, pal, Glyphs.TEXT, "Web suggestions", "Ask the engine for suggestions as you type",
                     p.webSuggestions(), new Ui.IosSwitch.Listener() {
@@ -577,6 +586,15 @@ public class SettingsView extends ListPane {
                     p.setHaptics(on);
                 }
             }));
+            LinearLayout ga = Rows.row(c, pal, Glyphs.PAGE, "Getting around", "Where everything is, and what to hold", false);
+            Rows.addTrailing(ga, Rows.chevron(c, pal));
+            ga.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    act.pushPane(new GuidePane(c));
+                }
+            });
+            gg.add(ga);
             LinearLayout el = Rows.row(c, pal, Glyphs.INFO, "Error log", "Crashes are kept here on the phone, to share if something breaks", false);
             Rows.addTrailing(el, Rows.chevron(c, pal));
             el.setOnClickListener(new View.OnClickListener() {
@@ -629,17 +647,18 @@ public class SettingsView extends ListPane {
 
             body.addView(Rows.sectionHeader(c, pal, "Backup"));
             Rows.Group bg = new Rows.Group(c, pal);
-            LinearLayout bk = Rows.row(c, pal, Glyphs.EXPORT, "Back up…", "Settings, Home layout, feeds, saved articles, custom icons", false);
+            LinearLayout bk = Rows.row(c, pal, Glyphs.EXPORT, "Back up…", backupSummary(), false);
             bk.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                     i.addCategory(Intent.CATEGORY_OPENABLE);
                     i.setType("application/json");
-                    i.putExtra(Intent.EXTRA_TITLE, "prism-backup.json");
+                    i.putExtra(Intent.EXTRA_TITLE, "prism-backup-" + new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date()) + ".json");
                     HomeActivity.I.startForResult(i, REQ_BACKUP);
                 }
             });
+            backupRow = bk;
             bg.add(bk);
             LinearLayout rs = Rows.row(c, pal, Glyphs.IMPORT, "Restore…", "Replaces current settings and layout", false);
             rs.setOnClickListener(new View.OnClickListener() {
@@ -890,6 +909,7 @@ public class SettingsView extends ListPane {
                         } finally {
                             if (out != null) out.close();
                         }
+                        LauncherApp.I.prefs.putLong("last_backup", System.currentTimeMillis());
                         msg = "Backup saved";
                     } else {
                         java.io.InputStream in = app.getContentResolver().openInputStream(uri);
@@ -923,6 +943,8 @@ public class SettingsView extends ListPane {
                             HomeActivity.I.recreate();
                         } else {
                             Util.toast(app, m);
+                            HomeActivity a = HomeActivity.I;
+                            if (a != null && a.topPane() instanceof SettingsView) setSub(((SettingsView) a.topPane()).backupRow, backupSummary());
                         }
                     }
                 });
@@ -933,7 +955,18 @@ public class SettingsView extends ListPane {
 
     /** A setting to scroll to and highlight once the pane is open (from search). */
     String pendingFocus;
-    private View hiddenRow, foldersRow, feedsRow;
+    private View hiddenRow, foldersRow, feedsRow, backupRow;
+
+    /** What goes in a backup, and when the last one was made. */
+    private static String backupSummary() {
+        long at = LauncherApp.I.prefs.getLong("last_backup", 0);
+        String when = "Never backed up";
+        if (at > 0) {
+            long days = java.time.temporal.ChronoUnit.DAYS.between(java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate(), java.time.LocalDate.now());
+            when = "Last backup " + (days <= 0 ? "today" : days == 1 ? "yesterday" : days + " days ago");
+        }
+        return "Home, settings, notes, feeds, saved articles and icons. " + when + ".";
+    }
     private Rows.SwitchRow noteBarRow;
 
     @Override

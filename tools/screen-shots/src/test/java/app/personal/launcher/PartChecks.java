@@ -108,6 +108,13 @@ public class PartChecks {
         assertEquals("Big", FeedParser.decode("<section class=\"t\">Big"));
     }
 
+    /** The first event offered for what is typed. */
+    private static Commands.Command event(String q) {
+        java.util.List<Commands.Command> out = new java.util.ArrayList<>();
+        Answers.events(q, out);
+        return out.isEmpty() ? null : out.get(0);
+    }
+
     /** "gym wed 0:01", typed on a Wednesday, is next week's. */
     @Test
     public void eventsAreNeverInThePast() {
@@ -115,7 +122,7 @@ public class PartChecks {
         String day = new java.text.SimpleDateFormat("EEE", Locale.US).format(now.getTime()).toLowerCase(Locale.ROOT);
         Calendar next = (Calendar) now.clone();
         next.add(Calendar.DAY_OF_MONTH, 7);
-        Commands.Command c = Answers.event("gym " + day + " 12:00 am");
+        Commands.Command c = event("gym " + day + " 12:00 am");
         assertNotNull(c);
         String want = new java.text.SimpleDateFormat("EEE MMM d", Locale.getDefault()).format(next.getTime());
         assertTrue(c.sub, c.sub.startsWith(want));
@@ -152,10 +159,10 @@ public class PartChecks {
         for (String s : new String[]{"feb 29 2027", "dec 25 20", "dec 25 202", "13/1/2027", "0000"}) assertNull(s, Commands.daysUntil("days until " + s));
         assertTrue(Commands.daysUntil("days until dec 25").title.endsWith("Dec 25"));
         assertEquals("Saturday, December 25, 2027", Answers.dateMath("what day is christmas 2027").title);
-        Commands.Command e = Answers.event("dentist mar 3 " + next + " 2pm");
+        Commands.Command e = event("dentist mar 3 " + next + " 2pm");
         assertEquals("New event: Dentist", e.title);
         assertTrue(e.sub, e.sub.contains("Mar 3, " + next));
-        assertTrue(Answers.event("dentist 3/3/" + next + " at 2pm").sub.contains("Mar 3, " + next));
+        assertTrue(event("dentist 3/3/" + next + " at 2pm").sub.contains("Mar 3, " + next));
     }
 
     /** "call sam" and Enter rings Sam, not whoever comes first in the alphabet. */

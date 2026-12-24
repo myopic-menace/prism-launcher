@@ -28,6 +28,13 @@ final class Commands {
         final int glyph;
         final String title, sub;
         final Runnable run;
+        /** A guess at what was meant: shown, but Enter does something surer first. */
+        boolean guess;
+
+        Command guess(boolean g) {
+            guess = g;
+            return this;
+        }
 
         Command(int glyph, String title, String sub, Runnable run) {
             this.glyph = glyph;
@@ -39,8 +46,10 @@ final class Commands {
 
     /** A call or text to someone by name: needs a contacts lookup before it can be shown. */
     static final class PersonQuery {
-        boolean text; // false = call
+        boolean text, email; // neither = call
         String name;
+        /** "mobile", "home" or "work" when one was asked for. */
+        String kind = "";
     }
 
     private static final Pattern TIMER_A = Pattern.compile("^(?:set (?:a )?|start (?:a )?)?timer(?: for)? (.+)$", Pattern.CASE_INSENSITIVE);
@@ -54,8 +63,8 @@ final class Commands {
     private static final Pattern NOTE = Pattern.compile("^(?:note|add note|jot|remember)[:\\s]\\s*(.+)$", Pattern.DOTALL | Pattern.CASE_INSENSITIVE);
     private static final Pattern DIRECTIONS = Pattern.compile("^(?:directions to|navigate to|take me to|route to|map of|map) (.+)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern LIGHT = Pattern.compile("^(?:turn (?:the )?)?(?:flashlight|torch)(?: (on|off))?$|^turn (on|off) (?:the )?(?:flashlight|torch)$", Pattern.CASE_INSENSITIVE);
-    /** A phone number typed on its own: "555-123-4567", "(555) 123 4567", "+1 555 123 4567". */
-    private static final Pattern PHONE = Pattern.compile("^\\+?(?:\\d{1,3}[ .-]?)?\\(?\\d{3}\\)?[ .-]?\\d{3}[ .-]\\d{4}$");
+    /** A phone number typed on its own: "555-123-4567", "(555) 123 4567", "+1 555 123 4567", "555-1234", "5551234567", "911". */
+    private static final Pattern PHONE = Pattern.compile("^(?:911|988|1?[2-9]\\d{9}|\\d{3}[.-]\\d{4})$|^\\+?(?:\\d{1,3}[ .-]?)?\\(?\\d{3}\\)?[ .-]?\\d{3}[ .-]\\d{4}$");
     private static final Pattern NUMBER = Pattern.compile("^[+(\\d][\\d\\s().-]{2,}$");
     /** A phone number with a message after it: "555 123 4567 on my way". */
     private static final Pattern NUMBER_FIRST = Pattern.compile("^(?:\\+?(?:\\d{1,3}[ .-]?)?\\(?\\d{3}\\)?[ .-]?\\d{3}[ .-]?\\d{4}|\\d{3}[ .-]\\d{4}|\\+\\d[\\d ().-]{6,}\\d)(?=\\s|$)");
@@ -72,6 +81,8 @@ final class Commands {
     private static final Pattern AND_A_HALF = Pattern.compile("^(an?|one|\\d+)(?: (hour|minute))? and a half(?: (hour|minute)s?)?$");
     private static final Pattern ONE = Pattern.compile("^(?:(?:an?|one) )?(hour|minute)\\b");
 
+    private static final Pattern COLONS = Pattern.compile("^(\\d{1,3}):([0-5]\\d)(?::([0-5]\\d))?$");
+
     /** Seconds in "10 min", "1h 30m", "90s", "5" (minutes), "an hour", "half an hour", or -1. */
     static int duration(String s) {
         s = s.trim();
@@ -84,6 +95,13 @@ final class Commands {
         s = s.replaceFirst("^an? (?=\\d)", ""); // "set a 10 minute timer"
         s = s.replace(" and ", " ");
         if (s.length() == 0) return -1;
+        Matcher c = COLONS.matcher(s);
+        if (c.matches()) {
+            // "1:30" is a minute and a half, "1:30:00" an hour and a half, as on a timer's face
+            int a = Integer.parseInt(c.group(1)), b = Integer.parseInt(c.group(2));
+            long secs = c.group(3) == null ? a * 60L + b : a * 3600L + b * 60L + Integer.parseInt(c.group(3));
+            return secs > 0 && secs <= 24 * 3600 ? (int) secs : -1;
+        }
         Matcher m = PART.matcher(s);
         long total = 0; // long, so an absurd length can't wrap round into a valid one
         int found = 0, end = 0;
@@ -110,9 +128,12 @@ final class Commands {
         return b.toString();
     }
 
+    private static final Pattern BARE_CLOCK = Pattern.compile("^(\\d{1,2})([0-5]\\d)(\\s*(?:a|p)\\.?m?\\.?)?$");
+
     /** {hour, minute} for "6:30", "6:30pm", "7 am", "18:45"; plain "6" means the next 6 o'clock. */
     static int[] time(String s) {
-        Matcher m = TIME.matcher(Moments.plain(s));
+        String p = Moments.plain(s);
+        Matcher m = TIME.matcher(BARE_CLOCK.matcher(p).replaceFirst("$1:$2$3")); // "630" is 6:30
         if (!m.find()) return null;
         int h = Integer.parseInt(m.group(1));
         int min = m.group(2) == null ? 0 : Integer.parseInt(m.group(2));
@@ -146,14 +167,15 @@ final class Commands {
         return (d.startsWith("8") || d.startsWith("11 ") || d.startsWith("18 ") ? "Start an " : "Start a ") + d + " timer";
     }
 
-    private static Command timerCommand(final HomeActivity act, final int secs) {
-        return new Command(Glyphs.TIMER, timerTitle(secs), "Clock", new Runnable() {
+    private static Command timerCommand(final HomeActivity act, final int secs, final String name) {
+        return new Command(Glyphs.TIMER, timerTitle(secs) + (name.length() > 0 ? ": " + name : ""), "Clock", new Runnable() {
             @Override
             public void run() {
                 Intent i = new Intent(AlarmClock.ACTION_SET_TIMER)
                         .putExtra(AlarmClock.EXTRA_LENGTH, secs)
                         .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (name.length() > 0) i.putExtra(AlarmClock.EXTRA_MESSAGE, name);
                 if (start(i)) act.toast("Timer started \u00b7 " + describe(secs), null, null, null);
             }
         });
@@ -162,7 +184,7 @@ final class Commands {
     /** Commands that need nothing looked up. */
     static List<Command> parse(final String raw) {
         List<Command> out = new ArrayList<Command>();
-        final String q = raw.trim();
+        final String q = Phrases.plain(raw);
         final HomeActivity act = HomeActivity.I;
         if (q.length() < 3 || act == null) return out;
 
@@ -175,44 +197,22 @@ final class Commands {
         }
         if (dur != null) {
             final int secs = duration(dur.toLowerCase(Locale.ROOT));
-            if (secs > 0) out.add(timerCommand(act, secs));
-        } else if (bare) {
+            if (secs > 0) out.add(timerCommand(act, secs, ""));
+        }
+        if (out.isEmpty() && !bare) {
+            Phrases.Timer named = Phrases.timer(q);
+            if (named != null) out.add(timerCommand(act, named.secs, named.name));
+        }
+        if (bare) {
             // just "timer": offer the usual lengths
             int[] mins = {15, 30, 45, 60};
-            for (int mn : mins) out.add(timerCommand(act, mn * 60));
+            for (int mn : mins) out.add(timerCommand(act, mn * 60, ""));
         }
 
         m = ALARM.matcher(q);
-        if (m.find()) {
-            String t = m.group(1) != null ? m.group(1) : m.group(2);
-            int[] at = t == null ? null : time(t);
-            String day = "";
-            if (at == null && t != null) {
-                // "7 tomorrow": the Clock takes no day, so only when its next ring is that one
-                Calendar now = Calendar.getInstance(), c = Moments.alarm(t, now);
-                if (c != null && Moments.rings(c, now)) {
-                    at = new int[]{c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE)};
-                    if (!Moments.sameDay(c, now)) day = " tomorrow";
-                } else if (c != null && c.after(now)) {
-                    out.add(Answers.event("Alarm", c)); // further off: the calendar can hold it
-                }
-            }
-            if (at != null) {
-                final int[] hm = at;
-                final String when = clock(hm[0], hm[1]) + day;
-                out.add(new Command(Glyphs.CLOCK, "Set an alarm for " + when, "Clock", new Runnable() {
-                    @Override
-                    public void run() {
-                        Intent i = new Intent(AlarmClock.ACTION_SET_ALARM)
-                                .putExtra(AlarmClock.EXTRA_HOUR, hm[0])
-                                .putExtra(AlarmClock.EXTRA_MINUTES, hm[1])
-                                .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        if (start(i)) act.toast("Alarm set for " + when, null, null, null);
-                    }
-                }));
-            }
-        }
+        if (m.find()) alarms(act, out, m.group(1) != null ? m.group(1).trim() : m.group(2).trim(), m.group(1) == null);
+
+        if (END_TIMER.matcher(q).matches()) endTimer(act, out);
 
         if (PHONE.matcher(q).matches()) {
             // a bare phone number: call or text it
@@ -223,7 +223,7 @@ final class Commands {
                     start(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(num))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 }
             }));
-            out.add(new Command(Glyphs.MESSAGE, "Text " + q, "Messages", new Runnable() {
+            if (num.length() > 3) out.add(new Command(Glyphs.MESSAGE, "Text " + q, "Messages", new Runnable() {
                 @Override
                 public void run() {
                     sms(num, "");
@@ -285,7 +285,7 @@ final class Commands {
                             act.toast("Added to your note. Add a Quick Note widget to see it on Home.", null, null, null);
                         }
                     }
-                }));
+                }).guess(Character.isDigit(line.charAt(0)) && raw.trim().toLowerCase(Locale.ROOT).matches("note \\d.*"))); // "note 9 pro" is a phone
             }
         }
 
@@ -297,7 +297,18 @@ final class Commands {
                 public void run() {
                     start(new Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(place))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 }
-            }));
+            }).guess(q.toLowerCase(Locale.ROOT).startsWith("map ")));
+        }
+
+        m = NEAR.matcher(q);
+        if (m.find()) {
+            final String what = (m.group(1) != null ? m.group(1) : m.group(2)).trim();
+            out.add(new Command(Glyphs.PIN, "Find " + what + " nearby", "Maps", new Runnable() {
+                @Override
+                public void run() {
+                    start(new Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(what))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                }
+            }).guess(m.group(2) != null || what.split(" ").length > 3)); // "nearest" is also half of a question
         }
 
         m = LIGHT.matcher(q);
@@ -323,6 +334,99 @@ final class Commands {
         if (c2 != null) out.add(c2);
         out.addAll(Answers.parse(q, act));
         return out;
+    }
+
+    // ------------------------------------------------------------------ alarms
+
+    private static final Pattern END_TIMER = Pattern.compile("^(?:cancel|stop|end|delete|clear|pause) (?:the |my |all )?timers?$", Pattern.CASE_INSENSITIVE);
+    /** An hour with nothing to say which half of the day it's in. */
+    private static final Pattern OPEN_HOUR = Pattern.compile("^(?:0?[1-9]|1[01])(?:[:.]?[0-5]\\d)?$");
+
+    private static void endTimer(final HomeActivity act, List<Command> out) {
+        if (PrismTimer.state() != PrismTimer.IDLE) {
+            out.add(new Command(Glyphs.CLOSE, "Cancel the timer on Home", MusicCard.clock(PrismTimer.left() + 999) + " left", new Runnable() {
+                @Override
+                public void run() {
+                    PrismTimer.stop(act);
+                    act.toast("Timer cancelled", null, null, null);
+                }
+            }));
+        }
+        out.add(new Command(Glyphs.TIMER, "Open your timers", "Clock", new Runnable() {
+            @Override
+            public void run() {
+                start(new Intent(AlarmClock.ACTION_SHOW_TIMERS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            }
+        }));
+    }
+
+    /**
+     * "6:30", "in 20 minutes", "7 tomorrow", "6:30 am weekdays". Without am or pm, waking up means the morning;
+     * an alarm typed after noon offers the morning first and this evening second.
+     */
+    private static void alarms(HomeActivity act, List<Command> out, String t, boolean wake) {
+        Calendar now = Calendar.getInstance();
+        Phrases.Often o = Phrases.often(t);
+        if (o != null) {
+            int[] at = morning(o.rest.replaceFirst("(?i)^(?:at|for) ", ""));
+            if (at != null) out.add(alarm(act, at, o.said + " at " + clock(at[0], at[1]), "", o.days, "Clock"));
+            return;
+        }
+        if (t.toLowerCase(Locale.ROOT).startsWith("in ")) {
+            int secs = duration(t.substring(3).toLowerCase(Locale.ROOT));
+            if (secs < 60) return;
+            now.add(Calendar.SECOND, secs + 30); // to the nearest minute, as the Clock rings on one
+            int[] at = {now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE)};
+            out.add(alarm(act, at, clock(at[0], at[1]), "", null, "In " + describe(secs) + " · Clock"));
+            return;
+        }
+        int[] at = time(t);
+        if (at != null) {
+            String p = Moments.plain(t);
+            if (OPEN_HOUR.matcher(p).matches()) {
+                int[] early = morning(t);
+                if (wake && early[0] >= 4) {
+                    at = early;
+                } else if (at[0] >= 12 && early[0] >= 4) {
+                    out.add(alarm(act, early, clock(early[0], early[1]) + " tomorrow", "", null, "Clock"));
+                }
+            }
+            out.add(alarm(act, at, clock(at[0], at[1]), "", null, "Clock"));
+            return;
+        }
+        // "7 tomorrow": the Clock takes no day, so only when its next ring is that one
+        Calendar c = Moments.alarm(t, now);
+        if (c != null && Moments.rings(c, now)) {
+            at = new int[]{c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE)};
+            out.add(alarm(act, at, clock(at[0], at[1]) + (Moments.sameDay(c, now) ? "" : " tomorrow"), "", null, "Clock"));
+        } else if (c != null && c.after(now)) {
+            out.add(Answers.event("Alarm", c)); // further off: the calendar can hold it
+        }
+    }
+
+    /** {@link #time}, with an hour that has no am or pm taken as the morning's. */
+    static int[] morning(String t) {
+        int[] at = time(t);
+        if (at != null && at[0] >= 12 && OPEN_HOUR.matcher(Moments.plain(t)).matches()) at[0] -= 12;
+        return at;
+    }
+
+    /** An alarm at an hour and minute, once or (with {@code days}, as Calendar numbers them) on those days each week. */
+    static Command alarm(final HomeActivity act, final int[] at, final String when, final String label, final ArrayList<Integer> days, String sub) {
+        return new Command(label.length() > 0 ? Glyphs.BELL : Glyphs.CLOCK, label.length() > 0 ? "Remind me " + when + ": " + label
+                : "Set an alarm " + (days == null ? "for " : "") + when, sub, new Runnable() {
+            @Override
+            public void run() {
+                Intent i = new Intent(AlarmClock.ACTION_SET_ALARM)
+                        .putExtra(AlarmClock.EXTRA_HOUR, at[0])
+                        .putExtra(AlarmClock.EXTRA_MINUTES, at[1])
+                        .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (label.length() > 0) i.putExtra(AlarmClock.EXTRA_MESSAGE, label);
+                if (days != null) i.putExtra(AlarmClock.EXTRA_DAYS, days);
+                if (start(i)) act.toast((label.length() > 0 ? "Reminder set " : days == null ? "Alarm set for " : "Alarm set ") + when, null, null, null);
+            }
+        });
     }
 
     // ------------------------------------------------------------------ answers
@@ -399,6 +503,11 @@ final class Commands {
         unit("vol", "pt", 473.176, "pint", "pints");
         unit("vol", "qt", 946.353, "quart", "quarts");
         unit("vol", "gal", 3785.41, "gallon", "gallons");
+        unit("area", "sq ft", 0.09290304, "sqft", "ft2", "square feet", "square foot");
+        unit("area", "sq m", 1, "sqm", "m2", "square meters", "square metres", "square meter");
+        unit("area", "acres", 4046.8564224, "acre");
+        unit("area", "ha", 10000, "hectare", "hectares");
+        unit("area", "sq mi", 2589988.110336, "sqmi", "square miles", "square mile");
         unit("speed", "km/h", 1 / 3.6, "kmh", "kph", "kmph");
         unit("speed", "mph", 0.44704, "mi/h");
         unit("speed", "m/s", 1, "mps");
@@ -414,7 +523,7 @@ final class Commands {
             {"yd", "m"}, {"kg", "lb"}, {"lb", "kg"}, {"g", "oz"}, {"oz", "g"}, {"st", "kg"}, {"l", "gal"}, {"gal", "l"},
             {"ml", "fl oz"}, {"fl oz", "ml"}, {"cup", "ml"}, {"tbsp", "ml"}, {"tsp", "ml"}, {"pt", "ml"}, {"qt", "l"},
             {"km/h", "mph"}, {"mph", "km/h"}, {"m/s", "km/h"}, {"knots", "km/h"}, {"KB", "MB"}, {"MB", "GB"}, {"GB", "MB"},
-            {"TB", "GB"}, {"°C", "°F"}, {"°F", "°C"}, {"K", "°C"}};
+            {"TB", "GB"}, {"sq ft", "sq m"}, {"sq m", "sq ft"}, {"acres", "sq ft"}, {"ha", "acres"}, {"sq mi", "acres"}, {"°C", "°F"}, {"°F", "°C"}, {"K", "°C"}};
         for (String[] p : d) DEFAULT_TO.put(p[0], p[1]);
     }
 
@@ -446,9 +555,41 @@ final class Commands {
         return v;
     }
 
-    /** "5 km", "72 f to c", "3 cups in ml": the answer, tap to copy it. */
+    /** Two units that go together: "5 ft 10", "5'10\" in cm", "2 lbs 4 oz in g". */
+    private static final Pattern FT_IN = Pattern.compile("^(\\d{1,3})\\s*(?:ft|foot|feet|')\\s*(\\d{1,2}(?:\\.\\d+)?)\\s*(?:inches|inch|in|\"|'')?(?:\\s+(?:to|in|into)\\s+([a-z]+))?$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern LB_OZ = Pattern.compile("^(\\d{1,4})\\s*(?:lbs?|pounds?)\\s*(\\d{1,2}(?:\\.\\d+)?)\\s*(?:oz|ounces?)(?:\\s+(?:to|in|into)\\s+([a-z]+))?$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern FRACTION = Pattern.compile("^(?:(\\d+) )?(\\d+)/([1-9]\\d*)(?= ?[a-z])", Pattern.CASE_INSENSITIVE);
+    private static final Pattern RUN = Pattern.compile("^(\\d+(?:\\.\\d+)?)k(?= (?:to|in|into) (?:mi|miles?|km|m|meters?|feet|ft)$)", Pattern.CASE_INSENSITIVE);
+
+    private static Command converted(String left, Unit to, double base) {
+        double n = fromBase(to, base);
+        String answer = num(n) + " " + (to.name.equals("cup") && n > 1.004 ? "cups" : to.name);
+        return new Command(Glyphs.SLIDERS, left + " = " + answer, "Tap to copy", copier(answer));
+    }
+
+    /** "5 km", "72 f to c", "3 cups in ml", "5 ft 10 in cm", "1/3 cup in tbsp": the answer, tap to copy it. */
     static Command convert(String q) {
-        Matcher m = CONVERT.matcher(q);
+        Matcher m = FT_IN.matcher(q);
+        if (m.find()) {
+            Unit to = findUnit(m.group(3) == null ? "cm" : m.group(3));
+            if (to != null && to.dim.equals("len")) return converted(m.group(1) + " ft " + m.group(2) + " in", to,
+                    Integer.parseInt(m.group(1)) * 0.3048 + Double.parseDouble(m.group(2)) * 0.0254);
+        }
+        m = LB_OZ.matcher(q);
+        if (m.find()) {
+            Unit to = findUnit(m.group(3) == null ? "kg" : m.group(3));
+            if (to != null && to.dim.equals("mass")) return converted(m.group(1) + " lb " + m.group(2) + " oz", to,
+                    Integer.parseInt(m.group(1)) * 453.59237 + Double.parseDouble(m.group(2)) * 28.349523125);
+        }
+        String shown = null;
+        m = FRACTION.matcher(q);
+        if (m.find()) {
+            shown = m.group();
+            double f = (m.group(1) == null ? 0 : Double.parseDouble(m.group(1))) + Double.parseDouble(m.group(2)) / Double.parseDouble(m.group(3));
+            q = String.format(Locale.US, "%.9f", f) + q.substring(m.end());
+        }
+        q = RUN.matcher(q).replaceFirst("$1 km");
+        m = CONVERT.matcher(q);
         if (!m.find()) return null;
         double v;
         try {
@@ -476,9 +617,13 @@ final class Commands {
             String d = DEFAULT_TO.get(from.name);
             to = d == null ? null : UNITS.get(d);
         }
-        if (to == null || !to.dim.equals(from.dim) || to == from) return null;
-        String answer = num(fromBase(to, toBase(from, v))) + " " + to.name;
-        return new Command(Glyphs.SLIDERS, typed(v) + " " + from.name + " = " + answer, "Tap to copy", copier(answer));
+        if (to == null || to == from) return null;
+        // an ounce of something you pour is a fluid one
+        if (from.name.equals("oz") && to.dim.equals("vol")) from = UNITS.get("fl oz");
+        if (to.name.equals("oz") && from.dim.equals("vol")) to = UNITS.get("fl oz");
+        if (!to.dim.equals(from.dim) || to == from) return null;
+        String name = from.name.equals("cup") && v > 1 ? "cups" : from.name;
+        return converted((shown != null ? shown : typed(v)) + " " + name, to, toBase(from, v));
     }
 
     private static final Pattern BATTERY = Pattern.compile("^(?:battery|battery level|battery life|charge|charging)\\??$", Pattern.CASE_INSENSITIVE);
@@ -502,6 +647,8 @@ final class Commands {
         });
     }
 
+    private static final Pattern PLACE_TIME = Pattern.compile("^(?:the )?(.+?) time(?: now| right now)?\\??$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern NEAR = Pattern.compile("^(?:find |show me |any )?(?:an? |the )?(?:nearest |closest )?(.+?) (?:near|close to|around) me\\??$|^(?:nearest|closest) (.+?)\\??$", Pattern.CASE_INSENSITIVE);
     private static final Pattern TIME_IN = Pattern.compile("^(?:what time is it in|what's the time in|time in|time at)\\s+(.+?)\\??$", Pattern.CASE_INSENSITIVE);
     private static final String[][] CITY = {{"san francisco", "America/Los_Angeles"}, {"sf", "America/Los_Angeles"},
         {"seattle", "America/Los_Angeles"}, {"la", "America/Los_Angeles"}, {"portland", "America/Los_Angeles"},
@@ -511,9 +658,19 @@ final class Commands {
         {"miami", "America/New_York"}, {"atlanta", "America/New_York"}, {"washington", "America/New_York"},
         {"dc", "America/New_York"}, {"nyc", "America/New_York"}, {"beijing", "Asia/Shanghai"},
         {"delhi", "Asia/Kolkata"}, {"new delhi", "Asia/Kolkata"}, {"mumbai", "Asia/Kolkata"}, {"munich", "Europe/Berlin"},
-        {"hawaii", "Pacific/Honolulu"}, {"utc", "UTC"}, {"gmt", "GMT"}};
+        {"hawaii", "Pacific/Honolulu"},
+        {"est", "America/New_York"}, {"edt", "America/New_York"}, {"et", "America/New_York"}, {"eastern", "America/New_York"}, {"cst", "America/Chicago"}, {"cdt", "America/Chicago"},
+        {"ct", "America/Chicago"}, {"central", "America/Chicago"}, {"mst", "America/Denver"}, {"mdt", "America/Denver"}, {"mt", "America/Denver"}, {"mountain", "America/Denver"},
+        {"pst", "America/Los_Angeles"}, {"pdt", "America/Los_Angeles"}, {"pt", "America/Los_Angeles"}, {"pacific", "America/Los_Angeles"}, {"bst", "Europe/London"}, {"cet", "Europe/Paris"}, {"jst", "Asia/Tokyo"},
+        {"california", "America/Los_Angeles"}, {"oregon", "America/Los_Angeles"}, {"washington state", "America/Los_Angeles"}, {"nevada", "America/Los_Angeles"}, {"arizona", "America/Phoenix"},
+        {"colorado", "America/Denver"}, {"wyoming", "America/Denver"}, {"utah", "America/Denver"}, {"montana", "America/Denver"}, {"new mexico", "America/Denver"}, {"texas", "America/Chicago"},
+        {"illinois", "America/Chicago"}, {"minnesota", "America/Chicago"}, {"florida", "America/New_York"}, {"new jersey", "America/New_York"}, {"georgia", "America/New_York"}, {"ohio", "America/New_York"},
+        {"michigan", "America/Detroit"}, {"alaska", "America/Anchorage"}, {"philadelphia", "America/New_York"}, {"fort collins", "America/Denver"}, {"washington dc", "America/New_York"},
+        {"india", "Asia/Kolkata"}, {"japan", "Asia/Tokyo"}, {"china", "Asia/Shanghai"}, {"south korea", "Asia/Seoul"}, {"korea", "Asia/Seoul"}, {"germany", "Europe/Berlin"},
+        {"france", "Europe/Paris"}, {"italy", "Europe/Rome"}, {"spain", "Europe/Madrid"}, {"uk", "Europe/London"}, {"england", "Europe/London"}, {"scotland", "Europe/London"},
+        {"ireland", "Europe/Dublin"}, {"netherlands", "Europe/Amsterdam"}, {"sweden", "Europe/Stockholm"}, {"norway", "Europe/Oslo"}, {"poland", "Europe/Warsaw"}, {"ukraine", "Europe/Kyiv"},
+        {"greece", "Europe/Athens"}, {"israel", "Asia/Jerusalem"}, {"philippines", "Asia/Manila"}, {"thailand", "Asia/Bangkok"}, {"vietnam", "Asia/Ho_Chi_Minh"}, {"new zealand", "Pacific/Auckland"}, {"utc", "UTC"}, {"gmt", "GMT"}};
 
-    private static final Pattern CHRISTMAS_EVE = Pattern.compile("^(?:christmas|xmas) eve\\b"), NEW_YEARS_EVE = Pattern.compile("^new years? eve\\b");
     private static final String[] WEEKDAYS = {"sun", "mon", "tue", "wed", "thu", "fri", "sat"};
 
     /**
@@ -542,19 +699,32 @@ final class Commands {
         int[] typed = {0};
         t = withoutYear(t, typed);
         int year = typed[0], month, day;
-        if (CHRISTMAS_EVE.matcher(t).find()) { month = 11; day = 24; }
-        else if (NEW_YEARS_EVE.matcher(t).find()) { month = 11; day = 31; }
-        else if (t.startsWith("christmas") || t.equals("xmas")) { month = 11; day = 25; }
-        else if (t.startsWith("new year")) { month = 0; day = 1; }
-        else if (t.startsWith("halloween")) { month = 9; day = 31; }
-        else if (t.startsWith("valentine")) { month = 1; day = 14; }
-        else {
-            int[] md = monthAndDay(t);
-            if (md == null) return null;
-            month = md[0];
-            day = md[1];
+        int h = Phrases.holiday(t);
+        if (h >= 0) return holidayFrom(c, h, year);
+        int[] md = monthAndDay(t);
+        if (md == null) {
+            Matcher nth = NTH.matcher(t);
+            if (!nth.find()) return null;
+            // "the 1st": the next one there is
+            int want = Integer.parseInt(nth.group(1));
+            if (want < 1 || want > 31) return null;
+            for (int i = 0; i < 40 && c.get(Calendar.DAY_OF_MONTH) != want; i++) c.add(Calendar.DAY_OF_MONTH, 1);
+            return c;
         }
+        month = md[0];
+        day = md[1];
         return dateIn(c, year, month, day);
+    }
+
+    private static final Pattern NTH = Pattern.compile("^(?:the )?(\\d{1,2})(?:st|nd|rd|th)$");
+
+    /** That holiday in the given year, or with year 0 the next one from {@code today} on. */
+    private static Calendar holidayFrom(Calendar today, int h, int year) {
+        for (int y = year != 0 ? year : today.get(Calendar.YEAR); ; y++) {
+            int[] md = Phrases.holidayIn(h, y);
+            Calendar c = dateIn(today, y, md[0], md[1]);
+            if (c == null || year != 0 || !c.before(today)) return c;
+        }
     }
 
     /** What is left of a typed date without its year, and the year (0 when none was typed). */
@@ -621,7 +791,10 @@ final class Commands {
     /** "time in tokyo": the local time there and how far ahead or behind it is. */
     static Command timeIn(String q) {
         Matcher m = TIME_IN.matcher(q);
-        if (!m.find()) return null;
+        if (!m.find()) {
+            m = PLACE_TIME.matcher(q);
+            if (!m.find()) return null;
+        }
         String city = m.group(1).trim().toLowerCase(Locale.ROOT);
         String id = zoneFor(city);
         if (id == null) return null;
@@ -638,72 +811,90 @@ final class Commands {
                 : mins / 60 + (mins % 60 != 0 ? ":" + String.format(Locale.US, "%02d", mins % 60) : "")
                         + (mins == 60 ? " hour" : " hours");
         String rel = diff == 0 ? "Same time as here" : span + (diff > 0 ? " ahead" : " behind");
-        String name = Character.toUpperCase(city.charAt(0)) + city.substring(1);
+        String name = Phrases.title(city);
         return new Command(Glyphs.CLOCK, name + " · " + when, rel, copier(when));
     }
 
-    private static final Pattern DAYS_UNTIL = Pattern.compile("^(?:how many )?days? (?:until|till|til|to|before)\\s+(.+?)\\??$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern DAYS_UNTIL = Pattern.compile("^(?:how many )?(days?|weeks?) (until|till|til|to|before|since|from)\\s+(.+?)\\??$", Pattern.CASE_INSENSITIVE);
     private static final String[] MONTHS = {"jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"};
 
-    /** "days until christmas", "days until mar 3", "days until dec 25 2027": a countdown. */
+    /** "days until christmas", "days until friday", "days until dec 25 2027", "days since jan 1", "weeks until march 1". */
     static Command daysUntil(String q) {
         Matcher m = DAYS_UNTIL.matcher(q);
         if (!m.find()) return null;
-        String t = m.group(1).trim().toLowerCase(Locale.ROOT).replace("'s", "").replace("’s", "");
+        String kind = m.group(2).toLowerCase(Locale.ROOT);
+        boolean since = kind.equals("since") || kind.equals("from");
+        String t = m.group(3).trim().toLowerCase(Locale.ROOT).replace("'s", "").replace("’s", "");
         int[] typed = {0};
-        t = withoutYear(t, typed);
-        int year = typed[0], month, dayOfMonth;
-        String label = null;
-        if (t.matches("\\d{4}")) { year = Math.max(1, Integer.parseInt(t)); month = 0; dayOfMonth = 1; label = "New Year’s Day"; }
-        else if (CHRISTMAS_EVE.matcher(t).find()) { month = 11; dayOfMonth = 24; label = "Christmas Eve"; }
-        else if (NEW_YEARS_EVE.matcher(t).find()) { month = 11; dayOfMonth = 31; label = "New Year’s Eve"; }
-        else if (t.startsWith("christmas") || t.equals("xmas")) { month = 11; dayOfMonth = 25; label = "Christmas"; }
-        else if (t.startsWith("new year")) { month = 0; dayOfMonth = 1; label = "New Year’s Day"; }
-        else if (t.startsWith("halloween")) { month = 9; dayOfMonth = 31; label = "Halloween"; }
-        else if (t.startsWith("valentine")) { month = 1; dayOfMonth = 14; label = "Valentine’s Day"; }
-        else if (t.startsWith("independence day") || t.equals("july 4") || t.equals("4th of july")) { month = 6; dayOfMonth = 4; label = "Independence Day"; }
-        else {
-            int[] md = monthAndDay(t);
-            if (md == null) return null;
-            month = md[0];
-            dayOfMonth = md[1];
-        }
+        String bare = withoutYear(t, typed);
+        int year = typed[0], h = Phrases.holiday(bare);
+        String label = h < 0 ? null : Phrases.holidayName(h);
         Calendar today = Calendar.getInstance();
         today.set(Calendar.HOUR_OF_DAY, 0);
         today.set(Calendar.MINUTE, 0);
         today.set(Calendar.SECOND, 0);
         today.set(Calendar.MILLISECOND, 0);
-        Calendar target = dateIn(today, year, month, dayOfMonth);
+        Calendar target;
+        if (t.matches("\\d{4}")) {
+            year = Math.max(1, Integer.parseInt(t));
+            target = dateIn(today, year, 0, 1);
+            label = "New Year’s Day";
+        } else {
+            target = parseDay(t);
+        }
         if (target == null) return null;
+        // "since jan 1" with no year is the last one gone by
+        if (since && year == 0 && target.after(today)) {
+            if (h >= 0) target = holidayFrom(today, h, target.get(Calendar.YEAR) - 1);
+            else if (monthAndDay(t) != null) target.add(Calendar.YEAR, -1);
+            else target.add(Calendar.DAY_OF_MONTH, -7); // a weekday
+        }
         long days = Math.round((target.getTimeInMillis() - today.getTimeInMillis()) / 86400000.0);
-        boolean past = days < 0; // only when a year was typed
+        boolean past = days < 0;
         days = Math.abs(days);
-        String date = new java.text.SimpleDateFormat(year != 0 ? "EEEE, MMMM d, yyyy" : "EEEE, MMMM d", Locale.getDefault()).format(target.getTime());
-        if (label == null) label = new java.text.SimpleDateFormat(year != 0 ? "MMM d, yyyy" : "MMM d", Locale.getDefault()).format(target.getTime());
+        String date = new java.text.SimpleDateFormat(year != 0 || since ? "EEEE, MMMM d, yyyy" : "EEEE, MMMM d", Locale.getDefault()).format(target.getTime());
+        if (label == null) label = Character.isLetter(t.charAt(0)) && monthAndDay(bare) == null ? Phrases.title(t)
+                : new java.text.SimpleDateFormat(year != 0 ? "MMM d, yyyy" : "MMM d", Locale.getDefault()).format(target.getTime());
         else if (year != 0) label += " " + year;
-        String title = days == 0 ? label + " is today" : days + (days == 1 ? " day " : " days ") + (past ? "since " : "until ") + label;
-        return new Command(Glyphs.CLOCK, title, date, copier(days + (days == 1 ? " day" : " days")));
+        String span = days + (days == 1 ? " day" : " days");
+        if (m.group(1).toLowerCase(Locale.ROOT).startsWith("week") && days >= 7) {
+            span = days / 7 + (days / 7 == 1 ? " week" : " weeks") + (days % 7 == 0 ? "" : " and " + days % 7 + (days % 7 == 1 ? " day" : " days"));
+        }
+        String title = days == 0 ? label + " is today" : span + (past ? " since " : " until ") + label;
+        return new Command(Glyphs.CLOCK, title, date, copier(span));
     }
+
+    /** Words after "call" or "tell" that name nobody: "call of duty", "tell me a joke". */
+    private static final Pattern NOBODY = Pattern.compile("^(?:of|me|us|a|an|the|it|if|for|to|in|on|at|and|is|time|center|centre|forwarding|history|log|message|not|speech)\\b.*", Pattern.CASE_INSENSITIVE);
+    private static final Pattern EMAIL = Pattern.compile("^(?:e-?mail|mail) (?!app\\b)(.+)$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern KIND = Pattern.compile("^(.+) (?:on (?:his |her |their |the )?)?(mobile|cell|cellphone|home|work|office)(?: phone| number)?$", Pattern.CASE_INSENSITIVE);
 
     /** "call mom", "text alex running late": a name to look up, or null. */
     static PersonQuery person(String raw) {
-        String q = raw.trim();
+        String q = Phrases.plain(raw);
+        PersonQuery p = new PersonQuery();
         Matcher m = CALL.matcher(q);
-        if (m.find() && !NUMBER.matcher(m.group(1).trim()).matches()) {
-            PersonQuery p = new PersonQuery();
-            p.name = m.group(1).trim();
-            return p;
-        }
-        m = TEXT.matcher(q);
         if (m.find()) {
-            String rest = m.group(1).trim();
-            if (leadingNumber(rest) != null) return null;
-            PersonQuery p = new PersonQuery();
+            p.name = m.group(1).trim();
+            if (NUMBER.matcher(p.name).matches()) return null;
+            Matcher k = KIND.matcher(p.name);
+            if (k.find()) {
+                p.name = k.group(1);
+                String w = k.group(2).toLowerCase(Locale.ROOT);
+                p.kind = w.startsWith("cell") ? "mobile" : w.equals("office") ? "work" : w;
+            }
+        } else if ((m = TEXT.matcher(q)).find()) {
+            p.name = m.group(1).trim().replaceFirst("^([^:]{1,40}):\\s*", "$1 "); // "text mom: running late"
             p.text = true;
-            p.name = rest;
-            return p;
+            if (leadingNumber(p.name) != null) return null;
+        } else if ((m = EMAIL.matcher(q)).find()) {
+            p.name = m.group(1).trim();
+            p.email = true;
+        } else {
+            return null;
         }
-        return null;
+        p.name = p.name.replaceFirst("(?i)^my ", "").trim();
+        return p.name.length() == 0 || NOBODY.matcher(p.name).matches() ? null : p;
     }
 
     static boolean start(Intent i) {

@@ -669,6 +669,14 @@ public class HomeActivity extends Activity {
         }, 520);
     }
 
+    /** Closes whatever is open and shows search with this typed in it. */
+    void typeInSearch(String q) {
+        for (Pane p : new ArrayList<Pane>(panes)) if (p != topPane()) removeImmediately(p);
+        Pane top = topPane();
+        if (top != null) top.dismiss();
+        surface.openSearchWith(q);
+    }
+
     private void handleBack() {
         Pane top = topPane();
         if (top != null) {
