@@ -34,7 +34,12 @@ Three new things for everyday use, a search that understands you better, and art
 - Hold "Mark all as read" to clear only the older ones.
 - Unsubscribing can be undone.
 
+## Quicker
+- Home opens sooner after a restart, and a setting found in search opens without a wait.
+- "Weather widget" in search, or Widgets in an app's menu, opens the widgets with that app's first.
+
 ## Also
+- When a feed or a page can't be read, Prism says why in plain words.
 - A timer that ended while the phone was off tells you quietly instead of ringing hours later.
 - Badge numbers no longer count the same messages several times, and a paused player doesn't get one.
 - Settings, General: "Getting around" lists what to swipe and hold, and the backup row says when you last backed up.

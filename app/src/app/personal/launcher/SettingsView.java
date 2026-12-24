@@ -485,7 +485,7 @@ public class SettingsView extends ListPane {
                     p.setNoteTop(i == 0);
                 }
             }));
-            noteBarRow = new Rows.SwitchRow(c, pal, Glyphs.NOTE, "Note in notifications", "Keeps a Quick note box in your notifications: tap Jot and type, in any app", NoteBar.on(c),
+            noteBarRow = new Rows.SwitchRow(c, pal, Glyphs.NOTE, "Note in notifications", "A note box in your notifications: tap Jot and type", NoteBar.on(c),
                     new Ui.IosSwitch.Listener() {
                         @Override
                         public void onChanged(boolean on) {
