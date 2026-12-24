@@ -217,8 +217,8 @@ public class WidgetPicker extends ListPane {
         });
     }
 
-    private int[] span(AppWidgetProviderInfo info) {
-        Context c = getContext();
+    /** The cells a widget starts with on Home. */
+    static int[] span(Context c, AppWidgetProviderInfo info) {
         if (info.targetCellWidth > 0 && info.targetCellHeight > 0) {
             return new int[]{Util.clampi(info.targetCellWidth, 1, HomeModel.cols()),
                 Util.clampi(info.targetCellHeight, 1, HomeModel.rows())};
@@ -269,7 +269,7 @@ public class WidgetPicker extends ListPane {
 
     private View widgetRow(final AppWidgetProviderInfo info, String label, final RemoteViews generated) {
         final Context c = getContext();
-        final int[] sp = span(info);
+        final int[] sp = span(c, info);
         int[] cell = cellPx();
         LinearLayout row = new LinearLayout(c);
         row.setOrientation(LinearLayout.VERTICAL);

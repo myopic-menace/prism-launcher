@@ -105,7 +105,7 @@ final class FolderView extends FrameLayout {
         List<AppEntry> apps = new ArrayList<AppEntry>();
         final List<HomeItem> kids = new ArrayList<HomeItem>();
         for (HomeItem k : folder.kids) {
-            AppEntry e = LauncherApp.I.apps.find(k.pkg, k.cls, k.serial);
+            AppEntry e = LauncherApp.I.apps.find(k);
             if (e != null) {
                 apps.add(e);
                 kids.add(k);

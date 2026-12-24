@@ -115,6 +115,23 @@
             </intent-filter>
         </activity>
 
+        <!-- "Add to Home screen" in other apps: Android hands their shortcuts and widgets to the default home app -->
+        <activity
+            android:name=".PinActivity"
+            android:label="Add to Home"
+            android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode">
+            <intent-filter>
+                <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
+                <action android:name="android.content.pm.action.CONFIRM_PIN_APPWIDGET" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".QuickNoteActivity"
             android:label="Quick note"

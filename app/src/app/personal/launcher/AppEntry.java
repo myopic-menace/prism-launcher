@@ -24,6 +24,10 @@ public final class AppEntry {
      * folder), so icons rendered from an older copy of the app are never reused for this one.
      */
     public final String stamp;
+    /** Set when this stands for a shortcut into the app rather than the app itself: its id there (see {@link Pins}). */
+    final String sid;
+    /** What the app says about that shortcut, or null when it no longer offers it. */
+    final android.content.pm.ShortcutInfo shortcut;
 
     public AppEntry(LauncherActivityInfo info, String origLabel, String label, long serial, boolean isWork, int category) {
         this(info, origLabel, label, serial, isWork, false, category);
@@ -62,6 +66,33 @@ public final class AppEntry {
             st = "0";
         }
         this.stamp = st;
+        this.sid = null;
+        this.shortcut = null;
+    }
+
+    /** A shortcut into {@code host}, put on Home as an icon of its own. */
+    AppEntry(AppEntry host, String sid, android.content.pm.ShortcutInfo si, String origLabel) {
+        this.isPrivate = host.isPrivate;
+        this.info = host.info;
+        this.cn = host.cn;
+        this.pkg = host.pkg;
+        this.cls = host.cls;
+        this.user = host.user;
+        this.serial = host.serial;
+        this.isWork = host.isWork;
+        this.category = host.category;
+        this.sid = sid;
+        this.shortcut = si;
+        // the same shape as an app's own keys, which other code takes apart
+        this.componentKey = host.cn.flattenToShortString() + "@" + Integer.toHexString(sid.hashCode()) + "|" + serial;
+        this.key = pkg + "|" + serial;
+        this.badgeKey = null; // the app's own icon carries its badge
+        String own = Customize.labelFor(componentKey);
+        this.origLabel = origLabel;
+        this.label = own != null ? own : origLabel;
+        this.matchKey = fold(label);
+        this.initials = "";
+        this.stamp = host.stamp + "." + (si == null ? "gone" : Long.toHexString(si.getLastChangedTimestamp()));
     }
 
     private static final java.util.regex.Pattern MARKS = java.util.regex.Pattern.compile("\\p{M}+");

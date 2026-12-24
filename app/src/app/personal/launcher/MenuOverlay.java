@@ -20,6 +20,15 @@ public class MenuOverlay extends FrameLayout {
         public final boolean destructive;
         public final Runnable action;
         public final boolean plain; // no trailing glyph (e.g. shortcut rows)
+        /** A second thing the row can do, from a plus at its end (null: none), and what it says to a screen reader. */
+        Runnable aside;
+        String asideSays;
+
+        Entry aside(Runnable r, String says) {
+            aside = r;
+            asideSays = says;
+            return this;
+        }
 
         public Entry(int glyph, String label, boolean destructive, Runnable action) {
             this(glyph, label, destructive, action, false);
@@ -68,7 +77,7 @@ public class MenuOverlay extends FrameLayout {
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(Util.dp(c, 18), 0, Util.dp(c, 18), 0);
             TextView t = Ui.ellipsized(c, e.label, 16f, e.destructive ? pal.danger : pal.text, null, 1);
-            widest = Math.max(widest, t.getPaint().measureText(e.label) + (e.plain || e.glyph == 0 ? 0 : Util.dp(c, 36)));
+            widest = Math.max(widest, t.getPaint().measureText(e.label) + (e.aside != null ? Util.dp(c, 40) : e.plain || e.glyph == 0 ? 0 : Util.dp(c, 36)));
             rowH = Math.max(rowH, t.getLineHeight() + Util.dp(c, 18));
             row.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
             if (!e.plain && e.glyph != 0) {
@@ -77,6 +86,22 @@ public class MenuOverlay extends FrameLayout {
                 LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(Util.dp(c, 24), Util.dp(c, 24));
                 glp.leftMargin = Util.dp(c, 12);
                 row.addView(g, glp);
+            }
+            if (e.aside != null) {
+                Ui.IconButton plus = new Ui.IconButton(c, Glyphs.PLUS, pal.text2, 20f);
+                plus.setContentDescription(e.asideSays);
+                plus.setOnClickListener(new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        if (gone) return;
+                        Util.tick(v);
+                        hide(true);
+                        e.aside.run();
+                    }
+                });
+                // a finger's width, reaching to the menu's edge; the plus lines up with the glyphs below it
+                row.setPadding(Util.dp(c, 18), 0, Util.dp(c, 6), 0);
+                row.addView(plus, new LinearLayout.LayoutParams(Util.dp(c, 48), -1));
             }
             row.setClickable(true);
             Rows.dim(row);

@@ -239,7 +239,7 @@ public class AppIconView extends View {
             .append('|').append(LauncherApp.I.icons.generation());
         List<AppEntry> apps = new ArrayList<AppEntry>();
         for (HomeItem k : folder.kids) {
-            AppEntry e = LauncherApp.I.apps.find(k.pkg, k.cls, k.serial);
+            AppEntry e = LauncherApp.I.apps.find(k);
             if (e != null) {
                 apps.add(e);
                 sig.append('|').append(e.componentKey()).append('@').append(e.stamp);

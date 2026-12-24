@@ -384,7 +384,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
     private View makeView(final HomeItem it) {
         final AppRepo repo = LauncherApp.I.apps;
         if (it.type == HomeItem.APP) {
-            final AppEntry e = repo.find(it.pkg, it.cls, it.serial);
+            final AppEntry e = repo.find(it);
             if (e == null) return null;
             final AppIconView v = new AppIconView(getContext());
             v.setDepth(true);
@@ -472,7 +472,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         else if (it.isStack()) what = "Smart Stack removed";
         else if (it.isFolder()) what = "Removed " + (it.title == null ? "folder" : it.title);
         else {
-            AppEntry e = LauncherApp.I.apps.find(it.pkg, it.cls, it.serial);
+            AppEntry e = LauncherApp.I.apps.find(it);
             what = "Removed " + (e != null ? e.label : "app") + " from Home";
         }
         offerUndo(what, before, it.isBlock() ? new Runnable() {
@@ -481,7 +481,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                 deleteWidgetsOf(it);
                 for (String n : notes) if (!hasNote(n)) Notes.forget(n);
             }
-        } : null);
+        } : letGo(it));
     }
 
     /** Ids of every Quick Note widget on Home, including ones inside stacks, in layout order. */
@@ -767,15 +767,17 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         for (View v : views.values()) if (v instanceof StackView) ((StackView) v).smartRotate();
     }
 
-    public void addWidgetItem(int widgetId, String provider, int sx, int sy) {
+    /** False when Home has no room for it. */
+    public boolean addWidgetItem(int widgetId, String provider, int sx, int sy) {
         HomeItem it = model.addWidget(widgetId, provider, sx, sy);
         if (it == null) {
             act.deleteWidget(widgetId);
             Util.toast(getContext(), "No room on Home for this widget");
-            return;
+            return false;
         }
         syncHome(false);
         pager.snapTo(it.page + 1, 0);
+        return true;
     }
 
     /** Adds an app to Home from the drawer or search. */
@@ -805,7 +807,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
             View v = en.getValue();
             if (v instanceof AppIconView && ((AppIconView) v).entry != null) {
                 AppIconView av = (AppIconView) v;
-                AppEntry ne = repo.find(av.entry.pkg, av.entry.cls, av.entry.serial);
+                AppEntry ne = repo.find(av.entry);
                 if (ne != null && ne != av.entry) av.bind(ne, !en.getKey().isDock() && labels);
             }
         }
@@ -849,7 +851,12 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                                 Util.toast(getContext(), "Can’t open shortcut");
                             }
                         }
-                    }, true));
+                    }, true).aside(e.isPrivate ? null : new Runnable() {
+                        @Override
+                        public void run() {
+                            pinToHome(Pins.of(e, si));
+                        }
+                    }, "Add " + si.getShortLabel() + " to Home"));
                 }
             }
         } catch (Exception ignored) {
@@ -857,9 +864,69 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         return out;
     }
 
+    /** From an app's hold menu: one of its actions becomes an icon of its own. */
+    void pinToHome(AppEntry e) {
+        if (model.findApp(e) != null) {
+            Util.toast(getContext(), e.label + " is already on Home");
+            return;
+        }
+        if (!Pins.pin(e)) {
+            Util.toast(getContext(), "Make Prism the default home app to add this");
+            return;
+        }
+        final String before = model.snapshot();
+        final HomeItem it = model.addApp(e);
+        if (it == null) {
+            Util.toast(getContext(), "Home is full");
+            return;
+        }
+        syncHome(false);
+        if (folderView == null && drawerP < 0.5f) pager.snapTo(it.page + 1, 0);
+        offerUndo("Added " + e.label + " to Home", before, null);
+    }
+
+    /** The menu of a shortcut on Home. */
+    private List<MenuOverlay.Entry> pinEntries(final AppEntry e, final View anchor) {
+        List<MenuOverlay.Entry> es = new ArrayList<MenuOverlay.Entry>();
+        es.add(new MenuOverlay.Entry(Glyphs.PENCIL, "Customize…", false, new Runnable() {
+            @Override
+            public void run() {
+                CustomizeSheet.show(getContext(), e);
+            }
+        }));
+        es.add(new MenuOverlay.Entry(Glyphs.INFO, "App Info", false, new Runnable() {
+            @Override
+            public void run() {
+                LauncherApp.I.apps.appInfo(e, anchor);
+            }
+        }));
+        es.add(new MenuOverlay.Entry(Glyphs.CLOSE, "Remove from Home", true, new Runnable() {
+            @Override
+            public void run() {
+                String before = model.snapshot();
+                model.removeApp(e);
+                syncHome(true);
+                offerUndo("Removed " + e.label + " from Home", before, letGo(HomeItem.forApp(e, 0, 0, 0)));
+            }
+        }));
+        return es;
+    }
+
+    /** What to do once the Undo of taking these off Home has passed. */
+    private static Runnable letGo(HomeItem... gone) {
+        final List<HomeItem> l = java.util.Arrays.asList(gone);
+        return new Runnable() {
+            @Override
+            public void run() {
+                Pins.letGo(l);
+            }
+        };
+    }
+
     /** Menu entries shared by Home icons and drawer icons. */
     List<MenuOverlay.Entry> appEntries(final AppEntry e, final View anchor, final boolean fromHome, final boolean fromDrawer) {
         final AppRepo repo = LauncherApp.I.apps;
+        if (e.sid != null) return pinEntries(e, anchor);
         List<MenuOverlay.Entry> es = new ArrayList<MenuOverlay.Entry>(shortcutEntries(e));
         if (e.isPrivate) {
             // private space apps live only in the drawer's Private section: info and uninstall,
@@ -978,7 +1045,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                 }
             }));
         } else if (it.type == HomeItem.APP) {
-            AppEntry e = LauncherApp.I.apps.find(it.pkg, it.cls, it.serial);
+            AppEntry e = LauncherApp.I.apps.find(it);
             if (e == null) {
                 drag.disarm();
                 return;
@@ -1352,7 +1419,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         model.save();
         exitEdit();
         syncHome(true);
-        offerUndo("Removed " + (sel.size() == 1 ? "1 item" : sel.size() + " items") + " from Home", before, null);
+        offerUndo("Removed " + (sel.size() == 1 ? "1 item" : sel.size() + " items") + " from Home", before, letGo(sel.toArray(new HomeItem[0])));
     }
 
     // ------------------------------------------------------------------ folders
