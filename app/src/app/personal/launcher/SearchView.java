@@ -27,10 +27,8 @@ import org.json.JSONArray;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 
 /** Spotlight-style search over apps, settings, contacts, messages, files and the web. */
 public class SearchView extends FrameLayout implements Ui.InsetsAware {
@@ -538,7 +536,7 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
                                     act.startSafely(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)));
                                 }
                             });
-                        } else if (v.matches("^[+\\d][\\d\\s().-]{5,}$")) {
+                        } else if (v.matches("^[+(\\d][\\d\\s().-]{5,}$")) {
                             go(new Runnable() {
                                 @Override
                                 public void run() {
@@ -782,6 +780,21 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
             }));
         }
         fillFew(secSettings, "Settings", srows, false);
+        final SettingsIndex.Entry named = topHit == null ? SettingsIndex.named(q) : null;
+        if (named != null) {
+            // Enter opens the setting you named; it's the first result, above the web
+            topHit = new Runnable() {
+                @Override
+                public void run() {
+                    go(new Runnable() {
+                        @Override
+                        public void run() {
+                            openSetting(named);
+                        }
+                    });
+                }
+            };
+        }
 
         final LinearLayout secShortcuts = newSection();
         List<android.content.pm.ShortcutInfo> sc = shortcuts;
@@ -857,7 +870,7 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
                 @Override
                 public void run() {
                     if (g != gen) return;
-                    final List<String[]> hits = queryContacts(ql);
+                    final List<String[]> hits = queryContacts(ql, false);
                     LauncherApp.I.main.post(new Runnable() {
                         @Override
                         public void run() {
@@ -1030,7 +1043,7 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
                 for (int n = pq.text ? Math.min(3, words.length) : words.length; n >= 1 && hits.isEmpty(); n--) {
                     StringBuilder nm = new StringBuilder();
                     for (int i = 0; i < n; i++) nm.append(i > 0 ? " " : "").append(words[i]);
-                    List<String[]> found = queryContacts(nm.toString().toLowerCase(Locale.ROOT));
+                    List<String[]> found = queryContacts(nm.toString().toLowerCase(Locale.ROOT), pq.text);
                     if (!found.isEmpty()) {
                         hits = closest(found, nm.toString());
                         StringBuilder rest = new StringBuilder();
@@ -1153,7 +1166,16 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
         return (" " + name + " ").contains(" " + q + " ") ? 2 : 3;
     }
 
-    private List<String[]> queryContacts(String q) {
+    /** How well a number suits: the person's default, then a mobile; for a text a mobile first, and never a fax. */
+    static int suits(int type, boolean primary, boolean superPrimary, boolean text) {
+        boolean mobile = type == ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE || type == ContactsContract.CommonDataKinds.Phone.TYPE_WORK_MOBILE;
+        boolean fax = type == ContactsContract.CommonDataKinds.Phone.TYPE_FAX_HOME || type == ContactsContract.CommonDataKinds.Phone.TYPE_FAX_WORK
+                || type == ContactsContract.CommonDataKinds.Phone.TYPE_OTHER_FAX;
+        return (superPrimary ? 4 : 0) + (primary ? 2 : 0) + (mobile ? (text ? 8 : 1) : 0) - (fax ? 16 : 0);
+    }
+
+    /** One row for each person: {id, lookup key, name, number}. */
+    private List<String[]> queryContacts(String q, boolean text) {
         List<String[]> out = new ArrayList<String[]>();
         Cursor c = null;
         try {
@@ -1164,13 +1186,30 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
                 ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
                 ContactsContract.CommonDataKinds.Phone.LOOKUP_KEY,
                 ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-                ContactsContract.CommonDataKinds.Phone.NUMBER}, null, null,
+                ContactsContract.CommonDataKinds.Phone.NUMBER,
+                ContactsContract.CommonDataKinds.Phone.TYPE,
+                ContactsContract.CommonDataKinds.Phone.IS_PRIMARY,
+                ContactsContract.CommonDataKinds.Phone.IS_SUPER_PRIMARY}, null, null,
                 ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " COLLATE NOCASE ASC");
-            Set<String> seen = new HashSet<String>();
-            while (c != null && c.moveToNext() && out.size() < 40) {
+            java.util.Map<String, String[]> seen = new java.util.HashMap<String, String[]>();
+            java.util.Map<String, Integer> best = new java.util.HashMap<String, Integer>();
+            while (c != null && c.moveToNext()) {
                 String id = c.getString(0);
-                if (id == null || !seen.add(id)) continue;
-                out.add(new String[]{id, c.getString(1), c.getString(2), c.getString(3)});
+                if (id == null) continue;
+                int fit = suits(c.getInt(4), c.getInt(5) != 0, c.getInt(6) != 0, text);
+                String[] had = seen.get(id);
+                if (had != null) {
+                    if (fit > best.get(id)) {
+                        had[3] = c.getString(3);
+                        best.put(id, fit);
+                    }
+                    continue;
+                }
+                if (out.size() >= 40) continue;
+                String[] row = {id, c.getString(1), c.getString(2), c.getString(3)};
+                seen.put(id, row);
+                best.put(id, fit);
+                out.add(row);
             }
         } catch (Exception ignored) {
         } finally {

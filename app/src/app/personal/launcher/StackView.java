@@ -167,6 +167,7 @@ final class StackView extends FrameLayout {
     private void settled() {
         int i = current();
         if (i != stack.stackIndex) {
+            if (isFeed(stack.stackIndex)) noteSeen(); // what came in while the feed was showing is seen too
             stack.stackIndex = i;
             s.model.saveQuiet();
         }
@@ -226,7 +227,11 @@ final class StackView extends FrameLayout {
         }
         int feed = -1;
         for (int i = 0; i < stack.kids.size(); i++) if (isFeed(i)) feed = i;
-        if (feed < 0 || feed == current()) return;
+        if (feed < 0) return;
+        if (feed == current()) {
+            noteSeen(); // its newest articles are in front of you now
+            return;
+        }
         final int target = feed;
         LauncherApp.I.io.execute(new Runnable() {
             @Override

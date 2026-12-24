@@ -33,6 +33,17 @@ public final class ReadingTest {
         return blocks(HtmlBlocks.parse(html, "https://site.test/post/"));
     }
 
+    private static java.util.Calendar wednesday(String clock) {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.clear();
+        c.set(2030, 4, 15, Integer.parseInt(clock.substring(0, 2)), Integer.parseInt(clock.substring(3)), 0);
+        return c;
+    }
+
+    private static String shown(java.util.Calendar c, java.util.Calendar now) {
+        return new java.text.SimpleDateFormat("MM-dd HH:mm").format(c.getTime()) + " | " + (Moments.rings(c, now) ? "alarm" : "calendar");
+    }
+
     public static void main(String[] args) {
         // a dropped connection is worth another try; a page that isn't there, or a slow server, is not
         eq("no address found", FeedFetcher.worthAnotherTry(new java.net.UnknownHostException("a.test")), true);
@@ -154,6 +165,43 @@ public final class ReadingTest {
             java.util.Calendar day = Commands.parseDay(d[0]);
             eq(d[0], day == null ? null : new java.text.SimpleDateFormat("yyyy-MM-dd").format(day.getTime()), d[1]);
         }
+        // lengths of time in words
+        Object[][] spans = {{"an hour", 3600}, {"half an hour", 1800}, {"half hour", 1800}, {"a half hour", 1800}, {"a minute", 60}, {"an hour and a half", 5400}, {"2 and a half hours", 9000},
+                {"an hour and 15 minutes", 4500}, {"1 hour and 30 minutes", 5400}, {"a 10 minute", 600}, {"hour", 3600}, {"10", 600}, {"1h 30m", 5400}, {"a", -1}, {"an oven", -1}, {"the hour", -1}, {"half", -1}};
+        for (Object[] s : spans) eq("length " + s[0], Commands.duration((String) s[0]), s[1]);
+        // when a reminder or alarm is for; 2030-05-15 is a Wednesday
+        String[][] whens = {
+                {"10:00", "to call mom tomorrow at 6pm", "call mom | 05-16 18:00 | calendar"}, {"20:00", "to call mom tomorrow at 6pm", "call mom | 05-16 18:00 | alarm"},
+                {"20:00", "to call mom tomorrow at 9", "call mom | 05-16 09:00 | alarm"}, {"10:00", "to call mom at 6pm tomorrow", "call mom | 05-16 18:00 | calendar"},
+                {"10:00", "tomorrow at 9 to call mom", "call mom | 05-16 09:00 | alarm"}, {"10:00", "tomorrow morning at 7 to run", "run | 05-16 07:00 | alarm"},
+                {"10:00", "at 6 to call mom", "call mom | 6"}, {"10:00", "to call mom at 6", "call mom | 6"}, {"10:00", "to stop by the store at 5", "stop by the store | 5"},
+                {"10:00", "to read the tuesday report at 6", "read the tuesday report | 6"}, {"10:00", "to call mom tomorrow about dinner at 6", "call mom tomorrow about dinner | 05-16 18:00 | calendar"},
+                {"10:00", "to take out the trash tonight at 8", "take out the trash | 05-15 20:00 | alarm"}, {"10:00", "to stretch today at 9", "stretch | 05-15 21:00 | alarm"},
+                {"21:00", "to stretch tonight at 8", null}, {"10:00", "to pay rent next friday at 5", null}, {"10:00", "to buy milk", null}, {"10:00", "to buy milk at the store", null},
+                {"10:00", "to buy size 10 at noon", "buy size 10 | noon"}};
+        for (String[] w : whens) {
+            java.util.Calendar now = wednesday(w[0]);
+            Moments.Reminder rm = Moments.reminder(w[1], now);
+            eq("remind me " + w[1], rm == null ? null : rm.what + " | " + (rm.at == null ? rm.time : shown(rm.at, now)), w[2]);
+        }
+        String[][] alarms = {{"10:00", "7 tomorrow", "05-16 07:00 | alarm"}, {"10:00", "tomorrow at 7:30", "05-16 07:30 | alarm"}, {"05:00", "7 tomorrow", "05-16 07:00 | calendar"},
+                {"23:30", "tomorrow at 6 in the morning", "05-16 06:00 | alarm"}, {"10:00", "7pm tomorrow", "05-16 19:00 | calendar"}, {"10:00", "18:30 today", "05-15 18:30 | alarm"}, {"10:00", "7", null}};
+        for (String[] w : alarms) {
+            java.util.Calendar now = wednesday(w[0]), c = Moments.alarm(w[1], now);
+            eq("alarm " + w[1], c == null ? null : shown(c, now), w[2]);
+        }
+        eq("noon", java.util.Arrays.toString(Commands.time("noon")), "[12, 0]");
+        eq("morning", java.util.Arrays.toString(Commands.time("7 in the morning")), "[7, 0]");
+        eq("evening", java.util.Arrays.toString(Commands.time("7:15 in the evening")), "[19, 15]");
+        eq("midnight", java.util.Arrays.toString(Commands.time("12 at night")), "[0, 0]");
+        eq("o'clock", java.util.Arrays.toString(Commands.time("6 o'clock pm")), "[18, 0]");
+        // a setting by its name, and the number that suits a call or a text
+        for (String s : new String[]{"wi-fi", "Bluetooth", "location ", "wi\u2011fi"}) eq("setting " + s, SettingsIndex.named(s) != null, true);
+        eq("not a setting", SettingsIndex.named("blue"), null);
+        eq("text the mobile", SearchView.suits(2, false, false, true) > SearchView.suits(1, true, true, true), true);
+        eq("call the default", SearchView.suits(1, true, true, false) > SearchView.suits(2, false, false, false), true);
+        eq("call the mobile", SearchView.suits(2, false, false, false) > SearchView.suits(3, false, false, false), true);
+        eq("not the fax", SearchView.suits(4, true, true, false) < SearchView.suits(7, false, false, false), true);
         // a line added to a note
         String[][] notes = {{"", "milk", "milk"}, {"☐ eggs", "milk", "☐ eggs\n☐ milk"}, {"☐ eggs\n☐ ", "milk", "☐ eggs\n☐ milk"}, {"• a\n•", "b", "• a\n• b"}, {"☐ ", "milk", "☐ milk"},
                 {"plain\n\n", "more", "plain\nmore"}, {"\nkeeps its gap", "x", "\nkeeps its gap\nx"}};

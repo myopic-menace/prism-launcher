@@ -43,6 +43,14 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
     private boolean pulling;
     private static long lastAuto;
     private boolean attached;
+    /** The highest row reached so far, for "mark as read while scrolling". */
+    private int topSeen;
+    /** Which filter, feed and search the articles shown are for. */
+    private String shownFor = "";
+    /** This is the page Home is on. */
+    private boolean here;
+    /** When the articles' ages were last written out. */
+    private long agesAt;
 
     private static final String[] FILTERS = {"Unread", "All", "Saved"};
 
@@ -218,7 +226,6 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
             }
         });
         list.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
-            private int topSeen;
             private final java.util.ArrayList<Long> pending = new java.util.ArrayList<Long>();
 
             @Override
@@ -321,6 +328,7 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
     private boolean hasFeeds;
 
     public void onSettled(boolean visible) {
+        here = visible;
         if (!visible) {
             // articles read during the last visit drop out of Unread the next time you come back
             if (FeedDb.clearKept()) staleKept = true;
@@ -329,6 +337,21 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
         if (staleKept) {
             staleKept = false;
             load();
+        }
+        arrived();
+    }
+
+    /** Back from another app or a locked screen, with the feed still the page Home is on. */
+    @Override
+    public void onVisibilityAggregated(boolean visible) {
+        super.onVisibilityAggregated(visible);
+        if (visible && here && attached) arrived();
+    }
+
+    private void arrived() {
+        if (android.os.SystemClock.elapsedRealtime() - agesAt > 60000L) {
+            agesAt = android.os.SystemClock.elapsedRealtime();
+            adapter.notifyDataSetChanged();
         }
         long now = System.currentTimeMillis();
         if (now - lastAuto > 15 * 60 * 1000L && hasFeeds) {
@@ -382,16 +405,41 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
                     @Override
                     public void run() {
                         if (g != loadGen) return;
+                        String now = filter + "|" + feedId + "|" + cat + "|" + q;
+                        int[] place = now.equals(shownFor) ? placeIn(res) : null;
+                        shownFor = now;
                         items = res;
+                        agesAt = android.os.SystemClock.elapsedRealtime();
                         hasFeeds = !feeds.isEmpty();
                         countV.setText(feeds.isEmpty() ? "" : (unreadN == 0 ? "All caught up" : unreadN + (unreadN >= 999 ? "+" : "") + " unread"));
                         adapter.notifyDataSetChanged();
+                        if (place != null) {
+                            topSeen = place[0]; // the new ones above haven't been scrolled past
+                            list.setSelectionFromTop(place[0], place[1]);
+                        }
                         buildChips(feeds, cats);
                         updateEmpty(feeds, filter);
                     }
                 });
             }
         });
+    }
+
+    /**
+     * Where the article at the top of the screen is in the new list, and how far down it sits, so that articles
+     * arriving above it don't push it away. Null at the very top, where new ones should show, or when it hasn't moved.
+     */
+    private int[] placeIn(List<Article> fresh) {
+        int first = list.getFirstVisiblePosition();
+        if (list.getChildCount() == 0 || (first == 0 && list.getChildAt(0).getTop() >= list.getPaddingTop())) return null;
+        for (int i = 0; i < list.getChildCount() && first + i < items.size(); i++) {
+            long id = items.get(first + i).id;
+            for (int n = 0; n < fresh.size(); n++) {
+                if (fresh.get(n).id != id) continue;
+                return n == first + i ? null : new int[]{n, list.getChildAt(i).getTop() - list.getPaddingTop()};
+            }
+        }
+        return null;
     }
 
     private void updateEmpty(List<Feed> feeds, String filter) {
@@ -666,6 +714,8 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
                     @Override
                     public void run() {
                         stopSpin();
+                        // nothing was reached: try again the next time you come, not in a quarter of an hour
+                        if (FeedSync.reachedNothing()) lastAuto = 0;
                         if (!quiet || n > 0) Util.toast(getContext(), FeedSync.summary(n));
                     }
                 });
