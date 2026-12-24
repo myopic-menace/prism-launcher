@@ -271,7 +271,8 @@ public class StayChecks {
     /** A backup goes out and comes back whole. */
     @Test
     public void backupComesBack() throws Exception {
-        LauncherApp.I.prefs.setHomeCols(5);
+        LauncherApp.I.prefs.setHomeCols(4);
+        LauncherApp.I.prefs.setLabelSizeSp(15);
         LauncherApp.I.prefs.putString("quick_note", "[ ] milk");
         final ByteArrayOutputStream out = new ByteArrayOutputStream();
         org.robolectric.shadows.ShadowContentResolver r = Shadows.shadowOf(a.getContentResolver());
@@ -281,10 +282,12 @@ public class StayChecks {
         assertTrue(toasted(), toasted().contains("Backup saved"));
         String home = LauncherApp.I.prefs.homeJson();
         LauncherApp.I.prefs.setHomeCols(3);
+        LauncherApp.I.prefs.setLabelSizeSp(11);
         r.registerInputStream(u, new ByteArrayInputStream(out.toByteArray()));
         result(SettingsView.REQ_RESTORE, u);
         a = HomeActivity.I;
-        assertEquals(5, LauncherApp.I.prefs.homeCols());
+        assertEquals(4, LauncherApp.I.prefs.homeCols());
+        assertEquals(15, LauncherApp.I.prefs.getInt("label_size", 0));
         assertEquals(home, LauncherApp.I.prefs.homeJson());
     }
 
