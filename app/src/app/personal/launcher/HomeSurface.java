@@ -1716,6 +1716,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         dismissMenu();
         exitEdit();
         if (searchP > 0.02f) {
+            search.onInterrupted();
             searchSpring.cancel();
             setSearchP(0f);
             search.onClosed();

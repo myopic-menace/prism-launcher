@@ -38,11 +38,19 @@ public class BadgeService extends NotificationListenerService {
     private final Runnable show = new Runnable() {
         @Override
         public void run() {
-            Map<String, Integer> out = new HashMap<String, Integer>();
+            Map<String, Integer> out = new HashMap<String, Integer>(), many = new HashMap<String, Integer>();
+            java.util.Set<String> differ = new java.util.HashSet<String>();
             for (Waiting w : waiting.values()) {
                 if (!w.allowed) continue;
-                Integer cur = out.get(w.badge);
+                Integer cur = out.get(w.badge), n = many.get(w.badge);
+                if (cur != null && cur != w.count * n) differ.add(w.badge);
                 out.put(w.badge, (cur == null ? 0 : cur) + w.count);
+                many.put(w.badge, n == null ? 1 : n + 1);
+            }
+            // several that all carry the same number are each telling the app's total, not their own share
+            for (Map.Entry<String, Integer> e : out.entrySet()) {
+                int n = many.get(e.getKey()), each = e.getValue() / n;
+                if (n > 1 && each >= n && !differ.contains(e.getKey())) e.setValue(each);
             }
             Badges.set(out);
         }
@@ -131,6 +139,8 @@ public class BadgeService extends NotificationListenerService {
     private Waiting waiting(StatusBarNotification sbn, RankingMap ranking) {
         Notification n = sbn.getNotification();
         if (n == null || (n.flags & (Notification.FLAG_ONGOING_EVENT | Notification.FLAG_FOREGROUND_SERVICE | Notification.FLAG_GROUP_SUMMARY)) != 0) return null;
+        // the controls of a paused player aren't news
+        if (n.extras != null && n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION) || Notification.CATEGORY_TRANSPORT.equals(n.category)) return null;
         Waiting w = new Waiting();
         w.badge = Badges.keyFor(sbn.getPackageName(), serial(sbn.getUser()));
         w.count = n.number > 0 ? n.number : 1;

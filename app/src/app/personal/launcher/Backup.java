@@ -24,6 +24,8 @@ final class Backup {
         root.put("created", System.currentTimeMillis());
         JSONObject prefs = new JSONObject();
         for (Map.Entry<String, ?> en : LauncherApp.I.prefs.all().entrySet()) {
+            // this phone's own: article numbers mean nothing elsewhere
+            if (en.getKey().equals("reader_places") || en.getKey().equals("last_backup")) continue;
             Object v = en.getValue();
             JSONObject e = new JSONObject();
             if (v instanceof Boolean) e.put("b", v);

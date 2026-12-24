@@ -210,6 +210,23 @@ public class ReaderView extends Pane {
             @Override
             public void onScrollChange(View v, int x, int y, int ox, int oy) {
                 updateProgress();
+                if (returning != null) return;
+                removeCallbacks(keepPlace);
+                postDelayed(keepPlace, 700);
+            }
+        });
+        // pictures above still load and grow: the line you left at stays put until you touch the page
+        body.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override
+            public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                if (returning != null && b - t != ob - ot) scroll.post(goBack);
+            }
+        });
+        scroll.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, android.view.MotionEvent e) {
+                returning = null;
+                return false;
             }
         });
 
@@ -257,7 +274,79 @@ public class ReaderView extends Pane {
 
     @Override
     public void onHidden() {
+        removeCallbacks(keepPlace);
+        rememberPlace();
         destroyed = true;
+    }
+
+    // ---------------------------------------------------------------- your place
+
+    /** Where you left off last time, until the page has settled there or you touch it. */
+    private ReadPlaces.Place returning;
+    private boolean placed;
+    private final Runnable keepPlace = new Runnable() {
+        @Override
+        public void run() {
+            rememberPlace();
+        }
+    };
+    private final Runnable goBack = new Runnable() {
+        @Override
+        public void run() {
+            if (destroyed || returning == null || body.getHeight() == 0) return;
+            int y;
+            if (body.getChildCount() == returning.blocks && returning.block < returning.blocks) {
+                View v = body.getChildAt(returning.block);
+                y = v.getTop() + Math.round(returning.into * v.getHeight());
+            } else {
+                y = Math.round(returning.part * range()); // the article changed since
+            }
+            scroll.scrollTo(0, y);
+            updateProgress();
+        }
+    };
+
+    private int range() {
+        return body.getHeight() - (scroll.getHeight() - scroll.getPaddingBottom());
+    }
+
+    private void rememberPlace() {
+        if (article == null || fetching || destroyed || !placed || returning != null || scroll.getHeight() == 0) return;
+        int range = range(), y = scroll.getScrollY();
+        float part = range <= 0 ? 1f : y / (float) range;
+        // short enough to see at a glance, only just opened, or read to the end: nothing to come back to
+        if (range < scroll.getHeight() / 2 || part < ReadPlaces.BEGUN || part > ReadPlaces.DONE) {
+            ReadPlaces.forget(article.id);
+            return;
+        }
+        ReadPlaces.Place p = new ReadPlaces.Place();
+        p.blocks = body.getChildCount();
+        p.part = part;
+        p.at = System.currentTimeMillis();
+        for (int i = 0; i < p.blocks; i++) {
+            View v = body.getChildAt(i);
+            if (v.getHeight() == 0 || v.getBottom() <= y) continue;
+            p.block = i;
+            p.into = (y - v.getTop()) / (float) v.getHeight();
+            break;
+        }
+        ReadPlaces.put(article.id, p);
+    }
+
+    /** Opened again: back to the line you left, with a way to the top. */
+    private void returnToPlace() {
+        placed = true;
+        returning = ReadPlaces.of(article.id);
+        if (returning == null) return;
+        goBack.run();
+        final HomeActivity act = HomeActivity.I;
+        if (act != null) act.toast("Back where you left off", "Top", new Runnable() {
+            @Override
+            public void run() {
+                returning = null;
+                scroll.smoothScrollTo(0, 0);
+            }
+        }, null);
     }
 
     // ---------------------------------------------------------------- loading
@@ -400,7 +489,7 @@ public class ReaderView extends Pane {
     }
 
     private void updateProgress() {
-        int range = body.getHeight() - (scroll.getHeight() - scroll.getPaddingBottom());
+        int range = range();
         float f = range <= 0 ? 0f : Util.clamp(scroll.getScrollY() / (float) range, 0f, 1f);
         progressDot.setScaleX(f);
     }
@@ -526,6 +615,10 @@ public class ReaderView extends Pane {
                 if (at >= 0 && body.getChildCount() == kids) {
                     View v = body.getChildAt(at);
                     y = v.getTop() + Math.round(part * v.getHeight());
+                }
+                if (!placed && !fetching) {
+                    returnToPlace();
+                    if (returning != null) return true;
                 }
                 scroll.scrollTo(0, y);
                 updateProgress();

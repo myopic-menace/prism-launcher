@@ -549,9 +549,10 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
                                 LauncherApp.I.io.execute(new Runnable() {
                                     @Override
                                     public void run() {
-                                        db.deleteFeed(f.id);
+                                        db.removeFeed(f.id);
                                     }
                                 });
+                                FeedPageView.undoUnsubscribe(HomeActivity.I, f.id, f.displayTitle());
                             }
                         }).show();
             }

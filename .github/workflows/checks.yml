@@ -35,6 +35,7 @@ jobs:
           - { tests: LookChecks, font: '1.3' }
           - { tests: LookChecks, font: '2' }
           - { tests: StayChecks, font: '1' }
+          - { tests: SearchChecks, font: '1' }
           - { tests: 'Checks,DrawerChecks,PartChecks', font: '1' }
           - { tests: 'WidgetChecks,PowerChecks,ReachChecks,WeekChecks', font: '1' }
           - { tests: TouchChecks, font: '1' }
