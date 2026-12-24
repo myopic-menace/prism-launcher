@@ -19,7 +19,6 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-
 /**
  * "Add to Home screen" in another app (5.9): a browser's website, a chat, an app's own widget. Android
  * hands the request to the default home app, which asks first. The box opens over that app and leaves
@@ -147,22 +146,28 @@ public class PinActivity extends Activity implements AppRepo.Listener {
     }
 
     private void addShortcut(AppEntry e) {
+        // room first: the other app is only told yes once the icon has a place
+        HomeModel m = model();
+        HomeItem it = m.addApp(e);
+        if (it == null) {
+            refuse("Home is full");
+            return;
+        }
         boolean kept = false;
         try {
             kept = request.isValid() && request.accept();
         } catch (Exception ignored) {
         }
         if (!kept) {
-            refuse("Couldn’t add " + e.label + ". Try again from " + app(e.pkg, e.user).label);
+            m.removeApp(e);
+            refuse("Couldn’t add " + e.label + ". Try again from the app it came from");
             return;
         }
         Pins.remember(e);
         HomeActivity a = HomeActivity.I;
-        HomeItem it = model().addApp(e);
         if (a != null && a.surface != null) a.surface.syncHome(false);
-        String said = it == null ? "Home is full" : it.page == 0 ? "Added " + e.label + " to Home"
-                : "Added " + e.label + " to Home, page " + (it.page + 1);
-        Toast.makeText(getApplicationContext(), said, Toast.LENGTH_SHORT).show();
+        Toast.makeText(getApplicationContext(), it.page == 0 ? "Added " + e.label + " to Home"
+                : "Added " + e.label + " to Home, page " + (it.page + 1), Toast.LENGTH_SHORT).show();
         close();
     }
 

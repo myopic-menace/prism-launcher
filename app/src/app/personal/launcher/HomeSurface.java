@@ -800,6 +800,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         AppRepo repo = LauncherApp.I.apps;
         model.seed(getContext(), repo);
         model.prune(repo);
+        Pins.learnNames(model);
         renewWidgets(false); // a widget's app may be back
         syncHome(false);
         boolean labels = LauncherApp.I.prefs.labels();

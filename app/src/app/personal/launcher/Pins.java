@@ -59,6 +59,24 @@ final class Pins {
         return new AppEntry(app, si.getId(), si, l == null || l.length() == 0 ? app.origLabel : l.toString());
     }
 
+    /** Keeps the newest name of each shortcut with Home's layout, for when its app no longer offers it. */
+    static void learnNames(HomeModel m) {
+        boolean any = false;
+        for (HomeItem i : m.items) {
+            any |= learnName(i);
+            if (i.isFolder()) for (HomeItem k : i.kids) any |= learnName(k);
+        }
+        if (any) m.save();
+    }
+
+    private static boolean learnName(HomeItem i) {
+        if (i.type != HomeItem.APP || i.sid == null) return false;
+        AppEntry e = known.get(key(i.pkg, i.serial, i.sid));
+        if (e == null || e.shortcut == null || e.origLabel.equals(i.title)) return false;
+        i.title = e.origLabel;
+        return true;
+    }
+
     /** Only the default home app may ask Android about shortcuts. */
     static boolean allowed(LauncherApps la) {
         try {

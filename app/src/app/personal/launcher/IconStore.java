@@ -555,6 +555,7 @@ public final class IconStore {
         }
         lastPlain = true; // the app's own icon, not one set in Customize
         Drawable d = e.shortcut != null ? Pins.icon(ctx, e) : BuiltinIcons.override(ctx, e);
+        boolean pin = e.shortcut != null && d != null; // the shortcut's own picture, and not its app's icon
         if (d == null) {
             // ask for the sharpest density the app ships, so large icon sizes stay crisp
             try {
@@ -568,7 +569,7 @@ public final class IconStore {
             drawOriginal(c, d, s);
         } else {
             Src src = probe(d, s);
-            if (src.blank) {
+            if (src.blank && !pin) {
                 // some icons resolve to an empty foreground; try the package manager's copy
                 try {
                     Drawable alt = ctx.getPackageManager().getActivityIcon(e.cn);
@@ -582,11 +583,12 @@ public final class IconStore {
             }
             if (mode == Prefs.ICON_THEMED) drawThemed(c, d, src, e, s, night);
             else {
-                asPicture = e.shortcut != null && !src.blank;
-                boolean face = asPicture && Pins.isChat(e) && look() == LOOK_TWOTONE && IconDrawings.of(e) < 0;
+                asPicture = pin;
+                // a face, or a picture that is all background: nothing in it to redraw
+                boolean face = pin && look() == LOOK_TWOTONE && IconDrawings.of(e) < 0 && (src.blank || Pins.isChat(e));
                 if (!face) drawSmoked(c, d, src, e, s);
-                if (face || (e.shortcut != null && !src.blank && !asPicture)) {
-                    // a face, or a site's picture with no shape to redraw: shown as it is, like one set in Customize
+                if (face || (pin && !asPicture)) {
+                    // shown as it is, like one set in Customize
                     drawPicture(c, d, s);
                     asPicture = false;
                     if (e.isWork) drawWorkBadge(c, s);
