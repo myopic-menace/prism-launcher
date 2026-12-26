@@ -667,6 +667,15 @@ public class SettingsView extends ListPane {
             });
             backupRow = bk;
             bg.add(bk);
+            weeklyRow = Rows.row(c, pal, Glyphs.REFRESH, "Weekly backup", weeklySummary(), false);
+            weeklyRow.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (AutoBackup.on()) showWeekly();
+                    else pickBackupFolder();
+                }
+            });
+            bg.add(weeklyRow);
             LinearLayout rs = Rows.row(c, pal, Glyphs.IMPORT, "Restore…", "Replaces current settings and layout", false);
             rs.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -895,7 +904,60 @@ public class SettingsView extends ListPane {
         s.show();
     }
 
-    static final int REQ_BACKUP = 301, REQ_RESTORE = 302;
+    private static void pickBackupFolder() {
+        HomeActivity.I.startForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_WEEKLY);
+    }
+
+    private void showWeekly() {
+        final Context c = getContext();
+        Sheet s = new Sheet(c, "Weekly backup");
+        s.row(Glyphs.EXPORT, "Back up now", null, false, new Runnable() {
+            @Override
+            public void run() {
+                backUpNow(c);
+            }
+        });
+        s.row(Glyphs.FOLDER, "Change folder…", AutoBackup.folder(), false, new Runnable() {
+            @Override
+            public void run() {
+                pickBackupFolder();
+            }
+        });
+        s.row(Glyphs.CLOSE, "Turn off", "Backups already made stay in the folder", false, new Runnable() {
+            @Override
+            public void run() {
+                AutoBackup.turnOff(c);
+                refreshBackupRows();
+            }
+        });
+        s.show();
+    }
+
+    private static void backUpNow(final Context c) {
+        AutoBackup.start(c, new Runnable() {
+            @Override
+            public void run() {
+                Util.toast(c, AutoBackup.failed() ? "The backup couldn’t be saved. Try choosing the folder again" : "Backup saved to " + AutoBackup.folder());
+                refreshBackupRows();
+            }
+        });
+    }
+
+    private static void refreshBackupRows() {
+        HomeActivity a = HomeActivity.I;
+        if (a == null || !(a.topPane() instanceof SettingsView)) return;
+        SettingsView v = (SettingsView) a.topPane();
+        setSub(v.backupRow, backupSummary());
+        setSub(v.weeklyRow, weeklySummary());
+    }
+
+    private static String weeklySummary() {
+        if (!AutoBackup.on()) return "Off. Pick a folder once, and Prism saves one there every week";
+        if (AutoBackup.failed()) return "The last one couldn’t be saved to " + AutoBackup.folder() + ". Tap to fix";
+        return "On, to " + AutoBackup.folder() + ". Keeps the last four";
+    }
+
+    static final int REQ_BACKUP = 301, REQ_RESTORE = 302, REQ_WEEKLY = 303;
 
     @Override
     public boolean onResult(int req, int res, Intent data) {
@@ -907,8 +969,14 @@ public class SettingsView extends ListPane {
      * Android may have closed Prism while its file picker was open.
      */
     static boolean fileChosen(Context c, final int req, int res, Intent data) {
-        if (req != REQ_BACKUP && req != REQ_RESTORE) return false;
+        if (req != REQ_BACKUP && req != REQ_RESTORE && req != REQ_WEEKLY) return false;
         if (res != android.app.Activity.RESULT_OK || data == null || data.getData() == null) return true;
+        if (req == REQ_WEEKLY) {
+            // the first one right away, so it is known to work
+            if (AutoBackup.turnOn(c, data.getData())) backUpNow(c.getApplicationContext());
+            else Util.toast(c, "Prism can’t save to that folder. Try another");
+            return true;
+        }
         final android.net.Uri uri = data.getData();
         final Context app = c.getApplicationContext();
         Notes.flush();
@@ -960,8 +1028,7 @@ public class SettingsView extends ListPane {
                             HomeActivity.I.recreate();
                         } else {
                             Util.toast(app, m);
-                            HomeActivity a = HomeActivity.I;
-                            if (a != null && a.topPane() instanceof SettingsView) setSub(((SettingsView) a.topPane()).backupRow, backupSummary());
+                            refreshBackupRows();
                         }
                     }
                 });
@@ -972,7 +1039,7 @@ public class SettingsView extends ListPane {
 
     /** A setting to scroll to and highlight once the pane is open (from search). */
     String pendingFocus;
-    private View hiddenRow, foldersRow, feedsRow, backupRow;
+    private View hiddenRow, foldersRow, feedsRow, backupRow, weeklyRow;
 
     /** What goes in a backup, and when the last one was made. */
     private static String backupSummary() {
