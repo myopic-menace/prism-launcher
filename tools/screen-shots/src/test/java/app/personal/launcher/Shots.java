@@ -633,6 +633,20 @@ public class Shots {
             a.surface.showMenu(v, es);
         } });
     }
+    /** What a swipe up on an icon can do. */
+    static void open_swipeup(final HomeActivity a) {
+        fillHome(a);
+        later(a, new Runnable() { public void run() {
+            HomeItem f = first(a, HomeItem.APP);
+            try {
+                Method m = HomeSurface.class.getDeclaredMethod("chooseSwipe", HomeItem.class, AppEntry.class);
+                m.setAccessible(true);
+                m.invoke(a.surface, f, LauncherApp.I.apps.find(f));
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        } });
+    }
     static void open_stackmenu(final HomeActivity a) {
         fillHome(a);
         later(a, new Runnable() { public void run() { HomeItem f = first(a, HomeItem.STACK); a.surface.onItemLongPress(a.surface.viewOf(f), f); } });

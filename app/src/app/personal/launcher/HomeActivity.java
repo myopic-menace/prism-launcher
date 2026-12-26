@@ -317,6 +317,7 @@ public class HomeActivity extends Activity {
         if (wallRefresh) applyWallpaperColours();
         hud.commit();
         Notes.flush();
+        AutoBackup.leaving(this);
         surface.onLeave();
     }
 
@@ -328,6 +329,7 @@ public class HomeActivity extends Activity {
         inFront = true;
         updateTilt();
         surface.onReturn();
+        AutoBackup.tell(this);
         LauncherApp.I.apps.catchUp();
         checkWallpaper();
         openWallpaperScene(0);

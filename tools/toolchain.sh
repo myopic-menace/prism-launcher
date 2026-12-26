@@ -11,7 +11,7 @@ PREBUILT=f61cfbcb609173e1040753a2b9e8fbe8517343f9  # LineageOS/android_prebuilts
 get() { # url, dest, sha256
   mkdir -p "$(dirname "$2")"
   if [ ! -f "$2" ] || ! echo "$3  $2" | sha256sum -c --quiet - 2>/dev/null; then
-    curl -sfL --retry 3 "$1" -o "$2.part"
+    curl -sSfL --retry 6 --retry-all-errors --retry-delay 10 "$1" -o "$2.part"
     echo "$3  $2.part" | sha256sum -c --quiet - || { echo "✗ checksum mismatch: $1" >&2; rm -f "$2.part"; exit 1; }
     mv "$2.part" "$2"
   fi

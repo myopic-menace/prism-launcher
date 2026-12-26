@@ -63,8 +63,8 @@ final class Pins {
     static void learnNames(HomeModel m) {
         boolean any = false;
         for (HomeItem i : m.items) {
-            any |= learnName(i);
-            if (i.isFolder()) for (HomeItem k : i.kids) any |= learnName(k);
+            any |= learnName(i) | (i.up != null && learnName(i.up));
+            if (i.isFolder()) for (HomeItem k : i.kids) any |= learnName(k) | (k.up != null && learnName(k.up));
         }
         if (any) m.save();
     }
@@ -125,6 +125,7 @@ final class Pins {
 
     private static void collect(HomeItem it, Map<String, List<HomeItem>> out) {
         if (it.type == HomeItem.FOLDER) for (HomeItem k : it.kids) collect(k, out);
+        if (it.up != null) collect(it.up, out);
         if (it.type != HomeItem.APP || it.sid == null || it.pkg == null) return;
         String k = it.pkg + "|" + it.serial + "|";
         List<HomeItem> l = out.get(k);
@@ -264,7 +265,11 @@ final class Pins {
         final List<HomeItem> pins = new ArrayList<HomeItem>();
         for (HomeItem g : gone) {
             if (g.type == HomeItem.APP && g.sid != null) pins.add(g);
-            if (g.isFolder()) for (HomeItem k : g.kids) if (k.sid != null) pins.add(k);
+            if (g.up != null && g.up.sid != null) pins.add(g.up);
+            if (g.isFolder()) for (HomeItem k : g.kids) {
+                if (k.sid != null) pins.add(k);
+                if (k.up != null && k.up.sid != null) pins.add(k.up);
+            }
         }
         if (pins.isEmpty()) return;
         LauncherApp.I.io.execute(new Runnable() {

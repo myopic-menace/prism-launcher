@@ -20,6 +20,10 @@ public final class HomeItem {
     public String title; // folders; for a pinned shortcut, its name when it was added
     /** Set when this is a shortcut into the app (a website, a chat, a playlist) and not the app itself: see {@link Pins}. */
     public String sid;
+    /** An app or shortcut that opens by swiping up on this icon (null: the swipe opens the drawer, as anywhere on Home). */
+    HomeItem up;
+    /** A folder whose tap opens its first app; swiping up on it opens the folder. */
+    boolean cover;
     public List<HomeItem> kids = new ArrayList<HomeItem>(); // folders: APP items; stacks: WIDGET/CARD items
     public int stackIndex; // stacks: the card showing
     public boolean smartRotate = true; // stacks
@@ -55,6 +59,8 @@ public final class HomeItem {
             o.put("sid", sid);
             if (type == APP && title != null) o.put("title", title);
         }
+        if (type == APP && up != null) o.put("up", up.toJson());
+        if (type == FOLDER && cover) o.put("cover", true);
         if (widgetId >= 0) o.put("wid", widgetId);
         if (provider != null) o.put("prov", provider);
         if (type == FOLDER) {
@@ -86,6 +92,9 @@ public final class HomeItem {
         i.serial = o.optLong("u");
         i.sid = o.optString("sid", null);
         if (i.sid != null) i.title = o.optString("title", null);
+        JSONObject up = o.optJSONObject("up");
+        if (up != null && i.type == APP) i.up = fromJson(up);
+        i.cover = i.type == FOLDER && o.optBoolean("cover");
         i.widgetId = o.optInt("wid", -1);
         i.provider = o.optString("prov", null);
         if (i.type == STACK) {
@@ -139,6 +148,7 @@ public final class HomeItem {
         i.serial = app.serial;
         i.sid = app.sid;
         i.title = app.sid != null ? app.title : null;
+        i.up = app.up;
         return i;
     }
 
