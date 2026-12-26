@@ -69,6 +69,12 @@ public class HomeActivity extends Activity {
         void commit();
     }
 
+    /** Another app asked to put its widget on Home and you said yes (see {@link PinActivity}). */
+    static final String ACTION_PIN_WIDGET = "app.personal.launcher.PIN_WIDGET";
+    static android.content.pm.LauncherApps.PinItemRequest pinWidget;
+    /** That request, while its widget is being set up: the app is told once it is on Home. */
+    private android.content.pm.LauncherApps.PinItemRequest pendingPin;
+
     // widget add flow
     private int pendingWidgetId = -1;
     private AppWidgetProviderInfo pendingInfo;
@@ -427,6 +433,22 @@ public class HomeActivity extends Activity {
             else surface.pager.snapTo(0, 0f);
             return;
         }
+        if (ACTION_PIN_WIDGET.equals(i.getAction())) {
+            i.setAction(null);
+            android.content.pm.LauncherApps.PinItemRequest r = pinWidget;
+            pinWidget = null;
+            // nothing to do when anyone else sends this: the request itself never travels in the intent
+            AppWidgetProviderInfo info = r == null || !r.isValid() ? null : r.getAppWidgetProviderInfo(this);
+            if (info == null) return;
+            dismissPanes();
+            surface.goHome();
+            int[] sp = WidgetPicker.span(this, info);
+            addWidget(info, sp[0], sp[1], null);
+            // set after, as starting to add a widget forgets an earlier request
+            if (pendingWidgetId >= 0) pendingPin = r;
+            else tellPinned(r, lastAdded);
+            return;
+        }
         if (NoteBar.ACTION_TURN_ON.equals(i.getAction())) {
             // from the "Note in shade" tile when the permission is still needed
             i.setAction(null);
@@ -625,7 +647,8 @@ public class HomeActivity extends Activity {
             return;
         }
         // Aurora: Settings is split into pages; open the tile page, then the page that holds the setting
-        String page = SettingsView.pageOf(this, title);
+        String page = SettingsIndex.page(title);
+        if (page == null) page = SettingsView.pageOf(this, title);
         // searching for a setting while its page is open scrolls it instead of stacking a second copy
         Pane top = topPane();
         if (top instanceof SettingsView && (page == null || page.equals(((SettingsView) top).page))) {
@@ -700,7 +723,7 @@ public class HomeActivity extends Activity {
         try {
             startActivityForResult(i, req);
         } catch (Exception e) {
-            Util.toast(this, "Nothing available to handle that");
+            Util.toast(this, "No app on this phone can do that");
         }
     }
 
@@ -750,7 +773,7 @@ public class HomeActivity extends Activity {
     /** Prism's wallpaper was switched, set or replaced: the glass on Home and the drawer follows it. */
     void wallpaperChanged() {
         surface.applyDock();
-        surface.drawer.backdrop();
+        if (surface.drawer != null) surface.drawer.backdrop();
         surface.updateWallpaperOffset(true);
         Glass.moved(true);
     }
@@ -807,7 +830,7 @@ public class HomeActivity extends Activity {
                 Util.toast(this, "Notifications are off for Prism, so the note can’t be shown there");
             }
         }
-        surface.search.refresh();
+        if (surface.search != null) surface.search.refresh();
         for (Pane p : new ArrayList<Pane>(panes)) p.onPermissionResult(req, perms, results);
     }
 
@@ -839,7 +862,7 @@ public class HomeActivity extends Activity {
                     LauncherApp.I.main.postDelayed(new Runnable() {
                         @Override
                         public void run() {
-                            surface.search.refresh();
+                            if (surface.search != null) surface.search.refresh();
                         }
                     }, 2500);
                 }
@@ -966,7 +989,23 @@ public class HomeActivity extends Activity {
         beginAdd(info, it.sx, it.sy, null);
     }
 
+    /** The widget last put on Home, or -1 when there was no room for it. */
+    private int lastAdded = -1;
+
+    private void tellPinned(android.content.pm.LauncherApps.PinItemRequest r, int id) {
+        if (r == null || id < 0) return;
+        Bundle b = new Bundle();
+        b.putInt(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+        try {
+            if (r.isValid()) r.accept(b);
+        } catch (Exception ignored) {
+            // it is on Home either way
+        }
+    }
+
     private void beginAdd(AppWidgetProviderInfo info, int sx, int sy, HomeItem stack) {
+        pendingPin = null;
+        lastAdded = -1;
         pendingStack = stack;
         int id = widgetHost.allocateAppWidgetId();
         pendingWidgetId = id;
@@ -1014,7 +1053,9 @@ public class HomeActivity extends Activity {
             return;
         }
         if (st != null) surface.addWidgetToStack(st, id, info.provider.flattenToString());
-        else surface.addWidgetItem(id, info.provider.flattenToString(), sx, sy);
+        else if (surface.addWidgetItem(id, info.provider.flattenToString(), sx, sy)) lastAdded = id;
+        tellPinned(pendingPin, lastAdded);
+        pendingPin = null;
     }
 
     private void cancelPendingWidget() {
@@ -1023,6 +1064,7 @@ public class HomeActivity extends Activity {
         pendingInfo = null;
         pendingStack = null;
         pendingRebind = null;
+        pendingPin = null;
     }
 
     public void deleteWidget(int id) {

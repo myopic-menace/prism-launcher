@@ -471,7 +471,7 @@ public class ReaderView extends Pane {
                         }
                     });
                 } catch (Exception e) {
-                    final String msg = e.getMessage() == null ? "Couldn’t load the full article" : e.getMessage();
+                    final String msg = FeedSync.friendly(e, a.link);
                     LauncherApp.I.main.post(new Runnable() {
                         @Override
                         public void run() {

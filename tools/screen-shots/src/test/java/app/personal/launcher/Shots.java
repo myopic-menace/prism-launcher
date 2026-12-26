@@ -29,6 +29,15 @@ import java.lang.reflect.Method;
 @Config(sdk = 36, qualifiers = "w411dp-h891dp-night-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class Shots {
+    /** SIZE=320x640 is a small phone, in dp; Everett's is the usual 411x891. */
+    private static final String SIZE = System.getenv("SIZE") == null ? "411x891" : System.getenv("SIZE");
+    static final int W = Integer.parseInt(SIZE.split("x")[0]) * 3, H = Integer.parseInt(SIZE.split("x")[1]) * 3;
+
+    /** Before Home is built: the phone is this large. */
+    static void size() {
+        if (!SIZE.equals("411x891")) RuntimeEnvironment.setQualifiers("+w" + W / 3 + "dp-h" + H / 3 + "dp");
+    }
+
     static File out() { File f = new File(System.getProperty("shots.out")); f.mkdirs(); return f; }
 
     static void save(Bitmap b, String name) throws Exception {
@@ -317,8 +326,9 @@ public class Shots {
     public void screens() throws Exception {
         seedFeed();
         seedApps();
-        int w = 1233, h = 2673;
+        int w = W, h = H;
         float font = Float.parseFloat(System.getProperty("shots.font", "1"));
+        size();
         if (font != 1f) RuntimeEnvironment.setFontScale(font);
         String which = System.getProperty("shots.screens", "settings");
         for (String s : which.split(",")) {
@@ -397,7 +407,7 @@ public class Shots {
     @Test
     public void columns() throws Exception {
         seedApps();
-        int w = 1233, h = 2673;
+        int w = W, h = H;
         HomeActivity a = Robolectric.buildActivity(HomeActivity.class).setup().get();
         idle();
         java.util.List<AppEntry> apps = LauncherApp.I.apps.all();
@@ -448,7 +458,7 @@ public class Shots {
         a.surface.showFeed();
         idle();
         View d = a.getWindow().getDecorView();
-        shot(d, 1233, 2673);
+        shot(d, W, H);
         java.util.List<Rows.Segmented> segs = new java.util.ArrayList<Rows.Segmented>();
         all(d, Rows.Segmented.class, segs);
         Rows.Segmented seg = segs.get(0);
@@ -596,6 +606,32 @@ public class Shots {
     static void open_appmenu(final HomeActivity a) {
         fillHome(a);
         later(a, new Runnable() { public void run() { HomeItem f = first(a, HomeItem.APP); a.surface.onItemLongPress(a.surface.viewOf(f), f); } });
+    }
+    /** Search before anything is typed, once Prism has seen some use. */
+    static void open_likely(final HomeActivity a) {
+        fillHome(a);
+        int n = 0;
+        for (AppEntry e : LauncherApp.I.apps.all()) if (n++ % 3 == 0) LauncherApp.I.apps.launch(e, null);
+        later(a, new Runnable() { public void run() { a.surface.openSearch(); } });
+    }
+    /** An icon's menu with what is waiting, and an action of the app's that can go on Home. */
+    static void open_peek(final HomeActivity a) {
+        fillHome(a);
+        later(a, new Runnable() { public void run() {
+            HomeItem f = first(a, HomeItem.APP);
+            View v = a.surface.viewOf(f);
+            java.util.List<MenuOverlay.Entry> es = new java.util.ArrayList<MenuOverlay.Entry>();
+            Runnable none = new Runnable() { public void run() { } };
+            String[][] said = {{"Sam", "Running late, see you at six"}, {"Hiking group", "Lee: the upper trail is open again"}};
+            for (String[] s : said) {
+                MenuOverlay.Entry e = new MenuOverlay.Entry(0, s[0], false, none).aside(none, "Clear " + s[0], Glyphs.CLOSE, true);
+                e.sub = s[1];
+                es.add(e);
+            }
+            es.add(new MenuOverlay.Entry(0, "New message", false, none, true).aside(none, "Add New message to Home"));
+            es.addAll(a.surface.appEntries(((AppIconView) v).entry, v, true, false));
+            a.surface.showMenu(v, es);
+        } });
     }
     static void open_stackmenu(final HomeActivity a) {
         fillHome(a);

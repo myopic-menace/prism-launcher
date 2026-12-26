@@ -179,16 +179,27 @@ public final class FeedSync {
         return total;
     }
 
-    private static String friendly(Exception e, String url) {
-        String host = url;
-        try {
-            host = new java.net.URL(url).getHost();
-        } catch (Exception ignored) {
+    /** What went wrong with a site, in plain words; {@code address} is a link or whatever was typed for one. */
+    static String friendly(Exception e, String address) {
+        String host = address.trim().replaceFirst("^[a-zA-Z]+:/*", "").replaceFirst("[/?#].*$", "").replaceFirst("^www\\.", "");
+        String m = e == null || e.getMessage() == null ? "" : e.getMessage();
+        if (m.contains("’") || m.startsWith("No feed found") || m.startsWith("Could not read")) return m; // Prism's own words
+        if (e instanceof java.net.UnknownHostException) return "Can’t find " + host + ". Check the address and your connection";
+        if (e instanceof java.net.SocketTimeoutException) return host + " took too long to answer";
+        if (e instanceof javax.net.ssl.SSLException) return "No secure connection to " + host;
+        if (m.startsWith("HTTP ")) {
+            String code = m.substring(5);
+            if (code.equals("404") || code.equals("410")) return "This page is gone from " + host + " (" + code + ")";
+            if (code.equals("401") || code.equals("403")) return host + " doesn’t let apps read this (" + code + ")";
+            if (code.equals("429")) return host + " asks to be checked less often (429)";
+            return host + (code.startsWith("5") ? " has trouble of its own (" : " refused (") + code + ")";
         }
-        if (e instanceof java.net.UnknownHostException) return "Can’t reach " + host + " (network or DNS problem)";
-        if (e instanceof java.net.SocketTimeoutException) return "Timed out reaching " + host;
-        String m = e.getMessage();
-        return m != null ? m : e.getClass().getSimpleName();
+        if (m.equals("Response too large")) return "The file from " + host + " is too big";
+        if (m.startsWith("Redirect without") || m.startsWith("Too many redirects")) return host + " keeps sending Prism elsewhere";
+        if (m.startsWith("Unsupported URL")) return "Only web addresses work here";
+        if (m.equals("Empty document") || m.startsWith("Not a feed") || m.startsWith("JSON feed") || e instanceof org.xmlpull.v1.XmlPullParserException
+                || e instanceof org.json.JSONException) return host + " sent something that isn’t a feed";
+        return "The connection to " + host + " broke off";
     }
 
     /** Returns the number of new articles, or -1 if the feed could not be refreshed. */

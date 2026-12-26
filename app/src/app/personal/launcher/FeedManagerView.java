@@ -434,7 +434,7 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
     private View feedRow(final Feed f) {
         final Context c = getContext();
         StringBuilder sub = new StringBuilder();
-        if (f.error != null && f.error.length() > 0) sub.append("Couldn’t refresh – ").append(f.error);
+        if (f.error != null && f.error.length() > 0) sub.append("Couldn’t refresh: ").append(f.error);
         else {
             sub.append(f.unread > 0 ? f.unread + " unread" : "Up to date");
             if (f.muted) sub.append("  ·  Muted in All");
@@ -666,7 +666,7 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
                                     busy[0] = false;
                                     go.setText("Add");
                                     go.setAlpha(1f);
-                                    msg.setText(e.getMessage() != null ? e.getMessage() : "That didn’t work. Check the address and try again.");
+                                    msg.setText(FeedSync.friendly(e, input));
                                     msg.setTextColor(pal.danger);
                                 }
                             });
@@ -708,7 +708,7 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
                     LauncherApp.I.main.post(new Runnable() {
                         @Override
                         public void run() {
-                            Util.toast(getContext(), e.getMessage() != null ? e.getMessage() : "Couldn’t add feed");
+                            Util.toast(getContext(), FeedSync.friendly(e, url));
                         }
                     });
                 }

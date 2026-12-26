@@ -67,6 +67,7 @@ final class IconDrawings {
     static int of(AppEntry e) {
         int hand = Customize.drawing(e);
         if (hand != Customize.DRAWING_AUTO) return hand;
+        if (e.shortcut != null) return -1; // a website doesn't wear the browser's drawing
         Integer i = auto.get(e.cn.flattenToShortString());
         return i == null ? -1 : i;
     }

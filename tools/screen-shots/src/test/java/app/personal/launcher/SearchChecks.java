@@ -164,6 +164,69 @@ public class SearchChecks {
         assertEquals("", wrong.toString());
     }
 
+    /** "See all" shows the rest of a long section. */
+    @Test
+    public void seeAllOpensTheRest() throws Exception {
+        type("a");
+        int n = 0;
+        for (View v : Shots.views((View) get(s, "results"))) {
+            if (!(v instanceof TextView) || !((TextView) v).getText().toString().startsWith("See all ")) continue;
+            n++;
+        }
+        assertTrue("" + n, n >= 1);
+        for (int i = 0; i < n; i++) {
+            type("a");
+            List<View> all = new ArrayList<View>();
+            for (View v : Shots.views((View) get(s, "results"))) if (v instanceof TextView && ((TextView) v).getText().toString().startsWith("See all ")) all.add(v);
+            View row = all.get(i);
+            while (!row.hasOnClickListeners()) row = (View) row.getParent();
+            row.performClick();
+            Shots.settle(300);
+        }
+    }
+
+    /** "weather widget" and an app's own menu both open the widgets with that app's first. */
+    @Test
+    public void anAppsWidgetsComeFirst() throws Exception {
+        type("weather widget");
+        assertTrue("no widgets, no promise", !words((View) get(s, "results")).contains("Weather widgets"));
+        org.robolectric.shadows.ShadowAppWidgetManager m = Shadows.shadowOf(android.appwidget.AppWidgetManager.getInstance(a));
+        for (String pkg : new String[]{"com.spotify.music", "com.weather.app"}) {
+            android.appwidget.AppWidgetProviderInfo i = new android.appwidget.AppWidgetProviderInfo();
+            i.provider = new android.content.ComponentName(pkg, pkg + ".Tile");
+            i.providerInfo = new android.content.pm.ActivityInfo();
+            i.providerInfo.packageName = pkg;
+            i.providerInfo.applicationInfo = a.getPackageManager().getApplicationInfo(pkg, 0);
+            i.initialLayout = android.R.layout.simple_list_item_2;
+            i.label = "Tile";
+            m.addInstalledProvidersForProfile(android.os.Process.myUserHandle(), i);
+            m.addInstalledProvider(i);
+        }
+        for (String q : new String[]{"weather widget", "add the weather widget to home", "widget for weather"}) {
+            type(q);
+            assertTrue(q, words((View) get(s, "results")).contains("Weather widgets"));
+        }
+        AppEntry weather = null, maps = null;
+        for (AppEntry e : LauncherApp.I.apps.all()) {
+            if (e.pkg.equals("com.weather.app")) weather = e;
+            if (e.pkg.equals("com.google.android.apps.maps")) maps = e;
+        }
+        assertTrue(WidgetPicker.has(a, weather));
+        assertTrue(!WidgetPicker.has(a, maps));
+        a.pushPane(new WidgetPicker(a, null, weather.pkg));
+        Shots.idle();
+        String all = words(a.topPane()).toLowerCase(java.util.Locale.ROOT);
+        int one = all.indexOf("weather"), own = all.indexOf("cut glass clock"), rest = all.indexOf("spotify");
+        assertTrue(all.replace('\n', '|'), one > 0 && one < own && own < rest);
+        Shots.save(Shots.shot(a.getWindow().getDecorView(), 1233, 2673), "appwidgets");
+    }
+
+    private static String words(View in) {
+        StringBuilder b = new StringBuilder();
+        for (View v : Shots.views(in)) if (v instanceof TextView) b.append(((TextView) v).getText()).append('\n');
+        return b.toString();
+    }
+
     /** Typing something out letter by letter never crashes and never leaves Enter on a command for half a word. */
     @Test
     public void halfTypedIsFine() throws Exception {

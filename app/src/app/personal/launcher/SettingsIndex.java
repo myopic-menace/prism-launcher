@@ -80,7 +80,7 @@ public final class SettingsIndex {
         // every Prism setting, so typing its name goes straight to it
         String[][] mine = {
             {"Colours & Gradient", "colors colours gradient presets hue look glass duskfall skyglass floating glass aurora neon chrome shimmer tilt shimmer floor reflection category hues dock style outline dock strength two-tone two tone drawings"},
-            {"Notification badges", "notification badges dots counts"}, {"Icon labels", "icon labels names text"},
+            {"Notification badges", "notification badges dots counts hold to see what's waiting peek"}, {"Icon labels", "icon labels names text"},
             {"Icon size", "icon size bigger smaller"}, {"Label size", "label size text bigger smaller"},
             {"New lines go to", "quick note new lines top bottom jot"},
             {"Note in notifications", "quick note notification shade jot bar"},
@@ -89,7 +89,7 @@ public final class SettingsIndex {
             {"Search pill", "search pill bar dock"}, {"Columns", "columns grid size dock"}, {"Rows", "rows grid size"},
             {"Folders", "folders"}, {"Double-tap Home", "double tap home gestures gesture assistant"},
             {"Categories", "categories chips drawer groups"}, {"Search at the bottom", "search bottom drawer bar"},
-            {"Wallpaper", "wallpaper wallpapers background two fireballs fan star trails aurora"}, {"Layout", "drawer layout letters letter wave wheel chips groups a-z"}, {"Private space", "private space hidden profile"}, {"Web suggestions", "web suggestions autocomplete"},
+            {"Wallpaper", "wallpaper wallpapers background two fireballs fan star trails aurora"}, {"Layout", "drawer layout letters letter wave wheel chips groups a-z"}, {"Private space", "private space hidden profile"}, {"Web suggestions", "web suggestions autocomplete"}, {"Likely apps", "likely apps suggested apps predictions usual"},
             {"Getting around", "guide tips gestures swipe swipe down swipe up how do i tutorial"},
             {"What you can type", "commands help examples what can i type search commands"},
             {"Folders to search", "folders to search files documents"},
@@ -101,6 +101,24 @@ public final class SettingsIndex {
             {"Back up…", "backup back up export"}, {"Restore…", "restore import backup"},
         };
         for (String[] m : mine) own(m[0], m[1].toLowerCase(Locale.ROOT), Glyphs.SLIDERS);
+    }
+
+    /** Which page of Prism's Settings each setting is on: the page, then its settings. Kept true by a check. */
+    private static final String[][] ON = {
+        {"App drawer", "Hidden apps", "Categories", "Search at the bottom", "Layout", "Private space"},
+        {"Search", "Search engine", "Web suggestions", "Likely apps", "What you can type", "Folders to search"},
+        {"Icons", "Notification badges", "Icon labels", "Icon size", "Label size"},
+        {"Quick Note", "New lines go to", "Note in notifications", "Add Quick Settings tiles"},
+        {"Home screen", "Tilt-reactive glass", "Icon depth", "Search pill", "Columns", "Rows", "Folders", "Double-tap Home"},
+        {"Feed", "Show images"},
+        {"Motion", "Settle-in", "Wallpaper parallax", "Charging glow", "Drawer wave", "Glyph lift"},
+        {"General", "Wallpaper", "Getting around", "Background blur", "Lock screen clock", "Haptic feedback", "Error log", "Reset Home layout", "Back up…", "Restore…"}
+    };
+
+    /** The page a Prism setting is on, or null when it isn't listed. */
+    static String page(String title) {
+        for (String[] p : ON) for (int i = 1; i < p.length; i++) if (p[i].equals(title)) return p[0];
+        return null;
     }
 
     /** Whether a word in {@code text} begins with {@code q}: "cal" is a calendar, not the end of "locale". */

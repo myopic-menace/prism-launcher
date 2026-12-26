@@ -219,6 +219,8 @@ public final class Rows {
         }
 
         public Group add(View v, boolean withIcon) {
+            // "See all" puts the first few rows on the longer list, taken off the short one
+            if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
             if (getChildCount() > 0) addView(divider(getContext(), pal, IN_DP));
             addView(v, new LinearLayout.LayoutParams(-1, -2));
             return this;

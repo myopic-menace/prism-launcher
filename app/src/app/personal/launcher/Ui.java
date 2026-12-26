@@ -63,9 +63,10 @@ public final class Ui {
         return t;
     }
 
-    /** The phone's text size is set clearly above normal, so lines need more room. */
+    /** A line holds few words, because the phone's text is clearly larger than normal or its screen narrow. */
     static boolean bigText(Context c) {
-        return c.getResources().getConfiguration().fontScale > 1.15f;
+        android.content.res.Configuration g = c.getResources().getConfiguration();
+        return g.fontScale > 1.15f || g.screenWidthDp < 370;
     }
 
     /** This many sp in pixels, but no more than so many dp: for text in a bar of a fixed height. */

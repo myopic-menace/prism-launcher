@@ -146,7 +146,7 @@ public final class HomeModel {
         }
         // a folder is the same folder where it sits, even if an app inside it came and went
         if (i.type == HomeItem.FOLDER) return "f|" + i.page + "|" + i.cx + "|" + i.cy;
-        return "a|" + i.pkg + "/" + i.cls + "/" + i.serial;
+        return "a|" + i.pkg + "/" + i.cls + "/" + i.serial + (i.sid == null ? "" : "/" + i.sid);
     }
 
     public int pageCount() {
@@ -209,12 +209,8 @@ public final class HomeModel {
     // -------------------------------------------------------------- folders
 
     private static HomeItem asKid(HomeItem app) {
-        HomeItem k = new HomeItem();
-        k.type = HomeItem.APP;
+        HomeItem k = HomeItem.copyOf(app);
         k.page = -2;
-        k.pkg = app.pkg;
-        k.cls = app.cls;
-        k.serial = app.serial;
         return k;
     }
 
@@ -334,11 +330,7 @@ public final class HomeModel {
     /** Takes one app out of a folder and puts it on Home next to the folder. */
     public void removeFromFolder(HomeItem folder, HomeItem kid) {
         folder.kids.remove(kid);
-        HomeItem out = new HomeItem();
-        out.type = HomeItem.APP;
-        out.pkg = kid.pkg;
-        out.cls = kid.cls;
-        out.serial = kid.serial;
+        HomeItem out = HomeItem.copyOf(kid);
         place(out, folder.page);
         normalizeFolders();
         compact();
@@ -368,11 +360,7 @@ public final class HomeModel {
         items.remove(folder);
         boolean first = true;
         for (HomeItem k : folder.kids) {
-            HomeItem out = new HomeItem();
-            out.type = HomeItem.APP;
-            out.pkg = k.pkg;
-            out.cls = k.cls;
-            out.serial = k.serial;
+            HomeItem out = HomeItem.copyOf(k);
             if (first && !folder.isDock() && isFree(folder.page, folder.cx, folder.cy, 1, 1, null)) {
                 out.page = folder.page;
                 out.cx = folder.cx;
@@ -395,11 +383,7 @@ public final class HomeModel {
             items.remove(f);
             if (f.kids.size() == 1) {
                 HomeItem k = f.kids.get(0);
-                HomeItem app = new HomeItem();
-                app.type = HomeItem.APP;
-                app.pkg = k.pkg;
-                app.cls = k.cls;
-                app.serial = k.serial;
+                HomeItem app = HomeItem.copyOf(k);
                 app.page = f.page;
                 app.cx = f.cx;
                 app.cy = f.cy;

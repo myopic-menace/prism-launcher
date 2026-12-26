@@ -137,6 +137,20 @@ public class ReachChecks {
         assertEquals(1, (int) ASKED.get("https://a.test/none.jpg"));
     }
 
+    /** Whatever goes wrong with a site is told in words, never Java's. */
+    @Test
+    public void troubleIsToldInWords() {
+        String at = "https://www.a.test/rss?x=1";
+        assertEquals("Can’t find a.test. Check the address and your connection", FeedSync.friendly(new java.net.UnknownHostException("Unable to resolve host"), "a.test"));
+        assertEquals("a.test took too long to answer", FeedSync.friendly(new java.net.SocketTimeoutException("timeout"), at));
+        assertEquals("This page is gone from a.test (404)", FeedSync.friendly(new IOException("HTTP 404"), at));
+        assertEquals("a.test has trouble of its own (503)", FeedSync.friendly(new IOException("HTTP 503"), at));
+        assertEquals("No feed found at a.test", FeedSync.friendly(new IOException("No feed found at a.test"), at));
+        assertEquals("a.test sent something that isn’t a feed", FeedSync.friendly(new Exception("Not a feed (<html>)"), at));
+        assertEquals("The connection to a.test broke off", FeedSync.friendly(new IOException("unexpected end of stream on com.android.okhttp"), at));
+        assertEquals("The connection to a.test broke off", FeedSync.friendly(new NullPointerException(), at));
+    }
+
     private static Uri file(String name, String text) throws Exception {
         Uri u = Uri.parse("content://files.test/doc/" + name);
         Shadows.shadowOf(LauncherApp.I.getContentResolver()).registerInputStream(u, new ByteArrayInputStream(text.getBytes("UTF-8")));

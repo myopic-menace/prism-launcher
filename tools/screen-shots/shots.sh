@@ -16,6 +16,7 @@
 #              read, too close to an edge; run it with FONT=1.3 and FONT=2 too; faults are the LOOK lines in the log)
 #              StayChecks (settings are kept, Back gets Home, leaving and coming back, files and internet that fail,
 #              updating over old data, unread counts that agree)
+#              PinChecks (Add to Home from other apps), HandyChecks (likely apps, what is waiting in an icon's menu)
 #              or TouchChecks (two fingers, double taps, clock and dark mode changes, and a random tapper: SEEDS=1,2
 #              picks its runs, TRACE=1 prints every step). Run the Checks classes one at a time.
 #     screens: comma list of home, settings, icons, drawerset, homeset, clock, drawer, drawerchips, feed, reader,
@@ -42,12 +43,14 @@ SDK=16-robolectric-13921718
 ANDROID_TEST=d32bb14109c3a7dcff24166dbdbe5c13acd0825e   # android/android-test, source of androidx.test:monitor
 mkdir -p "$WORK" "$OUT"
 q() { grep -vE 'JAVA_TOOL|_JAVA_OPTIONS|^Note' || true; }
+# Maven Central now and then drops a download; try a few times before giving up
+get() { local i; for i in 1 2 3; do mvn -q -B dependency:get "$@" && return 0; sleep $((i * 10)); done; return 1; }
 AA=$M2/org/robolectric/android-all/$SDK/android-all-$SDK.jar
-[ -f "$AA" ] || mvn -q -B dependency:get -Dartifact=org.robolectric:android-all:$SDK 2>&1 | q
-[ -f "$M2/org/robolectric/android-all-instrumented/$SDK-i7/android-all-instrumented-$SDK-i7.jar" ] || mvn -q -B dependency:get -Dartifact=org.robolectric:android-all-instrumented:$SDK-i7 2>&1 | q
+[ -f "$AA" ] || get -Dartifact=org.robolectric:android-all:$SDK 2>&1 | q
+[ -f "$M2/org/robolectric/android-all-instrumented/$SDK-i7/android-all-instrumented-$SDK-i7.jar" ] || get -Dartifact=org.robolectric:android-all-instrumented:$SDK-i7 2>&1 | q
 if [ ! -f "$M2/local/androidx/test/monitor/1/monitor-1.jar" ]; then
   EP=$M2/com/google/errorprone/error_prone_annotations/2.36.0/error_prone_annotations-2.36.0.jar
-  [ -f "$EP" ] || mvn -q -B dependency:get -Dartifact=com.google.errorprone:error_prone_annotations:2.36.0 2>&1 | q
+  [ -f "$EP" ] || get -Dartifact=com.google.errorprone:error_prone_annotations:2.36.0 2>&1 | q
   AT=$WORK/android-test
   if [ "$(git -C "$AT" rev-parse HEAD 2>/dev/null || true)" != "$ANDROID_TEST" ]; then
     rm -rf "$AT"; git init -q "$AT"

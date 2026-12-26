@@ -554,7 +554,8 @@ public final class IconStore {
             return out;
         }
         lastPlain = true; // the app's own icon, not one set in Customize
-        Drawable d = BuiltinIcons.override(ctx, e);
+        Drawable d = e.shortcut != null ? Pins.icon(ctx, e) : BuiltinIcons.override(ctx, e);
+        boolean pin = e.shortcut != null && d != null; // the shortcut's own picture, and not its app's icon
         if (d == null) {
             // ask for the sharpest density the app ships, so large icon sizes stay crisp
             try {
@@ -568,7 +569,7 @@ public final class IconStore {
             drawOriginal(c, d, s);
         } else {
             Src src = probe(d, s);
-            if (src.blank) {
+            if (src.blank && !pin) {
                 // some icons resolve to an empty foreground; try the package manager's copy
                 try {
                     Drawable alt = ctx.getPackageManager().getActivityIcon(e.cn);
@@ -581,11 +582,55 @@ public final class IconStore {
                 }
             }
             if (mode == Prefs.ICON_THEMED) drawThemed(c, d, src, e, s, night);
-            else drawSmoked(c, d, src, e, s);
+            else {
+                asPicture = pin;
+                // a face, or a picture that is all background: nothing in it to redraw
+                boolean face = pin && look() == LOOK_TWOTONE && IconDrawings.of(e) < 0 && (src.blank || Pins.isChat(e));
+                if (!face) drawSmoked(c, d, src, e, s);
+                if (face || (pin && !asPicture)) {
+                    // shown as it is, like one set in Customize
+                    drawPicture(c, d, s);
+                    asPicture = false;
+                    if (e.isWork) drawWorkBadge(c, s);
+                    markGlass(e, mode, false);
+                    return out;
+                }
+                asPicture = false;
+            }
         }
         if (e.isWork) drawWorkBadge(c, s);
         markGlass(e, mode, mode == Prefs.ICON_GLASS);
         return out;
+    }
+
+    /**
+     * While a shortcut's icon is drawn: a picture with no shape of its own stays a picture instead of
+     * becoming a letter. {@link #drawTwoTone} clears it, having drawn nothing, when that is the case.
+     */
+    private boolean asPicture;
+
+    /** A shortcut's own picture, filling a tile the size of those around it. */
+    private void drawPicture(Canvas c, Drawable d, int s) {
+        float k = form == BARE ? TWO_BARE : 1f - 2 * DUSK_INSET;
+        Path clip = new Path();
+        clip.addRoundRect(new RectF(0, 0, s, s), s * 0.225f, s * 0.225f, Path.Direction.CW);
+        c.save();
+        c.scale(k, k, s / 2f, s / 2f);
+        c.clipPath(clip);
+        if (d instanceof AdaptiveIconDrawable) {
+            // its layers reach a quarter past the icon on every side
+            int o = Math.round(s / 4f);
+            Drawable bg = ((AdaptiveIconDrawable) d).getBackground(), fg = ((AdaptiveIconDrawable) d).getForeground();
+            c.drawColor(0xFFFFFFFF); // what shows through a see-through picture, as in the app that made it
+            for (Drawable l : new Drawable[]{bg, fg}) {
+                if (l == null) continue;
+                l.setBounds(-o, -o, s + o, s + o);
+                l.draw(c);
+            }
+        } else {
+            drawOriginal(c, d, s);
+        }
+        c.restore();
     }
 
     /**
@@ -1148,6 +1193,11 @@ public final class IconStore {
         else {
             int style = styleOverride >= 0 ? styleOverride : Customize.glyphStyle(e);
             Bitmap[] parts = art == null ? null : silhouette(art, kind, style, s, Math.max(24, Math.round(size)));
+            if (parts == null && asPicture) {
+                asPicture = false;
+                glyph.recycle();
+                return;
+            }
             if (parts == null) TwoTone.drawLetter(g, e.label);
             else TwoTone.drawGlyph(g, parts[0], parts[1]);
         }

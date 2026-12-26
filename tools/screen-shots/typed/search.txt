@@ -216,6 +216,7 @@ hide app | Hidden Apps | here
 backup prism | Back up Prism | here
 change wallpaper | Wallpaper | here
 add widget | Add a widget | here
+clock widget | Add a widget | here
 edit home | Arrange Home | here
 quick note | Quick Note | here
 my note | Quick Note | here
