@@ -120,7 +120,7 @@ final class Things {
                 act.surface.enterEdit(null);
             }
         });
-        if (t.equals("hidden")) return row(Glyphs.EYEOFF, "Hidden Apps", "To hide one, hold it and choose Hide App", new Runnable() {
+        if (t.equals("hidden")) return row(Glyphs.EYEOFF, "Hidden Apps", "To hide one, hold it, press More, then Hide App", new Runnable() {
             @Override
             public void run() {
                 act.pushPane(new HiddenAppsPane(act));

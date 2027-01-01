@@ -913,7 +913,8 @@ public class ReaderView extends Pane {
         LinearLayout f = new LinearLayout(c);
         f.setOrientation(LinearLayout.VERTICAL);
         f.setPadding(pad, Util.dp(c, 28), pad, Util.dp(c, 16));
-        if (article.link != null) {
+        // one button stands out: the next article, or the site when this is the only one (it is always in the three dots)
+        if (article.link != null && ids.length < 2) {
             TextView open = Ui.text(c, "Open in Browser", 16f, pal.onAccent, Ui.semibold());
             open.setGravity(Gravity.CENTER);
             // the palette fill, held still: the reading page stays calm (no shimmer here)
@@ -931,7 +932,12 @@ public class ReaderView extends Pane {
         nav.setOrientation(LinearLayout.HORIZONTAL);
         if (index > 0) nav.addView(navButton("Previous", index - 1), new LinearLayout.LayoutParams(0, Util.dp(c, 48), 1f));
         if (index > 0 && index < ids.length - 1) nav.addView(Ui.space(c, 10, 1));
-        if (index < ids.length - 1) nav.addView(navButton("Next", index + 1), new LinearLayout.LayoutParams(0, Util.dp(c, 48), 1f));
+        if (index < ids.length - 1) {
+            TextView next = (TextView) navButton("Next", index + 1);
+            next.setTextColor(pal.onAccent);
+            next.setBackground(Aurora.stillFill(Util.dpf(c, Aurora.R_BTN)));
+            nav.addView(next, new LinearLayout.LayoutParams(0, Util.dp(c, 48), 1f));
+        }
         if (nav.getChildCount() > 0) {
             LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(-1, -2);
             nl.topMargin = Util.dp(c, 12);

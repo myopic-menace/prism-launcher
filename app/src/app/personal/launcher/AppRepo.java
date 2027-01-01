@@ -379,6 +379,12 @@ public final class AppRepo {
         return "Access granted · no private space found";
     }
 
+    /** The same in a word or two, for the end of its line in Settings. */
+    String privateShort() {
+        String s = privateStatus();
+        return s.startsWith("Connected") ? (privateLocked ? "Locked" : "Unlocked") : s.startsWith("Make") ? "Needs Home" : s.startsWith("Access") ? "None" : "Not available";
+    }
+
     /** All apps including hidden. */
     public List<AppEntry> all() {
         return apps;

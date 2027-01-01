@@ -108,6 +108,130 @@ public final class Rows {
         return r;
     }
 
+    /**
+     * A row that keeps to one line, as in Settings: what it does shows under its name while you want it to
+     * (hold the line), and how it stands now ("3 apps") goes at the end of it, added with {@link #state}.
+     */
+    static LinearLayout line(Context c, Pal p, int glyph, String title, String why, boolean destructive) {
+        LinearLayout r = row(c, p, glyph, title, null, destructive);
+        if (why != null) explain(r, (LinearLayout) r.findViewWithTag("title").getParent(), p, why);
+        return r;
+    }
+
+    /** A switch on one line; see {@link #line}. */
+    static SwitchRow lineSwitch(Context c, Pal p, int glyph, String title, String why, boolean on, Ui.IosSwitch.Listener l) {
+        SwitchRow s = new SwitchRow(c, p, glyph, title, null, on, l);
+        if (why != null) explain(s.row, (LinearLayout) s.row.findViewWithTag("title").getParent(), p, why);
+        return s;
+    }
+
+    /** Puts what a row does inside it, out of sight until the row is held, and away again when it is held again. */
+    static void explain(View row, LinearLayout in, Pal p, String why) {
+        Context c = row.getContext();
+        final TextView t = Ui.text(c, why, 13f, p.text2, null);
+        t.setTag("why");
+        t.setLineSpacing(0, 1.1f);
+        t.setVisibility(View.GONE);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.topMargin = lp.bottomMargin = Util.dp(c, 2);
+        in.addView(t, lp);
+        row.setOnLongClickListener(new View.OnLongClickListener() {
+            @Override
+            public boolean onLongClick(View v) {
+                boolean show = t.getVisibility() != View.VISIBLE;
+                t.setVisibility(show ? View.VISIBLE : View.GONE);
+                // large text leaves no room for both: how it stands makes way while you read
+                View state = v.findViewWithTag("sub");
+                if (state != null && state.getParent() == v && Ui.bigText(v.getContext())) state.setVisibility(show ? View.GONE : View.VISIBLE);
+                return true;
+            }
+        });
+        if (!(row.getParent() instanceof SwitchRow)) {
+            row.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                @Override
+                public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo i) {
+                    super.onInitializeAccessibilityNodeInfo(host, i);
+                    sayHold(host, i);
+                }
+            });
+        }
+    }
+
+    /** Screen readers say what holding a row that explains itself does. */
+    private static void sayHold(View row, android.view.accessibility.AccessibilityNodeInfo i) {
+        if (row.findViewWithTag("why") == null) return;
+        i.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(
+                android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK, "read what it does"));
+    }
+
+    /** Shows what a row does, for a moment when it matters. */
+    static void showWhy(View row) {
+        View t = row.findViewWithTag("why");
+        if (t != null) t.setVisibility(View.VISIBLE);
+    }
+
+    static void setWhy(View row, String s) {
+        TextView t = (TextView) row.findViewWithTag("why");
+        if (t != null) t.setText(s);
+    }
+
+    /** How a row stands now, at the end of its line; {@link #setSub} changes it. */
+    static TextView state(LinearLayout row, Pal p, String s) {
+        Context c = row.getContext();
+        TextView v = Ui.ellipsized(c, s, 14f, p.text2, null, Ui.bigText(c) ? 2 : 1);
+        v.setTag("sub");
+        TextView title = (TextView) row.findViewWithTag("title");
+        if (title != null && Ui.bigText(c)) {
+            // with large text it goes under the name when both don't fit beside each other
+            float room = c.getResources().getDisplayMetrics().widthPixels - Util.dp(c, 2 * Aurora.PAD_DP + 2 * IN_DP + 42 + 30 + 14);
+            if (title.getPaint().measureText(title.getText().toString()) + v.getPaint().measureText(s) > room) {
+                ((LinearLayout) title.getParent()).addView(v, 1, new LinearLayout.LayoutParams(-2, -2));
+                return v;
+            }
+        }
+        v.setGravity(Gravity.END);
+        v.setMaxWidth(c.getResources().getDisplayMetrics().widthPixels * 2 / 5);
+        addTrailing(row, v);
+        return v;
+    }
+
+    /** A line that opens more below it: {@link #turn} points its arrow up while it is open. */
+    static LinearLayout fold(Context c, Pal p, int glyph, String title, String value, boolean open) {
+        LinearLayout r = row(c, p, glyph, title, null, false);
+        if (value != null) state(r, p, value);
+        View v = chevron(c, p);
+        v.setTag("fold");
+        addTrailing(r, v);
+        turn(r, open);
+        return r;
+    }
+
+    /** A {@link #fold} with what it opens. The names of the open ones are kept in the given set, for when the page is built again. */
+    static LinearLayout folding(Context c, Pal p, int glyph, final String title, String value, final View inside, final java.util.Set<String> open) {
+        LinearLayout both = new LinearLayout(c);
+        both.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout r = fold(c, p, glyph, title, value, open.contains(title));
+        inside.setVisibility(open.contains(title) ? View.VISIBLE : View.GONE);
+        r.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                boolean show = inside.getVisibility() != View.VISIBLE;
+                if (show) open.add(title);
+                else open.remove(title);
+                inside.setVisibility(show ? View.VISIBLE : View.GONE);
+                turn(v, show);
+            }
+        });
+        both.addView(r, new LinearLayout.LayoutParams(-1, -2));
+        both.addView(inside, new LinearLayout.LayoutParams(-1, -2));
+        return both;
+    }
+
+    static void turn(View fold, boolean open) {
+        fold.findViewWithTag("fold").setRotation(open ? -90f : 90f);
+        fold.setStateDescription(open ? "Open" : "Closed");
+    }
+
     public static void setSub(View row, String s) {
         TextView t = (TextView) row.findViewWithTag("sub");
         if (t != null) t.setText(s);
@@ -365,6 +489,7 @@ public final class Rows {
                     i.setCheckable(true);
                     i.setChecked(sw.isChecked());
                     i.setStateDescription(sw.isChecked() ? "On" : "Off");
+                    sayHold(host, i);
                 }
             });
             addView(r, new LinearLayout.LayoutParams(-1, -2));
@@ -382,6 +507,45 @@ public final class Rows {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = Util.dp(c, 2);
         r.addView(sg, lp);
+        return r;
+    }
+
+    /**
+     * The same on one line, its name before the choices, when they fit there at their full size;
+     * with large text or a narrow screen they go under it as before.
+     */
+    static LinearLayout segLine(Context c, Pal p, String label, String why, String[] opts, int sel, Choice ch) {
+        Paint m = new Paint();
+        m.setTypeface(Fonts.jost(500));
+        m.setTextSize(Ui.spPx(c, 15f, 40f));
+        float widest = 0;
+        for (String o : opts) widest = Math.max(widest, m.measureText(o));
+        int name = Math.max(Util.dp(c, 92), Math.round(m.measureText(label)) + Util.dp(c, 12));
+        float room = c.getResources().getDisplayMetrics().widthPixels - Util.dp(c, 2 * Aurora.PAD_DP + 2 * IN_DP - 8) - name;
+        LinearLayout r;
+        if (Ui.bigText(c) || (widest + Util.dp(c, 6)) * opts.length * 0.92f > room) {
+            r = segRow(c, p, label, opts, sel, ch);
+        } else {
+            r = new LinearLayout(c);
+            r.setOrientation(LinearLayout.VERTICAL);
+            r.setPadding(Util.dp(c, IN_DP), 0, Util.dp(c, IN_DP - 8), 0);
+            LinearLayout one = new LinearLayout(c);
+            one.setGravity(Gravity.CENTER_VERTICAL);
+            one.setMinimumHeight(Util.dp(c, Aurora.ROW_DP));
+            TextView t = Ui.text(c, label, 15f, p.text, Fonts.jost(400));
+            t.setPadding(0, 0, 0, Util.dp(c, 5)); // level with the choices, which sit above their underline
+            one.addView(t, new LinearLayout.LayoutParams(name, -2));
+            Segmented sg = new Segmented(c, p, opts, sel, ch);
+            sg.name = label;
+            one.addView(sg, new LinearLayout.LayoutParams(0, -2, 1f));
+            r.addView(one, new LinearLayout.LayoutParams(-1, -2));
+        }
+        if (why != null) {
+            explain(r, r, p, why);
+            View t = r.getChildAt(r.getChildCount() - 1);
+            ((LinearLayout.LayoutParams) t.getLayoutParams()).bottomMargin = Util.dp(c, 12);
+            ((LinearLayout.LayoutParams) t.getLayoutParams()).rightMargin = Util.dp(c, 8);
+        }
         return r;
     }
 
@@ -472,9 +636,37 @@ public final class Rows {
             return widest > room && room > 0 ? full * room / widest : full;
         }
 
+        /** Holding the choices reads what the setting does, as holding its name does. */
+        private final Runnable hold = new Runnable() {
+            @Override
+            public void run() {
+                View v = Segmented.this;
+                for (int up = 0; up < 2 && v.getParent() instanceof View; up++) {
+                    v = (View) v.getParent();
+                    if (!v.isLongClickable()) continue;
+                    held = v.performLongClick();
+                    return;
+                }
+            }
+        };
+        private boolean held;
+
+        @Override
+        protected void onDetachedFromWindow() {
+            removeCallbacks(hold);
+            super.onDetachedFromWindow();
+        }
+
         @Override
         public boolean onTouchEvent(MotionEvent e) {
-            if (e.getActionMasked() == MotionEvent.ACTION_UP) {
+            int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) {
+                held = false;
+                postDelayed(hold, android.view.ViewConfiguration.getLongPressTimeout());
+            } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                removeCallbacks(hold);
+            }
+            if (a == MotionEvent.ACTION_UP && !held) {
                 int i = Util.clampi((int) (e.getX() / (getWidth() / (float) labels.length)), 0, labels.length - 1);
                 if (i != selected) {
                     select(i);

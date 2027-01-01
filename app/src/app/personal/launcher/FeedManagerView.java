@@ -53,6 +53,15 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
             }
         });
         addAction(add, 48);
+        Ui.IconButton dots = new Ui.IconButton(c, Glyphs.MORE, pal.text, 20f);
+        dots.setContentDescription("More");
+        dots.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showMore();
+            }
+        });
+        addAction(dots, 48);
         rebuild();
     }
 
@@ -115,74 +124,108 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
         final Context c = getContext();
         while (body.getChildCount() > 1) body.removeViewAt(1);
         final FeedDb db = LauncherApp.I.feedDb;
+        feedCount = feeds.size();
+        if (!built && feeds.isEmpty()) open.add("Suggestions"); // somewhere to start
+        built = true;
         java.util.Set<String> subscribed = new java.util.HashSet<String>();
         for (Feed f : feeds) subscribed.add(f.url);
 
         if (feeds.isEmpty()) {
             TextView t = Ui.text(c, "Add sites you like and read them here. Articles are fetched in the background, "
-                    + "so your feed is ready when you swipe to it.", 14.5f, pal.text2, null);
+                    + "so your feed is ready when you swipe to it. To bring a list from another reader, use the three dots.", 14.5f, pal.text2, null);
             t.setLineSpacing(0, 1.12f);
             t.setPadding(Util.dp(c, 22), Util.dp(c, 4), Util.dp(c, 22), Util.dp(c, 8));
             body.addView(t, new LinearLayout.LayoutParams(-1, -2));
         }
 
-        // import / export
-        body.addView(Rows.sectionHeader(c, pal, "Import & export"));
-        Rows.Group io = new Rows.Group(c, pal);
-        LinearLayout imp = Rows.row(c, pal, Glyphs.IMPORT, "Import OPML…", "From Capy Reader, Feedly, NetNewsWire and others", false);
-        imp.setOnClickListener(new OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                i.addCategory(Intent.CATEGORY_OPENABLE);
-                i.setType("*/*");
-                HomeActivity.I.startForResult(i, REQ_IMPORT);
-            }
-        });
-        io.add(imp);
-        LinearLayout exp = Rows.row(c, pal, Glyphs.EXPORT, "Export OPML…", "Save your subscriptions as a file", false);
-        exp.setOnClickListener(new OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (feeds.isEmpty()) {
-                    Util.toast(getContext(), "No feeds to export");
-                    return;
-                }
-                Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-                i.addCategory(Intent.CATEGORY_OPENABLE);
-                i.setType("text/x-opml");
-                i.putExtra(Intent.EXTRA_TITLE, "subscriptions.opml");
-                HomeActivity.I.startForResult(i, REQ_EXPORT);
-            }
-        });
-        io.add(exp);
-        addGroup(io);
+        if (!feeds.isEmpty()) {
+            Rows.Group g = new Rows.Group(c, pal);
+            for (final Feed f : feeds) g.add(feedRow(f));
+            addGroup(g);
+        }
 
-        // refresh settings
-        body.addView(Rows.sectionHeader(c, pal, "Updates"));
-        Rows.Group up = new Rows.Group(c, pal);
-        LinearLayout now = Rows.row(c, pal, Glyphs.REFRESH, "Refresh now", null, false);
-        now.setOnClickListener(new OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                Util.toast(getContext(), FeedSync.isRunning() ? "Already refreshing…" : "Checking feeds…");
-                final Context app = getContext().getApplicationContext();
-                FeedSync.runner.execute(new Runnable() {
+        // notifications permission
+        if (c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            for (Feed f : feeds) {
+                if (f.notify) {
+                    Rows.Group ng = new Rows.Group(c, pal);
+                    LinearLayout r = Rows.row(c, pal, Glyphs.BELL, "Allow notifications", null, false);
+                    r.setOnClickListener(new OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            HomeActivity.I.requestPerms(new String[]{Manifest.permission.POST_NOTIFICATIONS});
+                        }
+                    });
+                    ng.add(r);
+                    addGroup(ng);
+                    break;
+                }
+            }
+        }
+
+        // the rest, folded up under their names
+        Rows.Group more = new Rows.Group(c, pal);
+        if (!feeds.isEmpty() && !cats.isEmpty()) {
+            LinearLayout in = inside(c);
+            for (final String cat : cats) {
+                int n = 0;
+                for (Feed f : feeds) if (cat.equals(f.category)) n++;
+                LinearLayout r = Rows.row(c, pal, 0, cat, null, false);
+                Rows.state(r, pal, n == 1 ? "1 feed" : n + " feeds");
+                Rows.addTrailing(r, Rows.chevron(c, pal));
+                r.setOnClickListener(new OnClickListener() {
                     @Override
-                    public void run() {
-                        final int n = FeedSync.refreshAll(app, false);
-                        LauncherApp.I.main.post(new Runnable() {
-                            @Override
-                            public void run() {
-                                Util.toast(app, FeedSync.summary(n));
-                            }
-                        });
+                    public void onClick(View v) {
+                        showCategoryActions(cat);
                     }
                 });
+                in.addView(r, new LinearLayout.LayoutParams(-1, -2));
             }
-        });
-        up.add(now);
-        LinearLayout interval = Rows.row(c, pal, Glyphs.REFRESH, "Check for new articles", null, false);
+            more.add(Rows.folding(c, pal, Glyphs.LIST, "Categories", String.valueOf(cats.size()), in, open));
+        }
+        more.add(Rows.folding(c, pal, Glyphs.REFRESH, "Updates", intervalName(LauncherApp.I.prefs.feedIntervalMin()), updates(), open));
+        List<String[]> sug = new ArrayList<String[]>();
+        for (String[] s : SUGGESTED) if (!subscribed.contains(s[1])) sug.add(s);
+        if (!sug.isEmpty()) {
+            LinearLayout in = inside(c);
+            for (final String[] s : sug) {
+                LinearLayout r = Rows.row(c, pal, 0, s[0], null, false);
+                Ui.IconButton plus = new Ui.IconButton(c, Glyphs.PLUS, pal.accent, 22f);
+                plus.setClickable(false);
+                Rows.addTrailing(r, plus);
+                ((LinearLayout.LayoutParams) plus.getLayoutParams()).width = Util.dp(c, 28);
+                ((LinearLayout.LayoutParams) plus.getLayoutParams()).height = Util.dp(c, 28);
+                r.setOnClickListener(new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        addFeed(s[1], null);
+                    }
+                });
+                in.addView(r, new LinearLayout.LayoutParams(-1, -2));
+            }
+            more.add(Rows.folding(c, pal, Glyphs.PLUS, "Suggestions", null, in, open));
+        }
+        addGroup(more);
+    }
+
+    /** The open folds, kept as the page is built again. */
+    private final java.util.Set<String> open = new java.util.HashSet<String>();
+    private boolean built;
+    private int feedCount;
+
+    private static LinearLayout inside(Context c) {
+        LinearLayout in = new LinearLayout(c);
+        in.setOrientation(LinearLayout.VERTICAL);
+        in.setPadding(0, 0, 0, Util.dp(c, 8));
+        return in;
+    }
+
+    /** How often feeds are checked, and what is kept and shown. */
+    private LinearLayout updates() {
+        final Context c = getContext();
+        final FeedDb db = LauncherApp.I.feedDb;
+        LinearLayout in = inside(c);
+        LinearLayout interval = Rows.line(c, pal, 0, "Check for new articles", "In the background. Android may delay it to save battery.", false);
         final TextView val = Rows.value(c, pal, intervalName(LauncherApp.I.prefs.feedIntervalMin()));
         Rows.addTrailing(interval, val);
         Rows.addTrailing(interval, Rows.chevron(c, pal));
@@ -192,8 +235,8 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
                 showIntervals();
             }
         });
-        up.add(interval);
-        Rows.SwitchRow img = new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Show images", null,
+        in.addView(interval);
+        Rows.SwitchRow img = Rows.lineSwitch(c, pal, 0, "Show images", null,
                 LauncherApp.I.prefs.feedImages(), new Ui.IosSwitch.Listener() {
                     @Override
                     public void onChanged(boolean on) {
@@ -201,8 +244,8 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
                         db.changed();
                     }
                 });
-        up.add(img);
-        LinearLayout keep = Rows.row(c, pal, Glyphs.PAGE, "Keep articles for", null, false);
+        in.addView(img);
+        LinearLayout keep = Rows.line(c, pal, 0, "Keep articles for", "Saved articles are never removed.", false);
         final TextView keepVal = Rows.value(c, pal, keepName(LauncherApp.I.prefs.feedRetentionDays()));
         Rows.addTrailing(keep, keepVal);
         Rows.addTrailing(keep, Rows.chevron(c, pal));
@@ -212,15 +255,15 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
                 showRetention();
             }
         });
-        up.add(keep);
-        up.add(new Rows.SwitchRow(c, pal, Glyphs.CHECKALL, "Mark read as you scroll", "Articles you scroll past count as read",
+        in.addView(keep);
+        in.addView(Rows.lineSwitch(c, pal, 0, "Mark read as you scroll", "Articles you scroll past count as read.",
                 LauncherApp.I.prefs.getBool("feed_scroll_read", false), new Ui.IosSwitch.Listener() {
                     @Override
                     public void onChanged(boolean on) {
                         LauncherApp.I.prefs.putBool("feed_scroll_read", on);
                     }
                 }));
-        LinearLayout mute = Rows.row(c, pal, Glyphs.EYEOFF, "Muted words", null, false);
+        LinearLayout mute = Rows.line(c, pal, 0, "Muted words", "Articles containing one are hidden and never notify.", false);
         List<String> mw = FeedDb.mutedWords();
         Rows.addTrailing(mute, Rows.value(c, pal, mw.isEmpty() ? "None" : String.valueOf(mw.size())));
         Rows.addTrailing(mute, Rows.chevron(c, pal));
@@ -238,83 +281,56 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
                         }).show();
             }
         });
-        up.add(mute);
-        addGroup(up);
-        addFooter("Feeds refresh in the background at this interval. Android may delay "
-                + "background work to save battery. Saved articles are never removed. Articles containing a muted word are hidden and never notify.");
+        in.addView(mute);
+        return in;
+    }
 
-        if (!feeds.isEmpty()) {
-            body.addView(Rows.sectionHeader(c, pal, feeds.size() == 1 ? "1 subscription" : feeds.size() + " subscriptions"));
-            Rows.Group g = new Rows.Group(c, pal);
-            for (final Feed f : feeds) g.add(feedRow(f));
-            addGroup(g);
-
-            // categories come from the background load
-            if (!cats.isEmpty()) {
-                body.addView(Rows.sectionHeader(c, pal, "Categories"));
-                Rows.Group cg = new Rows.Group(c, pal);
-                for (final String cat : cats) {
-                    int n = 0;
-                    for (Feed f : feeds) if (cat.equals(f.category)) n++;
-                    LinearLayout r = Rows.row(c, pal, Glyphs.LIST, cat, n == 1 ? "1 feed" : n + " feeds", false);
-                    Rows.addTrailing(r, Rows.chevron(c, pal));
-                    r.setOnClickListener(new OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            showCategoryActions(cat);
-                        }
-                    });
-                    cg.add(r);
-                }
-                addGroup(cg);
-                addFooter("Deleting a category keeps its feeds; they just become uncategorised.");
-            }
-        }
-
-        // notifications permission
-        if (c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            for (Feed f : feeds) {
-                if (f.notify) {
-                    Rows.Group ng = new Rows.Group(c, pal);
-                    LinearLayout r = Rows.row(c, pal, Glyphs.BELL, "Allow notifications", "Needed to alert you about new articles", false);
-                    r.setOnClickListener(new OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            HomeActivity.I.requestPerms(new String[]{Manifest.permission.POST_NOTIFICATIONS});
-                        }
-                    });
-                    ng.add(r);
-                    body.addView(Rows.pad(c, 14));
-                    addGroup(ng);
-                    break;
-                }
-            }
-        }
-
-
-        // suggestions
-        List<String[]> sug = new ArrayList<String[]>();
-        for (String[] s : SUGGESTED) if (!subscribed.contains(s[1])) sug.add(s);
-        if (!sug.isEmpty()) {
-            body.addView(Rows.sectionHeader(c, pal, "Suggestions"));
-            Rows.Group sg = new Rows.Group(c, pal);
-            for (final String[] s : sug) {
-                LinearLayout r = Rows.row(c, pal, Glyphs.RSS, s[0], Util.host(s[1]), false);
-                Ui.IconButton plus = new Ui.IconButton(c, Glyphs.PLUS, pal.accent, 22f);
-                plus.setClickable(false);
-                Rows.addTrailing(r, plus);
-                ((LinearLayout.LayoutParams) plus.getLayoutParams()).width = Util.dp(c, 28);
-                ((LinearLayout.LayoutParams) plus.getLayoutParams()).height = Util.dp(c, 28);
-                r.setOnClickListener(new OnClickListener() {
+    /** What is seldom needed: the whole list in and out, and a check right now. */
+    private void showMore() {
+        Sheet s = new Sheet(getContext(), null);
+        s.row(Glyphs.REFRESH, "Refresh now", null, false, new Runnable() {
+            @Override
+            public void run() {
+                Util.toast(getContext(), FeedSync.isRunning() ? "Already refreshing…" : "Checking feeds…");
+                final Context app = getContext().getApplicationContext();
+                FeedSync.runner.execute(new Runnable() {
                     @Override
-                    public void onClick(View v) {
-                        addFeed(s[1], null);
+                    public void run() {
+                        final int n = FeedSync.refreshAll(app, false);
+                        LauncherApp.I.main.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                Util.toast(app, FeedSync.summary(n));
+                            }
+                        });
                     }
                 });
-                sg.add(r);
             }
-            addGroup(sg);
-        }
+        });
+        s.row(Glyphs.IMPORT, "Import OPML…", "From Capy Reader, Feedly, NetNewsWire and others", false, new Runnable() {
+            @Override
+            public void run() {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("*/*");
+                HomeActivity.I.startForResult(i, REQ_IMPORT);
+            }
+        });
+        s.row(Glyphs.EXPORT, "Export OPML…", null, false, new Runnable() {
+            @Override
+            public void run() {
+                if (feedCount == 0) {
+                    Util.toast(getContext(), "No feeds to export");
+                    return;
+                }
+                Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("text/x-opml");
+                i.putExtra(Intent.EXTRA_TITLE, "subscriptions.opml");
+                HomeActivity.I.startForResult(i, REQ_EXPORT);
+            }
+        });
+        s.show();
     }
 
     private static String intervalName(int min) {
@@ -433,17 +449,15 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
 
     private View feedRow(final Feed f) {
         final Context c = getContext();
-        StringBuilder sub = new StringBuilder();
-        if (f.error != null && f.error.length() > 0) sub.append("Couldn’t refresh: ").append(f.error);
-        else {
-            sub.append(f.unread > 0 ? f.unread + " unread" : "Up to date");
-            if (f.muted) sub.append("  ·  Muted in All");
-            if (f.category != null && f.category.length() > 0) sub.append("  ·  ").append(f.category);
-        }
-        LinearLayout r = Rows.row(c, pal, Glyphs.RSS, f.displayTitle(), sub.toString(), false);
+        LinearLayout r;
         if (f.error != null && f.error.length() > 0) {
-            TextView st = (TextView) r.findViewWithTag("sub");
-            if (st != null) st.setTextColor(pal.danger);
+            r = Rows.row(c, pal, Glyphs.RSS, f.displayTitle(), "Couldn’t refresh: " + f.error, false);
+            ((TextView) r.findViewWithTag("sub")).setTextColor(pal.danger);
+        } else {
+            String why = (f.unread > 0 ? f.unread + " unread" : "Up to date") + (f.muted ? "  ·  Muted in All" : "")
+                    + (f.category != null && f.category.length() > 0 ? "  ·  " + f.category : "");
+            r = Rows.line(c, pal, f.muted ? Glyphs.EYEOFF : Glyphs.RSS, f.displayTitle(), why, false);
+            if (f.unread > 0) Rows.state(r, pal, String.valueOf(f.unread));
         }
         final Ui.IconButton bell = new Ui.IconButton(c, Glyphs.BELL, f.notify ? pal.accent : pal.text3, 22f);
         bell.set(Glyphs.BELL, f.notify);
@@ -478,7 +492,7 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
         showFeed(getContext(), f);
     }
 
-    /** One feed's settings; also opened from its chip on the feed page. */
+    /** One feed's settings; also opened from the feed page's list. */
     static void showFeed(final Context c, final Feed f) {
         final Pal pal = HomeActivity.I.panePal;
         final FeedDb db = LauncherApp.I.feedDb;
@@ -494,7 +508,7 @@ public class FeedManagerView extends ListPane implements FeedDb.Listener {
                     }
                 });
         s.body.addView(sw, new LinearLayout.LayoutParams(-1, -2));
-        Rows.SwitchRow showAll = new Rows.SwitchRow(c, pal, Glyphs.EYE, "Show in All", "Off mutes it: its articles stay under its own chip", !f.muted,
+        Rows.SwitchRow showAll = new Rows.SwitchRow(c, pal, Glyphs.EYE, "Show in All", "Off mutes it: you can still pick it in the feed’s list", !f.muted,
                 new Ui.IosSwitch.Listener() {
                     @Override
                     public void onChanged(boolean on) {

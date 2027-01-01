@@ -559,5 +559,10 @@ public class PinChecks {
         assertNotNull(says(d, "Remove from Home"));
         assertNull("not the app's own actions", says(d, "Uninstall"));
         Shots.save(Shots.shot(d, 1233, 2673), "pin-iconmenu");
+        ((View) says(d, "More").getParent()).performClick();
+        Shots.settle(800);
+        assertNotNull(says(d, "App Info"));
+        assertNull("not under More either", says(d, "Uninstall"));
+        assertNull(says(d, "Hide App"));
     }
 }

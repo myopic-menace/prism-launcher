@@ -199,11 +199,16 @@ final class TimerCard extends View implements PrismTimer.Listener {
         }
         final EditText own = Prompts.field(c, pal, "Another length: 25, 90s or 1h 30m", "");
         LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(-1, Util.dp(c, 48));
-        ol.setMargins(pad, Util.dp(c, 14), pad, 0);
-        s.body.addView(own, ol);
+        ol.setMargins(pad, Util.dp(c, 4), pad, 0);
+        final LinearLayout in = new LinearLayout(c); // folded up until wanted
+        in.setOrientation(LinearLayout.VERTICAL);
+        in.addView(own, ol);
         LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(-1, Util.dp(c, 48));
         nl.setMargins(pad, Util.dp(c, 10), pad, Util.dp(c, 14));
-        s.body.addView(name, nl);
+        in.addView(name, nl);
+        LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-1, -2);
+        fl.topMargin = Util.dp(c, 8);
+        s.body.addView(Rows.folding(c, pal, 0, "Another length, or a name", null, in, new java.util.HashSet<String>()), fl);
         if (!PrismTimer.canRing(c)) {
             TextView w = Ui.text(c, "Notifications are off for Prism, so the timer can’t ring yet. Prism asks when you start it.", 13.5f, Aurora.LOW, Fonts.jost(400));
             w.setPadding(pad, 0, pad, Util.dp(c, 12));
@@ -225,7 +230,7 @@ final class TimerCard extends View implements PrismTimer.Listener {
         });
         LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-1, Util.dp(c, Aurora.BTN_DP));
         gl.setMargins(pad, 0, pad, Util.dp(c, 8));
-        s.body.addView(go, gl);
+        in.addView(go, gl);
         int st = PrismTimer.state();
         if (st == PrismTimer.RUNNING || st == PrismTimer.PAUSED) {
             s.row(Glyphs.CLOSE, "Cancel Timer", MusicCard.clock(PrismTimer.left() + 999) + " left", true, new Runnable() {

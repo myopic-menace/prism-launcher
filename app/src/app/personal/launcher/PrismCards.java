@@ -551,8 +551,6 @@ final class PrismCards {
         private final TextView count;
         private int gen;
         private int fit = 2;
-        /** Too low for a whole headline: it goes without its source and age. */
-        private boolean tight;
         /** Picker preview: fictional headlines, never the feed database. */
         boolean sample;
 
@@ -586,15 +584,13 @@ final class PrismCards {
         protected void onSizeChanged(int w, int h, int ow, int oh) {
             super.onSizeChanged(w, h, ow, oh);
             Context c = getContext();
-            // larger text makes the heading (12sp) and each headline (14.5sp over 11sp) taller; only whole ones show
+            // larger text makes the heading (12sp) and each headline (14.5sp) taller; only whole ones show
             float head = Util.dpf(c, 24f) + 1.45f * (Ui.spPx(c, 12f, 99f) - Util.dpf(c, 12f));
-            float row = Util.dpf(c, 46f) + 1.45f * (Ui.spPx(c, 14.5f, 99f) + Ui.spPx(c, 11f, 99f) - Util.dpf(c, 25.5f));
+            float row = Util.dpf(c, 28f) + 1.45f * (Ui.spPx(c, 14.5f, 99f) - Util.dpf(c, 14.5f));
             float room = h - getPaddingTop() - getPaddingBottom() - head;
-            int n = Math.max(1, (int) (room / row));
-            boolean t = room < row;
-            if (n != fit || t != tight) {
+            int n = Math.max(1, (int) ((room + Util.dpf(c, 6f)) / row)); // the last one needs no gap under it
+            if (n != fit) {
                 fit = n;
-                tight = t;
                 load();
             }
         }
@@ -636,7 +632,8 @@ final class PrismCards {
                 long now = System.currentTimeMillis();
                 String[][] demo = {{"Trail crews reopen the north ridge loop", "Outdoors Weekly", "45"},
                         {"A quieter way to plan the week ahead", "Field Notes", "120"},
-                        {"Night sky guide: what to look for in January", "Stargazer", "300"}};
+                        {"Night sky guide: what to look for in January", "Stargazer", "300"},
+                        {"Bread that waits for you overnight", "Field Kitchen", "420"}};
                 final List<Article> list = new ArrayList<Article>();
                 for (int i = 0; i < demo.length; i++) {
                     Article a = new Article();
@@ -678,7 +675,7 @@ final class PrismCards {
 
         private void show(List<Article> un, int total, int n, boolean any) {
             Context c = getContext();
-            StringBuilder sig = new StringBuilder().append(total).append(any).append(n).append(tight);
+            StringBuilder sig = new StringBuilder().append(total).append(any).append(n);
             for (int i = 0; i < Math.min(n, un.size()); i++) {
                 Article a = un.get(i);
                 sig.append('|').append(a.id).append(a.title).append(a.feedTitle).append(Util.relativeTime(a.published));
@@ -705,10 +702,7 @@ final class PrismCards {
                 TextView title = Ui.ellipsized(c, a.title == null ? "(untitled)" : a.title, 14.5f, Aurora.TEXT, Fonts.jost(400), 1);
                 r.addView(title);
                 String src = (a.feedTitle == null ? "" : a.feedTitle) + "  ·  " + Util.relativeTime(a.published);
-                TextView meta = Ui.ellipsized(c, src, 11f, Aurora.SUB, null, 1);
-                LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(-2, -2);
-                ml.topMargin = Util.dp(c, 2);
-                if (!tight) r.addView(meta, ml);
+                r.setContentDescription(title.getText() + ", " + src);
                 r.setOnClickListener(new OnClickListener() {
                     @Override
                     public void onClick(View v) {

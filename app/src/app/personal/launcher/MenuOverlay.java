@@ -22,6 +22,14 @@ public class MenuOverlay extends FrameLayout {
         public final boolean plain; // no trailing glyph (e.g. shortcut rows)
         /** A quieter second line (null: none). */
         String sub;
+        /** One of the less used ones: they wait together under More at the end of the menu. */
+        boolean rest;
+
+        Entry rest() {
+            rest = true;
+            return this;
+        }
+
         /** A second thing the row can do, from a glyph at its end (null: none), and what it says to a screen reader. */
         Runnable aside;
         String asideSays;

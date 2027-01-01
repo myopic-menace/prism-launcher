@@ -676,6 +676,78 @@ public class Shots {
     }
     static void open_dragfolder(HomeActivity a) { drag(a, false); }
     static void open_dragremove(HomeActivity a) { drag(a, true); }
+    static void moreFeeds() {
+        FeedDb db = LauncherApp.I.feedDb;
+        String[][] f = {{"Trail Notes", "Outdoors"}, {"Field Kitchen", "Cooking"}, {"Night Sky Weekly", "Science"}, {"Small Web", "Tech"}};
+        String[] t = {"The ridge loop opens again on Saturday", "Bread that waits for you", "Three planets in one evening", "A site that fits on a floppy"};
+        for (int i = 0; i < f.length; i++) {
+            long id = db.addFeed("https://example.net/q" + i, f[i][0], "https://example.net", f[i][1], null);
+            java.util.List<Article> l = new java.util.ArrayList<Article>();
+            Article a = new Article();
+            a.guid = "q" + i; a.link = "https://example.net/a" + i; a.title = t[i]; a.summary = "A short summary of the story for the card.";
+            a.content = "<p>" + a.summary + "</p>"; a.author = "Sam Lee"; a.published = System.currentTimeMillis() - (i + 20) * 3600_000L;
+            l.add(a);
+            db.insertArticles(id, l);
+        }
+    }
+    static void open_feedmany(HomeActivity a) { moreFeeds(); a.surface.showFeed(); }
+    static void open_feedmanmany(HomeActivity a) { moreFeeds(); a.openFeedManager(); }
+    static void open_homefeeds(HomeActivity a) { moreFeeds(); open_homefull(a); }
+    static void open_searchno(HomeActivity a) { a.surface.openSearchWith("no"); }
+    static void open_searchca(HomeActivity a) { a.surface.openSearchWith("ca"); }
+    static void open_hiddenmany(HomeActivity a) {
+        java.util.Set<String> h = new java.util.HashSet<String>();
+        for (int i = 3; i < 9; i++) h.add(LauncherApp.I.apps.all().get(i).key());
+        LauncherApp.I.prefs.setHidden(h);
+        a.pushPane(new HiddenAppsPane(a));
+    }
+    // what is folded up, opened
+    private static void presses(final HomeActivity a, final boolean hold, final String... names) {
+        later(a, new Runnable() { public void run() {
+            settle(400); // what is read first
+            press(a, hold, names);
+        } });
+    }
+    private static void press(HomeActivity a, boolean hold, String... names) {
+        View in = a.topPane() == null ? a.getWindow().getDecorView() : a.topPane();
+        for (String n : names) {
+            View v = null;
+            for (View x : views(in)) if (x instanceof android.widget.TextView && n.contentEquals(((android.widget.TextView) x).getText())) { v = x; break; }
+            while (v != null && !(hold ? v.isLongClickable() : v.hasOnClickListeners())) v = v.getParent() instanceof View ? (View) v.getParent() : null;
+            if (v == null) throw new AssertionError("nothing says " + n);
+            if (hold) v.performLongClick();
+            else v.performClick();
+        }
+    }
+    static void open_appmenumore(final HomeActivity a) {
+        fillHome(a);
+        // in one go: leaving Home closes a menu, so a press that comes later may find it gone
+        later(a, new Runnable() { public void run() {
+            HomeItem f = first(a, HomeItem.APP);
+            a.surface.onItemLongPress(a.surface.viewOf(f), f);
+            press(a, false, "More");
+        } });
+    }
+    static void open_feedpick(final HomeActivity a) {
+        open_feedmany(a);
+        later(a, new Runnable() { public void run() {
+            settle(400);
+            // it is named after what is chosen now, so it is found by what it does
+            for (View v : views(a.surface.feedPage)) if (v.getContentDescription() != null && v.getContentDescription().toString().endsWith("Choose a category or a site")) { v.performClick(); return; }
+            throw new AssertionError("no row chooses what the feed shows");
+        } });
+    }
+    static void open_feedfolds(HomeActivity a) { open_feedmanmany(a); presses(a, false, "Categories", "Updates", "Suggestions"); }
+    static void open_coloursfolds(HomeActivity a) { open_colours(a); presses(a, false, "Colours", "Gradient", "Shine", "Dock"); }
+    static void open_widgetspicture(HomeActivity a) { open_widgets(a); presses(a, false, "Smart Stack", "Cut Glass Clock"); }
+    static void open_timerown(HomeActivity a) { open_timerset(a); presses(a, false, "Another length, or a name"); }
+    static void open_homewhy(HomeActivity a) { open_homeset(a); presses(a, true, "Tilt-reactive glass", "Icon depth", "Columns", "Rows", "Double-tap Home"); }
+    static void open_drawerwhy(HomeActivity a) { open_drawerset(a); presses(a, true, "Categories", "Hidden apps", "Private space"); }
+    static void open_searchwhy(HomeActivity a) { open_searchset(a); presses(a, true, "Likely apps", "Web suggestions", "Contacts", "Folders to search"); }
+    static void open_notewhy(HomeActivity a) { open_noteset(a); presses(a, true, "New lines go to", "Add Quick Settings tiles"); }
+    static void open_motionwhy(HomeActivity a) { open_motion(a); presses(a, true, "Settle-in", "Glyph lift"); }
+    static void open_generalwhy(HomeActivity a) { open_general(a); presses(a, true, "Back up…", "Weekly backup", "Restore…", "Error log"); end(a); }
+    static void open_badgeswhy(HomeActivity a) throws Exception { open_badges(a); presses(a, true, "Colour", "Hold to see what’s waiting"); }
     static void open_homemenu(final HomeActivity a) throws Exception { fillHome(a); call(a.surface, "showHomeMenu"); }
     static void open_stackedit(HomeActivity a) { fillHome(a); a.pushPane(new StackEditor(a, a.surface, first(a, HomeItem.STACK))); }
     static void open_noteedit(HomeActivity a) { fillHome(a); PrismCards.edit(a, Notes.MAIN); }
@@ -907,7 +979,7 @@ public class Shots {
         all(v, View.class, out);
         return out;
     }
-    static void open_timerset(HomeActivity a) { TimerCard.set(a); }
+    static void open_timerset(HomeActivity a) { fillHome(a); Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS); TimerCard.set(a); }
 
     static void open_lockclock(HomeActivity a) { SettingsView.lockClock(a); }
     static void open_wallpapers(HomeActivity a) { WallpaperSheet.show(a); }

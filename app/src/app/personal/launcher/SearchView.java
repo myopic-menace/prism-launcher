@@ -236,7 +236,7 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
     }
 
     /** Like fillFew, but builds rows from data and only builds the hidden ones if "See all" is tapped. */
-    private <T> void fillFewData(final LinearLayout sec, final String title, final List<T> data, final Maker<T> maker, boolean late) {
+    private <T> void fillFewData(final LinearLayout sec, final List<T> data, final Maker<T> maker, boolean late) {
         List<View> rows = new ArrayList<View>();
         boolean more = data.size() > FEW + 1;
         int n = more ? FEW : data.size();
@@ -247,12 +247,12 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
                 public void run() {
                     List<View> all = new ArrayList<View>();
                     for (T t : data) all.add(maker.make(t));
-                    fill(sec, title, all);
+                    fill(sec, all);
                 }
             }));
         }
-        if (late) fillLate(sec, title, rows);
-        else fill(sec, title, rows);
+        if (late) fillLate(sec, rows);
+        else fill(sec, rows);
     }
 
     public void onOpened() {
@@ -327,21 +327,21 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
     }
 
     /** Shows the first few rows, with a "See all" row that expands the section in place. */
-    private void fillFew(final LinearLayout sec, final String title, final List<View> rows, boolean late) {
+    private void fillFew(final LinearLayout sec, final List<View> rows, boolean late) {
         if (rows.size() <= FEW + 1) {
-            if (late) fillLate(sec, title, rows);
-            else fill(sec, title, rows);
+            if (late) fillLate(sec, rows);
+            else fill(sec, rows);
             return;
         }
         List<View> few = new ArrayList<View>(rows.subList(0, FEW));
         few.add(seeAll(rows.size(), new Runnable() {
             @Override
             public void run() {
-                fill(sec, title, rows);
+                fill(sec, rows);
             }
         }));
-        if (late) fillLate(sec, title, few);
-        else fill(sec, title, few);
+        if (late) fillLate(sec, few);
+        else fill(sec, few);
     }
 
     private View seeAll(int n, final Runnable expand) {
@@ -371,31 +371,31 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
     }
 
     /** Fills a section that arrives after the rest, fading it in rather than popping it in. */
-    private void fillLate(LinearLayout sec, String title, List<View> rows) {
+    private void fillLate(LinearLayout sec, List<View> rows) {
         boolean was = sec.getChildCount() > 0;
-        fill(sec, title, rows);
+        fill(sec, rows);
         if (!was && sec.getChildCount() > 0) {
             sec.setAlpha(0f);
             sec.animate().alpha(1f).setDuration(180).start();
         }
     }
 
-    private void fill(LinearLayout sec, String title, List<View> rows) {
-        Context c = getContext();
+    /** One plain list: no headings and no boxes. Where a row comes from is said at its end (see {@link #endRow}). */
+    private void fill(LinearLayout sec, List<View> rows) {
         sec.removeAllViews();
-        if (rows.isEmpty()) return;
-        if (title != null) sec.addView(Rows.sectionHeader(c, pal, title));
-        else sec.addView(Rows.pad(c, 8));
-        Rows.Group g = new Rows.Group(c, pal);
-        for (View r : rows) g.add(r);
-        sec.addView(g, cardLp());
+        for (View r : rows) {
+            // "See all" puts the first few rows on the longer list, taken off the short one
+            if (r.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) r.getParent()).removeView(r);
+            sec.addView(r, new LinearLayout.LayoutParams(-1, -2));
+        }
     }
 
-    /** A results card: the usual side gutters, but closer to the next section than in Settings. */
-    private LinearLayout.LayoutParams cardLp() {
-        LinearLayout.LayoutParams lp = Rows.groupLp(getContext(), pal);
-        lp.bottomMargin = Util.dp(getContext(), 14);
-        return lp;
+    /** A result with where it comes from, or how big or old it is, at the end of its line. */
+    private View endRow(int glyph, String title, String sub, String end, Runnable action) {
+        LinearLayout r = (LinearLayout) resultRow(glyph, title, sub, action);
+        if (sub == null) r.setMinimumHeight(Util.dp(getContext(), 52));
+        if (end != null) Rows.state(r, pal, end).setTag("end");
+        return r;
     }
 
     private View resultRow(int glyph, String title, String sub, final Runnable action) {
@@ -445,17 +445,16 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
         List<AppEntry> likely = LikelyApps.now(4, LikelyApps.inReach(surface));
         if (!likely.isEmpty()) {
             LinearLayout sec = newSection();
-            sec.addView(Rows.sectionHeader(c, pal, "Likely now"));
             LinearLayout card = appCard();
             Ui.FlowGrid grid = appGrid();
             for (AppEntry e : likely) grid.addView(appIcon(e));
             card.addView(grid, new LinearLayout.LayoutParams(-1, -2));
-            sec.addView(card, cardLp());
+            sec.addView(card, Rows.groupLp(c));
         }
         if (left.length() > 0 && android.os.SystemClock.elapsedRealtime() - leftAt < 30 * 60000L) {
             final String was = left;
             List<View> one = new ArrayList<View>();
-            one.add(resultRowNoClose(Glyphs.SEARCH, "Carry on: " + was, "What you were typing", new Runnable() {
+            one.add(resultRowNoClose(Glyphs.SEARCH, "Carry on: " + was, null, null, new Runnable() {
                 @Override
                 public void run() {
                     field.setText(was);
@@ -463,37 +462,20 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
                     onOpened();
                 }
             }));
-            fill(newSection(), null, one);
+            fill(newSection(), one);
         }
         View clip = clipboardRow();
         if (clip != null) {
             List<View> one = new ArrayList<View>();
             one.add(clip);
-            fill(newSection(), null, one);
+            fill(newSection(), one);
         }
         List<String> rec = recents();
         if (!rec.isEmpty()) {
-            LinearLayout sec = newSection();
-            LinearLayout head = new LinearLayout(c);
-            head.setOrientation(LinearLayout.HORIZONTAL);
-            head.setGravity(Gravity.BOTTOM);
-            View h = Rows.sectionHeader(c, pal, "Recent");
-            head.addView(h, new LinearLayout.LayoutParams(0, -2, 1f));
-            TextView clear = Ui.text(c, "Clear", 14f, pal.accent, Ui.medium());
-            clear.setContentDescription("Clear recent searches");
-            clear.setPadding(Util.dp(c, 14), Util.dp(c, 8), Util.dp(c, Aurora.PAD_DP), Util.dp(c, 12));
-            clear.setOnClickListener(new OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    p.putString("recent_q", "");
-                    run("");
-                }
-            });
-            head.addView(clear);
-            sec.addView(head);
-            Rows.Group g = new Rows.Group(c, pal);
+            List<View> rows = new ArrayList<View>();
             for (final String q : rec) {
-                LinearLayout row = Rows.row(c, pal, Glyphs.SEARCH, q, null, false);
+                View row = resultRowNoClose(Glyphs.CLOCK, q, null, null, null);
+                row.setMinimumHeight(Util.dp(c, 52));
                 row.setOnClickListener(new OnClickListener() {
                     @Override
                     public void onClick(View v) {
@@ -501,13 +483,25 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
                         field.setSelection(q.length());
                     }
                 });
-                g.add(row);
+                rows.add(row);
             }
-            sec.addView(g, cardLp());
+            LinearLayout clear = Rows.row(c, pal, 0, "Clear recent", null, false);
+            ((TextView) clear.findViewWithTag("title")).setTextColor(pal.accent);
+            clear.setMinimumHeight(Util.dp(c, 52));
+            clear.setContentDescription("Clear recent searches");
+            clear.setOnClickListener(new OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    p.putString("recent_q", "");
+                    run("");
+                }
+            });
+            rows.add(clear);
+            fill(newSection(), rows);
         }
         List<View> needs = new ArrayList<View>();
         if (p.searchContacts() && !has(Manifest.permission.READ_CONTACTS)) {
-            needs.add(resultRowNoClose(Glyphs.PERSON, "Search contacts", "Allow access to your contacts", new Runnable() {
+            needs.add(resultRowNoClose(Glyphs.PERSON, "Search contacts", null, "Allow", new Runnable() {
                 @Override
                 public void run() {
                     act.requestPerms(new String[]{Manifest.permission.READ_CONTACTS});
@@ -515,7 +509,7 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
             }));
         }
         if (p.searchMessages() && !has(Manifest.permission.READ_SMS)) {
-            needs.add(resultRowNoClose(Glyphs.MESSAGE, "Search messages", "Allow access to text messages", new Runnable() {
+            needs.add(resultRowNoClose(Glyphs.MESSAGE, "Search messages", null, "Allow", new Runnable() {
                 @Override
                 public void run() {
                     act.requestPerms(new String[]{Manifest.permission.READ_SMS});
@@ -523,7 +517,7 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
             }));
         }
         if (p.searchFiles() && FileIndex.roots().isEmpty()) {
-            needs.add(resultRowNoClose(Glyphs.FOLDER, "Search files", "Choose folders to include", new Runnable() {
+            needs.add(resultRowNoClose(Glyphs.FOLDER, "Search files", null, "Choose folders", new Runnable() {
                 @Override
                 public void run() {
                     act.pickFolder();
@@ -532,12 +526,8 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
         }
         if (!needs.isEmpty()) {
             LinearLayout sec = newSection();
-            fill(sec, "Get more from search", needs);
+            fill(sec, needs);
         }
-        TextView foot = Ui.text(c, "Web results use " + SearchEngines.displayName(SearchEngines.current())
-                + ". Change this in Launcher Settings.", 13f, pal.text3, null);
-        foot.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 6), Util.dp(c, Aurora.PAD_DP), 0);
-        results.addView(foot);
         topHit = null;
     }
 
@@ -553,8 +543,8 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
         if (d == null || !d.hasMimeType("text/*")) return null;
         long age = System.currentTimeMillis() - d.getTimestamp();
         if (age < 0 || age > 10 * 60 * 1000L) return null;
-        String when = age < 60000 ? "just now" : (age / 60000) + " min ago";
-        return resultRowNoClose(Glyphs.COPY, "Use what you copied", "Copied " + when + " · opens a link, dials a number or searches it",
+        String when = age < 60000 ? "Just now" : (age / 60000) + " min ago";
+        return resultRowNoClose(Glyphs.COPY, "Use what you copied", null, when,
                 new Runnable() {
                     @Override
                     public void run() {
@@ -592,8 +582,8 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
                 });
     }
 
-    private View resultRowNoClose(int glyph, String title, String sub, final Runnable action) {
-        LinearLayout r = Rows.row(getContext(), pal, glyph, title, sub, false);
+    private View resultRowNoClose(int glyph, String title, String sub, String end, final Runnable action) {
+        LinearLayout r = (LinearLayout) endRow(glyph, title, sub, end, null);
         r.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -684,7 +674,7 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
         }
         final String calc = cmdCalc ? null : Calc.eval(q);
         if (calc != null) {
-            top.add(resultRow(Glyphs.COPY, "= " + calc, "Tap to copy", new Runnable() {
+            top.add(endRow(Glyphs.COPY, "= " + calc, null, "Copy", new Runnable() {
                 @Override
                 public void run() {
                     act.copy(calc);
@@ -699,7 +689,7 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
         }
         final String conv = calc == null && !cmdCalc && !cmdConv ? Units.convert(q) : null;
         if (conv != null) {
-            top.add(resultRow(Glyphs.COPY, "= " + conv, "Tap to copy", new Runnable() {
+            top.add(endRow(Glyphs.COPY, "= " + conv, null, "Copy", new Runnable() {
                 @Override
                 public void run() {
                     act.copy(conv);
@@ -723,7 +713,7 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
             top.add(resultRow(Glyphs.OPEN, "Open " + Util.host(url), url, open));
             if (topHit == null) topHit = open;
         }
-        fill(secTop, null, top);
+        fill(secTop, top);
 
         // apps
         LinearLayout secApps = newSection();
@@ -747,7 +737,6 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
         }
         if (!starts.isEmpty()) {
             final List<AppEntry> hits = starts.size() > 8 ? new ArrayList<AppEntry>(starts.subList(0, 8)) : starts;
-            secApps.addView(Rows.sectionHeader(c, pal, "Apps"));
             final LinearLayout card = appCard();
             final Ui.FlowGrid grid = appGrid();
             final List<AppEntry> allHits = starts;
@@ -766,7 +755,7 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
                 });
                 card.addView(more, new LinearLayout.LayoutParams(-1, -2));
             }
-            secApps.addView(card, cardLp());
+            secApps.addView(card, Rows.groupLp(c));
             if (topHit == null && !found.unsure) {
                 final AppEntry first = hits.get(0);
                 topHit = new Runnable() {
@@ -786,14 +775,14 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
         LinearLayout secSettings = newSection();
         List<View> srows = new ArrayList<View>();
         for (final SettingsIndex.Entry e : SettingsIndex.match(ql)) {
-            srows.add(resultRow(e.glyph, e.title, e.own ? "Launcher" : "Settings", new Runnable() {
+            srows.add(endRow(e.glyph, e.title, null, e.own ? "Launcher" : "Settings", new Runnable() {
                 @Override
                 public void run() {
                     openSetting(e);
                 }
             }));
         }
-        fillFew(secSettings, "Settings", srows, false);
+        fillFew(secSettings, srows, false);
         final SettingsIndex.Entry named = topHit != null ? null : SettingsIndex.named(q) != null ? SettingsIndex.named(q) : SettingsIndex.known(q);
         if (named != null) {
             // Enter opens the setting you named, by its title or a word for it, before the web
@@ -822,11 +811,11 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
             }
             final java.util.Map<String, String> appNames = new java.util.HashMap<String, String>();
             for (AppEntry ae : LauncherApp.I.apps.all()) if (!appNames.containsKey(ae.pkg)) appNames.put(ae.pkg, ae.label);
-            fillFewData(secShortcuts, "Shortcuts", hits, new Maker<android.content.pm.ShortcutInfo>() {
+            fillFewData(secShortcuts, hits, new Maker<android.content.pm.ShortcutInfo>() {
                 @Override
                 public View make(final android.content.pm.ShortcutInfo si) {
                     String appName = appNames.containsKey(si.getPackage()) ? appNames.get(si.getPackage()) : si.getPackage();
-                    return resultRow(Glyphs.OPEN, String.valueOf(si.getShortLabel()), appName, new Runnable() {
+                    return endRow(Glyphs.OPEN, String.valueOf(si.getShortLabel()), null, appName, new Runnable() {
                         @Override
                         public void run() {
                             try {
@@ -860,11 +849,11 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
                         @Override
                         public void run() {
                             if (g != gen) return;
-                            fillFewData(secFiles, "Files", docs, new Maker<FileIndex.Doc>() {
+                            fillFewData(secFiles, docs, new Maker<FileIndex.Doc>() {
                                 @Override
                                 public View make(final FileIndex.Doc d) {
                                     String sub = FileIndex.readable(d.size);
-                                    return resultRow(Glyphs.PAGE, d.name, sub.length() == 0 ? null : sub, new Runnable() {
+                                    return endRow(Glyphs.PAGE, d.name, null, sub.length() == 0 ? "File" : "File  ·  " + sub, new Runnable() {
                                         @Override
                                         public void run() {
                                             Intent i = new Intent(Intent.ACTION_VIEW);
@@ -894,10 +883,10 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
                         public void run() {
                             if (g != gen) return;
                             someone(hits, ql);
-                            fillFewData(secContacts, "Contacts", hits, new Maker<String[]>() {
+                            fillFewData(secContacts, hits, new Maker<String[]>() {
                                 @Override
                                 public View make(final String[] h) {
-                                    return resultRow(Glyphs.PERSON, h[2], h[3], new Runnable() {
+                                    return endRow(Glyphs.PERSON, h[2], h[3], "Contact", new Runnable() {
                                         @Override
                                         public void run() {
                                             openContact(h);
@@ -920,13 +909,13 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
                         @Override
                         public void run() {
                             if (g != gen) return;
-                            fillFewData(secMessages, "Messages", hits, new Maker<String[]>() {
+                            fillFewData(secMessages, hits, new Maker<String[]>() {
                                 @Override
                                 public View make(final String[] h) {
                                     // a draft has no address
                                     String who = h[3] != null ? h[3] : h[0] != null ? h[0] : "Draft";
                                     String when = Util.relativeTime(Long.parseLong(h[2]));
-                                    return resultRow(Glyphs.MESSAGE, who + "  ·  " + when, h[1], new Runnable() {
+                                    return endRow(Glyphs.MESSAGE, who + "  ·  " + when, h[1], "Message", new Runnable() {
                                         @Override
                                         public void run() {
                                             if (h[0] != null) {
@@ -995,7 +984,6 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
         Context c = getContext();
         LinearLayout card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Aurora.glass(c, Aurora.R_CARD));
         card.setPadding(Util.dp(c, 4), Util.dp(c, 6), Util.dp(c, 4), Util.dp(c, 6));
         return card;
     }
@@ -1058,13 +1046,13 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
             if (query.trim().toLowerCase(java.util.Locale.ROOT).matches("(?:phone|mail) .*")) return;
             List<View> rows = new ArrayList<View>();
             rows.add(resultRowNoClose(pq.email ? Glyphs.MESSAGE : pq.text ? Glyphs.MESSAGE : Glyphs.PHONE, verb(pq) + "by name",
-                    "Allow access to your contacts", new Runnable() {
+                    null, "Allow", new Runnable() {
                         @Override
                         public void run() {
                             act.requestPerms(new String[]{Manifest.permission.READ_CONTACTS});
                         }
                     }));
-            fill(sec, null, rows);
+            fill(sec, rows);
             return;
         }
         LauncherApp.I.io.execute(new Runnable() {
@@ -1118,7 +1106,7 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
                             String sub = pq.text && message.length() > 0 ? "“" + message + "”  ·  " + number : number;
                             rows.add(commandRow(new Commands.Command(pq.email ? Glyphs.MESSAGE : pq.text ? Glyphs.MESSAGE : Glyphs.PHONE, title, sub, act1)));
                         }
-                        fillLate(sec, null, rows);
+                        fillLate(sec, rows);
                         personDone = true;
                         if (enterPending) {
                             enterPending = false;
@@ -1167,14 +1155,14 @@ public class SearchView extends FrameLayout implements Ui.InsetsAware {
                 null, search));
         for (final String s : suggestions) {
             if (s.equalsIgnoreCase(q)) continue;
-            rows.add(resultRow(Glyphs.SEARCH, s, null, new Runnable() {
+            rows.add(endRow(Glyphs.SEARCH, s, null, "Web", new Runnable() {
                 @Override
                 public void run() {
                     act.startSafely(new Intent(Intent.ACTION_VIEW, Uri.parse(SearchEngines.searchUrl(s))));
                 }
             }));
         }
-        fill(sec, "Web", rows);
+        fill(sec, rows);
         if (topHit == null) {
             topHit = webOnly = new Runnable() {
                 @Override
