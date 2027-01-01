@@ -164,6 +164,9 @@ public class LookChecks {
         else if (page.equals("Hidden")) a.pushPane(new HiddenAppsPane(a));
         else a.openSettingsAt(page);
         quick();
+        // what is folded up has buttons too
+        for (View v : Shots.views(a.topPane())) if ("fold".equals(v.getTag()) && v.isShown()) ((View) v.getParent()).performClick();
+        quick();
         return a.topPane();
     }
 
