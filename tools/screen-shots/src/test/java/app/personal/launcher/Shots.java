@@ -728,7 +728,15 @@ public class Shots {
             press(a, false, "More");
         } });
     }
-    static void open_feedpick(HomeActivity a) { open_feedmany(a); presses(a, false, "All feeds"); }
+    static void open_feedpick(final HomeActivity a) {
+        open_feedmany(a);
+        later(a, new Runnable() { public void run() {
+            settle(400);
+            // it is named after what is chosen now, so it is found by what it does
+            for (View v : views(a.surface.feedPage)) if (v.getContentDescription() != null && v.getContentDescription().toString().endsWith("Choose a category or a site")) { v.performClick(); return; }
+            throw new AssertionError("no row chooses what the feed shows");
+        } });
+    }
     static void open_feedfolds(HomeActivity a) { open_feedmanmany(a); presses(a, false, "Categories", "Updates", "Suggestions"); }
     static void open_coloursfolds(HomeActivity a) { open_colours(a); presses(a, false, "Colours", "Gradient", "Shine", "Dock"); }
     static void open_widgetspicture(HomeActivity a) { open_widgets(a); presses(a, false, "Smart Stack", "Cut Glass Clock"); }
