@@ -349,10 +349,11 @@ public class LookChecks {
         }
     }
 
-    /** A switch (its whole row does the same), the clock's date, the drawer's handle (a swipe does it), and the feed's title. */
+    /** A switch (its whole row does the same), a headline of the Feed card (four to a card, and a miss opens its neighbour), the clock's date, the drawer's handle (a swipe does it), and the feed's title. */
     private boolean smallOnPurpose(View v) {
         CharSequence d = v.getContentDescription();
         return v instanceof Ui.IosSwitch || (d != null && d.toString().startsWith("Close the app drawer")) || v.getParent() instanceof HomeHeader
+                || (v.getParent() != null && v.getParent().getParent() != null && v.getParent().getParent().getParent() instanceof PrismCards.FeedCard)
                 || (v instanceof TextView && v.getHeight() >= 36 * dp && v.getRootView() == a.surface.getRootView() && Shots.views(a.surface.feedPage).contains(v));
     }
 

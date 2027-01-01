@@ -97,8 +97,12 @@ public class SearchChecks {
     }
 
     private static String first(List<String> rows) {
-        for (String r : rows) if (!r.equals("APPS") && !r.equals("SETTINGS") && !r.equals("CONTACTS")) return r;
-        return "";
+        return rows.isEmpty() ? "" : rows.get(0);
+    }
+
+    /** Nothing on the phone answers it: the list starts with the search engine. */
+    private static boolean web(String row) {
+        return row.startsWith("Search DuckDuckGo for ");
     }
 
     private String enter() throws Exception {
@@ -139,7 +143,7 @@ public class SearchChecks {
             n++;
             String[] p = l.split(" \\| ");
             String row = first(type(p[0]));
-            if (p[1].equals("WEB") ? !row.equals("WEB") : !row.startsWith(p[1])) wrong.append("\n").append(p[0]).append(": shows “").append(row).append("”, not “").append(p[1]).append("”");
+            if (p[1].equals("WEB") ? !web(row) : !row.startsWith(p[1])) wrong.append("\n").append(p[0]).append(": shows “").append(row).append("”, not “").append(p[1]).append("”");
             String did = enter(), want = p[2];
             int at = want.indexOf(" {");
             boolean ok = at < 0 ? did.equals(want) || did.startsWith(want + " ") : did.startsWith(want.substring(0, at));
@@ -158,7 +162,7 @@ public class SearchChecks {
             for (int i = 1; i < part.length; i++) {
                 // these need a contact called Mom or a camera light
                 if (part[0].equals("People") || part[i].equals("app info camera")) continue;
-                if (first(type(part[i])).equals("WEB")) wrong.append("\n").append(part[i]);
+                if (web(first(type(part[i])))) wrong.append("\n").append(part[i]);
             }
         }
         assertEquals("", wrong.toString());

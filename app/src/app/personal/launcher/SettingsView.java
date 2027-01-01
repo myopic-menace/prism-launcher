@@ -216,10 +216,23 @@ public class SettingsView extends ListPane {
                 });
             }
             body.addView(styles, new LinearLayout.LayoutParams(-1, -2));
-            addFooter("Material You tints icons with your wallpaper colours. Glass draws every icon in glass; pick its look in Colours & Gradient.");
+            // what the styles do, while you want to know: hold any of them
+            final View about = Rows.footer(c, pal, "Material You tints icons with your wallpaper colours. Glass draws every icon in glass; pick its look in Colours & Gradient.");
+            about.setVisibility(GONE);
+            body.addView(about, new LinearLayout.LayoutParams(-1, -2));
+            body.addView(Rows.pad(c, Aurora.GAP_DP - 4));
+            for (LinearLayout card : styleCards) {
+                card.setOnLongClickListener(new View.OnLongClickListener() {
+                    @Override
+                    public boolean onLongClick(View v) {
+                        about.setVisibility(about.getVisibility() == VISIBLE ? GONE : VISIBLE);
+                        return true;
+                    }
+                });
+            }
 
             Rows.Group ig = new Rows.Group(c, pal);
-            LinearLayout colours = Rows.row(c, pal, Glyphs.WALLPAPER, "Colours & Gradient", "Presets, colours, strength and glow", false);
+            LinearLayout colours = Rows.line(c, pal, Glyphs.WALLPAPER, "Colours & Gradient", "Presets, colours, strength and glow", false);
             Rows.addTrailing(colours, Rows.chevron(c, pal));
             colours.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -228,9 +241,8 @@ public class SettingsView extends ListPane {
                 }
             });
             ig.add(colours);
-            badgeRow = Rows.row(c, pal, Glyphs.BELL, "Notification badges", badgeSummary(), false);
-            badgeVal = Rows.value(c, pal, badgeStyleName());
-            Rows.addTrailing(badgeRow, badgeVal);
+            badgeRow = Rows.line(c, pal, Glyphs.BELL, "Notification badges", "How many notifications are waiting, on each app’s icon.", false);
+            badgeVal = Rows.state(badgeRow, pal, badgeState());
             Rows.addTrailing(badgeRow, Rows.chevron(c, pal));
             badgeRow.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -239,7 +251,7 @@ public class SettingsView extends ListPane {
                 }
             });
             ig.add(badgeRow);
-            ig.add(new Rows.SwitchRow(c, pal, Glyphs.TEXT, "Icon labels", "Show names under icons on Home", p.labels(),
+            ig.add(Rows.lineSwitch(c, pal, Glyphs.TEXT, "Icon labels", "Show names under icons on Home", p.labels(),
                     new Ui.IosSwitch.Listener() {
                         @Override
                         public void onChanged(boolean on) {
@@ -280,7 +292,7 @@ public class SettingsView extends ListPane {
             Rows.Group hg = new Rows.Group(c, pal);
             // Duskfall has one palette and no theme picker, and its backdrop has no glow, so the
             // 5.0: the clock is a widget now (Add widget › Clock), so it has no switch here
-            hg.add(new Rows.SwitchRow(c, pal, Glyphs.TILT, "Tilt-reactive glass", "Light moves across glass as you tilt the phone",
+            hg.add(Rows.lineSwitch(c, pal, Glyphs.TILT, "Tilt-reactive glass", "Light moves across glass as you tilt the phone",
                     p.getBool("tilt_glass", true), new Ui.IosSwitch.Listener() {
                         @Override
                         public void onChanged(boolean on) {
@@ -289,7 +301,7 @@ public class SettingsView extends ListPane {
                             surface().refreshIconWatch();
                         }
                     }));
-            hg.add(new Rows.SwitchRow(c, pal, Glyphs.STACK, "Icon depth", "Glyphs float above the glass and shift as you tilt (with tilt-reactive glass)",
+            hg.add(Rows.lineSwitch(c, pal, Glyphs.STACK, "Icon depth", "Glyphs float above the glass and shift as you tilt (with tilt-reactive glass)",
                     p.depth(), new Ui.IosSwitch.Listener() {
                         @Override
                         public void onChanged(boolean on) {
@@ -297,7 +309,7 @@ public class SettingsView extends ListPane {
                             surface().refreshIcons();
                         }
                     }));
-            hg.add(new Rows.SwitchRow(c, pal, Glyphs.SEARCH, "Search pill", "A search bar above the dock", p.searchPill(),
+            hg.add(Rows.lineSwitch(c, pal, Glyphs.SEARCH, "Search pill", "A search bar above the dock", p.searchPill(),
                     new Ui.IosSwitch.Listener() {
                         @Override
                         public void onChanged(boolean on) {
@@ -305,30 +317,29 @@ public class SettingsView extends ListPane {
                             surface().applyChrome();
                         }
                     }));
-            hg.add(Rows.segRow(c, pal, "Columns", new String[]{"3", "4", "5", "6"}, p.homeCols() - 3, new Rows.Choice() {
+            hg.add(Rows.segLine(c, pal, "Columns", "For the dock too. Anything that no longer fits moves to a page with room.", new String[]{"3", "4", "5", "6"}, p.homeCols() - 3, new Rows.Choice() {
                 @Override
                 public void onChoice(int i) {
                     p.setHomeCols(i + 3);
                     surface().applyGrid();
                 }
             }), false);
-            hg.add(Rows.segRow(c, pal, "Rows", new String[]{"4", "5", "6", "7", "8"}, p.homeRows() - 4, new Rows.Choice() {
+            hg.add(Rows.segLine(c, pal, "Rows", "Anything that no longer fits moves to a page with room.", new String[]{"4", "5", "6", "7", "8"}, p.homeRows() - 4, new Rows.Choice() {
                 @Override
                 public void onChoice(int i) {
                     p.setHomeRows(i + 4);
                     surface().applyGrid();
                 }
             }), false);
-            hg.add(new Rows.SwitchRow(c, pal, Glyphs.FOLDER, "Folders", "Drop one app on another to make a folder", p.folders(),
+            hg.add(Rows.lineSwitch(c, pal, Glyphs.FOLDER, "Folders", "Drop one app on another to make a folder", p.folders(),
                     new Ui.IosSwitch.Listener() {
                         @Override
                         public void onChanged(boolean on) {
                             p.setFolders(on);
                         }
                     }));
-            LinearLayout dt = Rows.row(c, pal, Glyphs.HOME, "Double-tap Home", null, false);
-            dtVal = Rows.value(c, pal, doubleTapSummary());
-            Rows.addTrailing(dt, dtVal);
+            LinearLayout dt = Rows.line(c, pal, Glyphs.HOME, "Double-tap Home", "What double-tapping an empty spot on Home opens.", false);
+            dtVal = Rows.state(dt, pal, doubleTapSummary());
             Rows.addTrailing(dt, Rows.chevron(c, pal));
             dt.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -338,8 +349,6 @@ public class SettingsView extends ListPane {
             });
             hg.add(dt);
             addGroup(hg);
-            addFooter("Columns set the dock too. Changing the grid moves anything that no longer fits to a page with room. "
-                    + "Double-tapping empty space on Home opens your assistant.");
         }
 
         // ---------------------------------------------------------- drawer
@@ -350,21 +359,21 @@ public class SettingsView extends ListPane {
             final int[] modes = {Prefs.DRAWER_WAVE, Prefs.DRAWER_CHIPS, Prefs.DRAWER_CATEGORIES, Prefs.DRAWER_ALPHA};
             int cur = 0;
             for (int i = 0; i < modes.length; i++) if (modes[i] == p.drawerMode()) cur = i;
-            dg.add(Rows.segRow(c, pal, "Layout", new String[]{"Letters", "Chips", "Groups", "A–Z"}, cur, new Rows.Choice() {
+            dg.add(Rows.segLine(c, pal, "Layout", null, new String[]{"Letters", "Chips", "Groups", "A–Z"}, cur, new Rows.Choice() {
                 @Override
                 public void onChoice(int i) {
                     p.setDrawerMode(modes[i]);
                     surface().drawer.reload();
                 }
             }), false);
-            dg.add(Rows.segRow(c, pal, "Columns", new String[]{"3", "4", "5", "6"}, p.drawerColumns() - 3, new Rows.Choice() {
+            dg.add(Rows.segLine(c, pal, "Columns", null, new String[]{"3", "4", "5", "6"}, p.drawerColumns() - 3, new Rows.Choice() {
                 @Override
                 public void onChoice(int i) {
                     p.setDrawerColumns(i + 3);
                     surface().drawer.reload();
                 }
             }), false);
-            dg.add(new Rows.SwitchRow(c, pal, Glyphs.GRID, "Categories", "A chip for each kind of app, and the Groups layout",
+            dg.add(Rows.lineSwitch(c, pal, Glyphs.GRID, "Categories", "A chip for each kind of app, and the Groups layout",
                     p.drawerCategories(), new Ui.IosSwitch.Listener() {
                         @Override
                         public void onChanged(boolean on) {
@@ -372,7 +381,7 @@ public class SettingsView extends ListPane {
                             surface().drawer.reload();
                         }
                     }));
-            dg.add(new Rows.SwitchRow(c, pal, Glyphs.SEARCH, "Search at the bottom", "Search and categories sit in a glass bar within thumb reach", p.drawerSearchBottom(),
+            dg.add(Rows.lineSwitch(c, pal, Glyphs.SEARCH, "Search at the bottom", "Search and categories sit in a glass bar within thumb reach", p.drawerSearchBottom(),
                     new Ui.IosSwitch.Listener() {
                         @Override
                         public void onChanged(boolean on) {
@@ -380,7 +389,8 @@ public class SettingsView extends ListPane {
                             surface().drawer.applyLayout();
                         }
                     }));
-            LinearLayout hidden = Rows.row(c, pal, Glyphs.EYEOFF, "Hidden apps", hiddenSummary(), false);
+            LinearLayout hidden = Rows.line(c, pal, Glyphs.EYEOFF, "Hidden apps", "They stay out of the drawer’s list. Search still finds them.", false);
+            Rows.state(hidden, pal, hiddenSummary());
             Rows.addTrailing(hidden, Rows.chevron(c, pal));
             hidden.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -390,7 +400,8 @@ public class SettingsView extends ListPane {
             });
             dg.add(hidden);
             hiddenRow = hidden;
-            LinearLayout ps = Rows.row(c, pal, Glyphs.LOCK, "Private space", LauncherApp.I.apps.privateStatus(), false);
+            LinearLayout ps = Rows.line(c, pal, Glyphs.LOCK, "Private space", LauncherApp.I.apps.privateStatus(), false);
+            Rows.state(ps, pal, LauncherApp.I.apps.privateShort());
             ps.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -405,9 +416,8 @@ public class SettingsView extends ListPane {
         if (shows("Search")) {
             body.addView(section(c, "Search"));
             Rows.Group sg = new Rows.Group(c, pal);
-            final LinearLayout engine = Rows.row(c, pal, Glyphs.SEARCH, "Search engine", null, false);
-            final TextView engVal = Rows.value(c, pal, SearchEngines.displayName(SearchEngines.current()));
-            Rows.addTrailing(engine, engVal);
+            final LinearLayout engine = Rows.line(c, pal, Glyphs.SEARCH, "Search engine", "Where a search goes when nothing on the phone answers it.", false);
+            final TextView engVal = Rows.state(engine, pal, SearchEngines.displayName(SearchEngines.current()));
             Rows.addTrailing(engine, Rows.chevron(c, pal));
             engine.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -415,7 +425,7 @@ public class SettingsView extends ListPane {
                     showEngines(engVal);
                 }
             });
-            LinearLayout help = Rows.row(c, pal, Glyphs.LIST, "What you can type", "Timers, reminders, calls, sums and more, by example", false);
+            LinearLayout help = Rows.line(c, pal, Glyphs.LIST, "What you can type", "Timers, reminders, calls, sums and more, by example", false);
             Rows.addTrailing(help, Rows.chevron(c, pal));
             help.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -425,42 +435,45 @@ public class SettingsView extends ListPane {
             });
             sg.add(help);
             sg.add(engine);
-            sg.add(new Rows.SwitchRow(c, pal, Glyphs.CLOCK, "Likely apps", "What you usually open around now, before you type",
+            sg.add(Rows.lineSwitch(c, pal, Glyphs.CLOCK, "Likely apps", "What you usually open around now, before you type. Worked out on this phone; turning it off forgets what was learned.",
                     LikelyApps.on(), new Ui.IosSwitch.Listener() {
                         @Override
                         public void onChanged(boolean on) {
                             LikelyApps.setOn(on);
                         }
                     }));
-            sg.add(new Rows.SwitchRow(c, pal, Glyphs.TEXT, "Web suggestions", "Ask the engine for suggestions as you type",
+            final View[] web = new View[1];
+            web[0] = Rows.lineSwitch(c, pal, Glyphs.TEXT, "Web suggestions", "Suggestions as you type. When on, what you type is sent to the search engine.",
                     p.webSuggestions(), new Ui.IosSwitch.Listener() {
                         @Override
                         public void onChanged(boolean on) {
                             p.setWebSuggestions(on);
+                            if (on) Rows.showWhy(web[0]); // what you type leaves the phone from here on, so it says so
                         }
-                    }));
+                    });
+            sg.add(web[0]);
             addGroup(sg);
-            addFooter("Likely apps are worked out on this phone, and turning them off forgets what was learned. Web suggestions are off by default: when on, what you type is sent to the search engine.");
             Rows.Group src = new Rows.Group(c, pal);
-            src.add(new Rows.SwitchRow(c, pal, Glyphs.PERSON, "Contacts", null, p.searchContacts(), new Ui.IosSwitch.Listener() {
+            src.add(Rows.lineSwitch(c, pal, Glyphs.PERSON, "Contacts", "Asks for permission the first time you search.", p.searchContacts(), new Ui.IosSwitch.Listener() {
                 @Override
                 public void onChanged(boolean on) {
                     p.setSearchContacts(on);
                 }
             }));
-            src.add(new Rows.SwitchRow(c, pal, Glyphs.MESSAGE, "Messages", null, p.searchMessages(), new Ui.IosSwitch.Listener() {
+            src.add(Rows.lineSwitch(c, pal, Glyphs.MESSAGE, "Messages", "Asks for permission the first time you search.", p.searchMessages(), new Ui.IosSwitch.Listener() {
                 @Override
                 public void onChanged(boolean on) {
                     p.setSearchMessages(on);
                 }
             }));
-            src.add(new Rows.SwitchRow(c, pal, Glyphs.PAGE, "Files", null, p.searchFiles(), new Ui.IosSwitch.Listener() {
+            src.add(Rows.lineSwitch(c, pal, Glyphs.PAGE, "Files", "Only searched in folders you choose.", p.searchFiles(), new Ui.IosSwitch.Listener() {
                 @Override
                 public void onChanged(boolean on) {
                     p.setSearchFiles(on);
                 }
             }));
-            LinearLayout folders = Rows.row(c, pal, Glyphs.FOLDER, "Folders to search", folderSummary(), false);
+            LinearLayout folders = Rows.line(c, pal, Glyphs.FOLDER, "Folders to search", "Files are only searched in these.", false);
+            Rows.state(folders, pal, folderSummary());
             Rows.addTrailing(folders, Rows.chevron(c, pal));
             folders.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -471,21 +484,19 @@ public class SettingsView extends ListPane {
             src.add(folders);
             foldersRow = folders;
             addGroup(src);
-            addFooter("Contacts and messages ask for permission the first time you search. "
-                    + "Files are only searched in folders you choose.");
         }
 
         // ---------------------------------------------------------- quick note
         if (shows("Quick Note")) {
             body.addView(section(c, "Quick Note"));
             Rows.Group ng = new Rows.Group(c, pal);
-            ng.add(Rows.segRow(c, pal, "New lines go to", new String[]{"Top", "Bottom"}, p.noteTop() ? 0 : 1, new Rows.Choice() {
+            ng.add(Rows.segLine(c, pal, "New lines go to", "Lines go to the note you last wrote in.", new String[]{"Top", "Bottom"}, p.noteTop() ? 0 : 1, new Rows.Choice() {
                 @Override
                 public void onChoice(int i) {
                     p.setNoteTop(i == 0);
                 }
             }));
-            noteBarRow = new Rows.SwitchRow(c, pal, Glyphs.NOTE, "Note in notifications", "A note box in your notifications: tap Jot and type", NoteBar.on(c),
+            noteBarRow = Rows.lineSwitch(c, pal, Glyphs.NOTE, "Note in notifications", "A note box in your notifications: tap Jot and type", NoteBar.on(c),
                     new Ui.IosSwitch.Listener() {
                         @Override
                         public void onChanged(boolean on) {
@@ -494,7 +505,7 @@ public class SettingsView extends ListPane {
                         }
                     });
             ng.add(noteBarRow);
-            LinearLayout tiles = Rows.row(c, pal, Glyphs.GRID, "Add Quick Settings tiles", "Quick note opens a note box over any app. Note in shade turns the notification on and off.", false);
+            LinearLayout tiles = Rows.line(c, pal, Glyphs.GRID, "Add Quick Settings tiles", "Quick note opens a note box over any app. Note in shade turns the notification on and off. You can also share text to Save to Prism, or choose Add to note after selecting text in any app.", false);
             tiles.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -503,15 +514,14 @@ public class SettingsView extends ListPane {
             });
             ng.add(tiles);
             addGroup(ng);
-            addFooter("Also: share text to Save to Prism, or choose Add to note after selecting text in any app. "
-                    + "Lines go to the note you last wrote in.");
         }
 
         // ---------------------------------------------------------- feed
         if (shows("Feed")) {
             body.addView(section(c, "Feed"));
             Rows.Group fg = new Rows.Group(c, pal);
-            LinearLayout feeds = Rows.row(c, pal, Glyphs.RSS, "Manage feeds", feedSummary(), false);
+            LinearLayout feeds = Rows.line(c, pal, Glyphs.RSS, "Manage feeds", "Add, sort and remove feeds.", false);
+            Rows.state(feeds, pal, feedSummary());
             Rows.addTrailing(feeds, Rows.chevron(c, pal));
             feeds.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -521,7 +531,7 @@ public class SettingsView extends ListPane {
             });
             fg.add(feeds);
             feedsRow = feeds;
-            fg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Show images", null, p.feedImages(), new Ui.IosSwitch.Listener() {
+            fg.add(Rows.lineSwitch(c, pal, Glyphs.WALLPAPER, "Show images", "Pictures beside articles in the feed.", p.feedImages(), new Ui.IosSwitch.Listener() {
                 @Override
                 public void onChanged(boolean on) {
                     p.setFeedImages(on);
@@ -535,14 +545,14 @@ public class SettingsView extends ListPane {
         if (shows("Motion")) {
             body.addView(section(c, "Motion"));
             Rows.Group mg = new Rows.Group(c, pal);
-            mg.add(new Rows.SwitchRow(c, pal, Glyphs.HOME, "Settle-in", "Home icons ease in when you unlock or come back from an app",
+            mg.add(Rows.lineSwitch(c, pal, Glyphs.HOME, "Settle-in", "Home icons ease in when you unlock or come back from an app. Android’s own “Remove animations” turns it off too.",
                     p.settleAnim(), new Ui.IosSwitch.Listener() {
                         @Override
                         public void onChanged(boolean on) {
                             p.putBool("settle_anim", on);
                         }
                     }));
-            mg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Wallpaper parallax", "The wallpaper drifts as you swipe between pages, if it supports scrolling",
+            mg.add(Rows.lineSwitch(c, pal, Glyphs.WALLPAPER, "Wallpaper parallax", "The wallpaper drifts as you swipe between pages, if it supports scrolling. Android’s own “Remove animations” turns it off too.",
                     p.parallax(), new Ui.IosSwitch.Listener() {
                         @Override
                         public void onChanged(boolean on) {
@@ -551,21 +561,21 @@ public class SettingsView extends ListPane {
                         }
                     }));
             // Duskfall: nothing behind the screens moves, so the Moonglass "Moving sky" switch is gone
-            mg.add(new Rows.SwitchRow(c, pal, Glyphs.BOLT, "Charging glow", "A pulse of light rises through the dock when you plug in",
+            mg.add(Rows.lineSwitch(c, pal, Glyphs.BOLT, "Charging glow", "A pulse of light rises through the dock when you plug in. Android’s own “Remove animations” turns it off too.",
                     p.getBool("charge_glow", true), new Ui.IosSwitch.Listener() {
                         @Override
                         public void onChanged(boolean on) {
                             p.putBool("charge_glow", on);
                         }
                     }));
-            mg.add(new Rows.SwitchRow(c, pal, Glyphs.ARROWUP, "Glyph lift", "Opening an app from Home lifts its glyph off the glass first",
+            mg.add(Rows.lineSwitch(c, pal, Glyphs.ARROWUP, "Glyph lift", "Opening an app from Home lifts its glyph off the glass first. Android’s own “Remove animations” turns it off too.",
                     p.launchLift(), new Ui.IosSwitch.Listener() {
                         @Override
                         public void onChanged(boolean on) {
                             p.putBool("launch_lift", on);
                         }
                     }));
-            mg.add(new Rows.SwitchRow(c, pal, Glyphs.LIST, "Drawer wave", "Rows rise in a short wave as the app drawer opens",
+            mg.add(Rows.lineSwitch(c, pal, Glyphs.LIST, "Drawer wave", "Rows rise in a short wave as the app drawer opens. Android’s own “Remove animations” turns it off too.",
                     p.drawerWave(), new Ui.IosSwitch.Listener() {
                         @Override
                         public void onChanged(boolean on) {
@@ -573,13 +583,12 @@ public class SettingsView extends ListPane {
                         }
                     }));
             addGroup(mg);
-            addFooter("Android’s own “Remove animations” setting turns all of these off.");
         }
 
         if (shows("General")) {
             body.addView(section(c, "General"));
             Rows.Group gg = new Rows.Group(c, pal);
-            gg.add(new Rows.SwitchRow(c, pal, Glyphs.WALLPAPER, "Background blur", "Blur the wallpaper behind the drawer and feed",
+            gg.add(Rows.lineSwitch(c, pal, Glyphs.WALLPAPER, "Background blur", "Blur the wallpaper behind the drawer and feed",
                     p.blur(), new Ui.IosSwitch.Listener() {
                         @Override
                         public void onChanged(boolean on) {
@@ -587,13 +596,13 @@ public class SettingsView extends ListPane {
                             act.applyBlurPref();
                         }
                     }));
-            gg.add(new Rows.SwitchRow(c, pal, Glyphs.VIBRATE, "Haptic feedback", null, p.haptics(), new Ui.IosSwitch.Listener() {
+            gg.add(Rows.lineSwitch(c, pal, Glyphs.VIBRATE, "Haptic feedback", "Small vibrations as you press and hold.", p.haptics(), new Ui.IosSwitch.Listener() {
                 @Override
                 public void onChanged(boolean on) {
                     p.setHaptics(on);
                 }
             }));
-            LinearLayout ga = Rows.row(c, pal, Glyphs.PAGE, "Getting around", "Where everything is, and what to hold", false);
+            LinearLayout ga = Rows.line(c, pal, Glyphs.PAGE, "Getting around", "Where everything is, and what to hold", false);
             Rows.addTrailing(ga, Rows.chevron(c, pal));
             ga.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -602,7 +611,7 @@ public class SettingsView extends ListPane {
                 }
             });
             gg.add(ga);
-            LinearLayout el = Rows.row(c, pal, Glyphs.INFO, "Error log", "Crashes are kept here on the phone, to share if something breaks", false);
+            LinearLayout el = Rows.line(c, pal, Glyphs.INFO, "Error log", "Crashes are kept here on the phone, to share if something breaks", false);
             Rows.addTrailing(el, Rows.chevron(c, pal));
             el.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -611,7 +620,7 @@ public class SettingsView extends ListPane {
                 }
             });
             gg.add(el);
-            LinearLayout wp = Rows.row(c, pal, Glyphs.WALLPAPER, "Wallpaper", null, false);
+            LinearLayout wp = Rows.line(c, pal, Glyphs.WALLPAPER, "Wallpaper", "For Home and the lock screen.", false);
             wp.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -619,7 +628,7 @@ public class SettingsView extends ListPane {
                 }
             });
             gg.add(wp);
-            LinearLayout lc = Rows.row(c, pal, Glyphs.CLOCK, "Lock screen clock", "The Cut Glass time on the lock screen", false);
+            LinearLayout lc = Rows.line(c, pal, Glyphs.CLOCK, "Lock screen clock", "The Cut Glass time on the lock screen", false);
             Rows.addTrailing(lc, Rows.chevron(c, pal));
             lc.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -628,7 +637,7 @@ public class SettingsView extends ListPane {
                 }
             });
             gg.add(lc);
-            LinearLayout def = Rows.row(c, pal, Glyphs.HOME, "Default home app", "Make Prism your launcher", false);
+            LinearLayout def = Rows.line(c, pal, Glyphs.HOME, "Default home app", "Make Prism your launcher", false);
             def.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -636,7 +645,7 @@ public class SettingsView extends ListPane {
                 }
             });
             gg.add(def);
-            LinearLayout reset = Rows.row(c, pal, Glyphs.REFRESH, "Reset Home layout", null, true);
+            LinearLayout reset = Rows.line(c, pal, Glyphs.REFRESH, "Reset Home layout", null, true);
             reset.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -654,7 +663,8 @@ public class SettingsView extends ListPane {
 
             body.addView(Rows.sectionHeader(c, pal, "Backup"));
             Rows.Group bg = new Rows.Group(c, pal);
-            LinearLayout bk = Rows.row(c, pal, Glyphs.EXPORT, "Back up…", backupSummary(), false);
+            LinearLayout bk = Rows.line(c, pal, Glyphs.EXPORT, "Back up…", backupSummary(), false);
+            Rows.state(bk, pal, backupState());
             bk.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -667,7 +677,8 @@ public class SettingsView extends ListPane {
             });
             backupRow = bk;
             bg.add(bk);
-            weeklyRow = Rows.row(c, pal, Glyphs.REFRESH, "Weekly backup", weeklySummary(), false);
+            weeklyRow = Rows.line(c, pal, Glyphs.REFRESH, "Weekly backup", weeklySummary(), false);
+            Rows.state((LinearLayout) weeklyRow, pal, weeklyState());
             weeklyRow.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -676,7 +687,7 @@ public class SettingsView extends ListPane {
                 }
             });
             bg.add(weeklyRow);
-            LinearLayout rs = Rows.row(c, pal, Glyphs.IMPORT, "Restore…", "Replaces current settings and layout", false);
+            LinearLayout rs = Rows.line(c, pal, Glyphs.IMPORT, "Restore…", "Replaces current settings and layout. Widgets keep their place and size; on a new phone, tap each one on Home to set it up again.", false);
             rs.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -688,7 +699,6 @@ public class SettingsView extends ListPane {
             });
             bg.add(rs);
             addGroup(bg);
-            addFooter("Widgets keep their place and size. After restoring onto a new install, tap each one on Home to set it up again.");
         }
 
         if (shows("General")) {
@@ -713,76 +723,59 @@ public class SettingsView extends ListPane {
         return st == Badges.OFF ? "Off" : (st == Badges.DOTS ? "Dots" : "Numbers");
     }
 
-    private String badgeSummary() {
-        if (Badges.style() == Badges.OFF) return null;
-        return Badges.hasAccess(getContext()) ? null : "Needs notification access. Tap to allow.";
+    private String badgeState() {
+        return Badges.style() == Badges.OFF || Badges.hasAccess(getContext()) ? badgeStyleName() : "Needs access";
     }
 
     private void refreshBadgeRow() {
-        if (badgeVal != null) badgeVal.setText(badgeStyleName());
-        if (badgeRow != null) {
-            String sub = badgeSummary();
-            Rows.setSub(badgeRow, sub == null ? "" : sub);
-            View sv = badgeRow.findViewWithTag("sub");
-            if (sv != null) sv.setVisibility(sub == null ? GONE : VISIBLE);
-        }
+        if (badgeVal != null) badgeVal.setText(badgeState());
     }
 
+    /** The choices, each on one line. They take effect at once, and the sheet stays for the next one. */
     private void showBadges() {
         final Context c = getContext();
-        Sheet s = new Sheet(c, "Notification badges");
-        final int cur = Badges.style();
-        String[] names = {"Numbers", "Dots", "Off"};
+        final Sheet s = new Sheet(c, "Notification badges");
         final int[] vals = {Badges.NUMBERS, Badges.DOTS, Badges.OFF};
-        for (int i = 0; i < 3; i++) {
-            final int v = vals[i];
-            s.row(v == cur ? Glyphs.CHECK : 0, names[i], i == 0 ? "How many notifications are waiting" : (i == 1 ? "Just a dot" : null),
-                    false, new Runnable() {
-                        @Override
-                        public void run() {
-                            Badges.setStyle(v);
-                            refreshBadgeRow();
-                            if (v != Badges.OFF && !Badges.hasAccess(c)) askAccess();
-                        }
-                    });
-        }
-        if (cur != Badges.OFF) {
-            final boolean red = LauncherApp.I.prefs.badgeRed();
-            s.add(Rows.sectionHeader(c, pal, "Colour"));
-            s.row(!red ? Glyphs.CHECK : 0, "Accent gradient", "Your glyph colours, with a soft glow", false, new Runnable() {
-                @Override
-                public void run() {
-                    LauncherApp.I.prefs.putBool("badge_red", false);
-                    Badges.redraw();
-                }
-            });
-            s.row(red ? Glyphs.CHECK : 0, "Classic red", null, false, new Runnable() {
-                @Override
-                public void run() {
-                    LauncherApp.I.prefs.putBool("badge_red", true);
-                    Badges.redraw();
-                }
-            });
-        }
-        if (cur != Badges.OFF) {
-            final boolean peek = Peek.state() == Peek.ON;
-            s.add(Rows.sectionHeader(c, pal, "Menu"));
-            s.row(peek ? Glyphs.CHECK : 0, "Hold to see what’s waiting", "The newest three, at the top of an icon’s menu. Nothing is kept", false, new Runnable() {
-                @Override
-                public void run() {
-                    Peek.set(peek ? Peek.OFF : Peek.ON);
-                }
-            });
-        }
-        if (cur != Badges.OFF && !Badges.hasAccess(c)) {
-            s.row(Glyphs.BELL, "Allow notification access…", "To count what is waiting. It’s only read if you turn on Hold to see what’s waiting", false,
-                    new Runnable() {
-                        @Override
-                        public void run() {
-                            askAccess();
-                        }
-                    });
-        }
+        final int cur = Badges.style();
+        // what only counts while there are badges
+        final LinearLayout rest = new LinearLayout(c);
+        rest.setOrientation(LinearLayout.VERTICAL);
+        final View allow = Rows.line(c, pal, 0, "Allow notification access…", "To count what is waiting. It’s only read if you turn on Hold to see what’s waiting.", false);
+        s.add(Rows.segLine(c, pal, "Show", null, new String[]{"Numbers", "Dots", "Off"}, cur == Badges.OFF ? 2 : cur == Badges.DOTS ? 1 : 0, new Rows.Choice() {
+            @Override
+            public void onChoice(int i) {
+                Badges.setStyle(vals[i]);
+                refreshBadgeRow();
+                boolean on = vals[i] != Badges.OFF;
+                rest.setVisibility(on ? VISIBLE : GONE);
+                allow.setVisibility(Badges.hasAccess(c) ? GONE : VISIBLE);
+            }
+        }));
+        rest.addView(Rows.segLine(c, pal, "Colour", "Gradient is your glyph colours, with a soft glow.", new String[]{"Gradient", "Red"}, LauncherApp.I.prefs.badgeRed() ? 1 : 0, new Rows.Choice() {
+            @Override
+            public void onChoice(int i) {
+                LauncherApp.I.prefs.putBool("badge_red", i == 1);
+                Badges.redraw();
+            }
+        }), new LinearLayout.LayoutParams(-1, -2));
+        rest.addView(Rows.lineSwitch(c, pal, 0, "Hold to see what’s waiting", "The newest three, at the top of an icon’s menu. Nothing is kept.", Peek.state() == Peek.ON, new Ui.IosSwitch.Listener() {
+            @Override
+            public void onChanged(boolean on) {
+                Peek.set(on ? Peek.ON : Peek.OFF);
+            }
+        }), new LinearLayout.LayoutParams(-1, -2));
+        Rows.addTrailing((LinearLayout) allow, Rows.chevron(c, pal));
+        allow.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                s.dismiss();
+                askAccess();
+            }
+        });
+        allow.setVisibility(Badges.hasAccess(c) ? GONE : VISIBLE);
+        rest.addView(allow, new LinearLayout.LayoutParams(-1, -2));
+        rest.setVisibility(cur == Badges.OFF ? GONE : VISIBLE);
+        s.add(rest);
         s.show();
     }
 
@@ -808,7 +801,7 @@ public class SettingsView extends ListPane {
 
     private String feedSummary() {
         int n = LauncherApp.I.feedDb.feedCount();
-        return n == 0 ? "No subscriptions yet" : n + (n == 1 ? " subscription" : " subscriptions");
+        return n == 0 ? "None yet" : n + (n == 1 ? " subscription" : " subscriptions");
     }
 
     private android.graphics.drawable.Drawable styleBg(int mode) {
@@ -947,8 +940,15 @@ public class SettingsView extends ListPane {
         HomeActivity a = HomeActivity.I;
         if (a == null || !(a.topPane() instanceof SettingsView)) return;
         SettingsView v = (SettingsView) a.topPane();
-        setSub(v.backupRow, backupSummary());
-        setSub(v.weeklyRow, weeklySummary());
+        if (v.backupRow == null) return;
+        setSub(v.backupRow, backupState());
+        Rows.setWhy(v.backupRow, backupSummary());
+        setSub(v.weeklyRow, weeklyState());
+        Rows.setWhy(v.weeklyRow, weeklySummary());
+    }
+
+    private static String weeklyState() {
+        return !AutoBackup.on() ? "Off" : AutoBackup.failed() ? "Not saved" : "On";
     }
 
     private static String weeklySummary() {
@@ -1041,12 +1041,23 @@ public class SettingsView extends ListPane {
     String pendingFocus;
     private View hiddenRow, foldersRow, feedsRow, backupRow, weeklyRow;
 
+    private static String backupState() {
+        long at = LauncherApp.I.prefs.getLong("last_backup", 0);
+        if (at <= 0) return "Never";
+        long days = daysSince(at);
+        return days <= 0 ? "Today" : days == 1 ? "Yesterday" : days + " days ago";
+    }
+
+    private static long daysSince(long at) {
+        return java.time.temporal.ChronoUnit.DAYS.between(java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate(), java.time.LocalDate.now());
+    }
+
     /** What goes in a backup, and when the last one was made. */
     private static String backupSummary() {
         long at = LauncherApp.I.prefs.getLong("last_backup", 0);
         String when = "Never backed up";
         if (at > 0) {
-            long days = java.time.temporal.ChronoUnit.DAYS.between(java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate(), java.time.LocalDate.now());
+            long days = daysSince(at);
             when = "Last backup " + (days <= 0 ? "today" : days == 1 ? "yesterday" : days + " days ago");
         }
         return "Home, settings, notes, feeds, saved articles and icons. " + when + ".";

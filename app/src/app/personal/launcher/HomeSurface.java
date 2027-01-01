@@ -926,7 +926,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
             public void run() {
                 LauncherApp.I.apps.appInfo(e, anchor);
             }
-        }));
+        }).rest());
         es.add(new MenuOverlay.Entry(Glyphs.CLOSE, "Remove from Home", true, new Runnable() {
             @Override
             public void run() {
@@ -994,7 +994,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
             public void run() {
                 repo.appInfo(e, anchor);
             }
-        }));
+        }).rest());
         es.add(new MenuOverlay.Entry(Glyphs.PENCIL, "Customize…", false, new Runnable() {
             @Override
             public void run() {
@@ -1007,7 +1007,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                 public void run() {
                     act.pushPane(new WidgetPicker(act, null, e.pkg));
                 }
-            }));
+            }).rest());
         }
         boolean hidden = repo.isHidden(e);
         es.add(new MenuOverlay.Entry(hidden ? Glyphs.EYE : Glyphs.EYEOFF, hidden ? "Unhide App" : "Hide App", false, new Runnable() {
@@ -1028,7 +1028,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                     }
                 }, null);
             }
-        }));
+        }).rest());
         if (fromHome) {
             es.add(new MenuOverlay.Entry(Glyphs.CLOSE, "Remove from Home", true, new Runnable() {
                 @Override
@@ -1047,7 +1047,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                 public void run() {
                     repo.uninstall(e);
                 }
-            }));
+            }).rest());
         }
         return es;
     }
@@ -1139,7 +1139,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
                 public void run() {
                     enterEdit(first);
                 }
-            }));
+            }).rest());
         }
         if (es == null) {
             es = new ArrayList<MenuOverlay.Entry>();
@@ -1582,8 +1582,22 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         }).start();
     }
 
-    void showMenu(View anchor, List<MenuOverlay.Entry> es) {
+    void showMenu(final View anchor, List<MenuOverlay.Entry> all) {
         dismissMenu();
+        // the less used ones wait under More, unless there is only one
+        final List<MenuOverlay.Entry> rest = new ArrayList<MenuOverlay.Entry>();
+        for (MenuOverlay.Entry e : all) if (e.rest) rest.add(e);
+        List<MenuOverlay.Entry> es = all;
+        if (rest.size() > 1 && rest.size() < all.size()) {
+            es = new ArrayList<MenuOverlay.Entry>(all);
+            es.removeAll(rest);
+            es.add(new MenuOverlay.Entry(Glyphs.MOREH, "More", false, new Runnable() {
+                @Override
+                public void run() {
+                    if (anchor.isAttachedToWindow()) showMenu(anchor, rest);
+                }
+            }));
+        }
         int[] al = new int[2], dl = new int[2];
         anchor.getLocationOnScreen(al);
         dragLayer.getLocationOnScreen(dl);
@@ -1646,31 +1660,72 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         if (editing) return;
         Util.longPress(this);
         Sheet s = new Sheet(getContext(), null);
-        s.row(Glyphs.CHECKALL, "Edit Home", "Select apps and folders to move together", false, new Runnable() {
+        final int[] glyphs = {Glyphs.CHECKALL, Glyphs.WIDGETS, Glyphs.WALLPAPER, Glyphs.SLIDERS};
+        final String[] names = {"Edit", "Widgets", "Wallpaper", "Settings"};
+        final Runnable[] does = {new Runnable() {
             @Override
             public void run() {
                 enterEdit(null);
             }
-        });
-        s.row(Glyphs.WIDGETS, "Widgets", "Add a widget to Home", false, new Runnable() {
+        }, new Runnable() {
             @Override
             public void run() {
                 act.openWidgetPicker();
             }
-        });
-        s.row(Glyphs.WALLPAPER, "Wallpaper", "Prism’s own, or any picture", false, new Runnable() {
+        }, new Runnable() {
             @Override
             public void run() {
                 WallpaperSheet.show(act);
             }
-        });
-        s.row(Glyphs.SLIDERS, "Launcher Settings", "Icons, drawer, search and feed", false, new Runnable() {
+        }, new Runnable() {
             @Override
             public void run() {
                 act.openSettings();
             }
-        });
+        }};
+        s.add(fourButtons(s, glyphs, names, does));
         s.show();
+    }
+
+    /** What a hold on Home offers, side by side so that Home stays in view. */
+    private View fourButtons(final Sheet s, int[] glyphs, String[] names, final Runnable[] does) {
+        Context c = getContext();
+        LinearLayout row = new LinearLayout(c);
+        row.setPadding(Util.dp(c, 12), Util.dp(c, 6), Util.dp(c, 12), Util.dp(c, 10));
+        // the names keep to one line at any text size, all four alike
+        float px = Ui.spPx(c, 14f, 99f), room = (c.getResources().getDisplayMetrics().widthPixels - Util.dp(c, 24)) / (float) names.length - Util.dp(c, 10);
+        android.graphics.Paint m = new android.graphics.Paint();
+        m.setTypeface(Fonts.jost(400));
+        m.setTextSize(px);
+        for (String n : names) if (m.measureText(n) > room) m.setTextSize(m.getTextSize() * room / m.measureText(n));
+        for (int i = 0; i < names.length; i++) {
+            final Runnable go = does[i];
+            LinearLayout b = new LinearLayout(c);
+            b.setOrientation(LinearLayout.VERTICAL);
+            b.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+            b.setPadding(0, Util.dp(c, 10), 0, Util.dp(c, 10));
+            b.addView(new Rows.Tile(c, glyphs[i], 0, act.panePal.text), new LinearLayout.LayoutParams(Util.dp(c, 28), Util.dp(c, 28)));
+            TextView t = Ui.text(c, names[i], 14f, act.panePal.text, Fonts.jost(400));
+            t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, m.getTextSize());
+            t.setSingleLine();
+            t.setGravity(android.view.Gravity.CENTER);
+            t.setPadding(0, Util.dp(c, 8), 0, 0);
+            b.addView(t, new LinearLayout.LayoutParams(-1, -2));
+            b.setContentDescription(i == 0 ? "Edit Home" : i == 3 ? "Launcher Settings" : names[i]); // said whole to screen readers
+            b.setClickable(true);
+            Rows.dim(b);
+            b.setOnClickListener(new OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (s.isClosing()) return;
+                    Util.tick(v);
+                    s.dismiss();
+                    go.run();
+                }
+            });
+            row.addView(b, new LinearLayout.LayoutParams(0, -2, 1f));
+        }
+        return row;
     }
 
     // ------------------------------------------------------------------ overlays
@@ -2429,7 +2484,7 @@ public class HomeSurface extends FrameLayout implements Ui.InsetsAware, AppRepo.
         }
         boolean onFeed = pager.position() < 0.5f;
         if (horiz) {
-            if (onFeed && (dx > 0 || feedPage.isOverHScroller(downX, downY))) return false;
+            if (onFeed && dx > 0) return false;
             begin(PAGER, rx, ry);
             return true;
         }

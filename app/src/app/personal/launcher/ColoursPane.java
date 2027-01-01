@@ -162,35 +162,35 @@ final class ColoursPane extends ListPane {
             });
         }
 
-        // colours
-        body.addView(Rows.sectionHeader(c, pal, "Colours"));
-        Rows.Group cg = new Rows.Group(c, pal);
-        cg.add(hueRow(c, "Start colour", "glyph_hue_a", Tint.hueA()), false);
-        cg.add(hueRow(c, "End colour", "glyph_hue_b", Tint.hueB()), false);
-        cg.add(Rows.sliderRow(c, pal, "Vividness", 0, 100, p.glyphVivid(), "%", setter("glyph_vivid")), false);
-        addGroup(cg);
+        // the sliders, each kind folded up under its name
+        Rows.Group g = new Rows.Group(c, pal);
+        LinearLayout in = inside(c);
+        in.addView(hueRow(c, "Start colour", "glyph_hue_a", Tint.hueA()));
+        in.addView(hueRow(c, "End colour", "glyph_hue_b", Tint.hueB()));
+        in.addView(Rows.sliderRow(c, pal, "Vividness", 0, 100, p.glyphVivid(), "%", setter("glyph_vivid")));
+        g.add(Rows.folding(c, pal, 0, "Colours", null, in, open));
 
-        // gradient
-        body.addView(Rows.sectionHeader(c, pal, "Gradient"));
-        Rows.Group gg = new Rows.Group(c, pal);
-        gg.add(Rows.sliderRow(c, pal, "Strength", 0, 100, p.glyphStrength(), "%", setter("glyph_strength")), false);
-        gg.add(Rows.sliderRow(c, pal, "Glow", 0, 100, p.glyphGlow(), "%", setter("glyph_glow")), false);
-        gg.add(Rows.segRow(c, pal, "Direction", new String[]{"Diagonal", "Top–bottom", "Left–right"},
+        in = inside(c);
+        in.addView(Rows.sliderRow(c, pal, "Strength", 0, 100, p.glyphStrength(), "%", setter("glyph_strength")));
+        in.addView(Rows.sliderRow(c, pal, "Glow", 0, 100, p.glyphGlow(), "%", setter("glyph_glow")));
+        in.addView(Rows.segRow(c, pal, "Direction", new String[]{"Diagonal", "Top–bottom", "Left–right"},
                 p.glyphDirection(), new Rows.Choice() {
             @Override
             public void onChoice(int i) {
                 p.setGlyph("glyph_dir", i);
                 touched();
             }
-        }), false);
-        addGroup(gg);
+        }));
+        g.add(Rows.folding(c, pal, 0, "Gradient", null, in, open));
 
-        // shine
-        body.addView(Rows.sectionHeader(c, pal, "Shine"));
-        Rows.Group sg = new Rows.Group(c, pal);
-        sg.add(Rows.sliderRow(c, pal, "Tilt shimmer", 0, 100, p.shimmer(), "%", homeSetter("shimmer", false)), false);
-        sg.add(Rows.sliderRow(c, pal, "Floor reflection", 0, 100, p.reflection(), "%", homeSetter("reflection", false)), false);
-        sg.add(new Rows.SwitchRow(c, pal, Glyphs.GRID, "Category hues", "Each kind of app takes its own part of the gradient",
+        in = inside(c);
+        LinearLayout shimmer = Rows.sliderRow(c, pal, "Tilt shimmer", 0, 100, p.shimmer(), "%", homeSetter("shimmer", false));
+        Rows.explain(shimmer, shimmer, pal, "Sweeps a band of light across Home as you tilt the phone; it rests when you hold still.");
+        in.addView(shimmer);
+        LinearLayout floor = Rows.sliderRow(c, pal, "Floor reflection", 0, 100, p.reflection(), "%", homeSetter("reflection", false));
+        Rows.explain(floor, floor, pal, "A faint reflection under Home and dock icons.");
+        in.addView(floor);
+        in.addView(Rows.lineSwitch(c, pal, 0, "Category hues", "Each kind of app takes its own part of the gradient.",
                 p.categoryHues(), new Ui.IosSwitch.Listener() {
                     @Override
                     public void onChanged(boolean on) {
@@ -199,25 +199,21 @@ final class ColoursPane extends ListPane {
                         touched();
                     }
                 }));
-        addGroup(sg);
-        addFooter("Shimmer sweeps a band of light across Home as you tilt the phone; it rests when you hold still. Reflections sit under Home and dock icons.");
+        g.add(Rows.folding(c, pal, 0, "Shine", null, in, open));
 
-        // dock
-        body.addView(Rows.sectionHeader(c, pal, "Dock"));
-        Rows.Group dg = new Rows.Group(c, pal);
-        dg.add(Rows.segRow(c, pal, "Style", new String[]{"Match", "Classic", "Hidden", "Panel", "Outline"},
+        in = inside(c);
+        in.addView(Rows.segRow(c, pal, "Style", new String[]{"Match", "Classic", "Hidden", "Panel", "Outline"},
                 p.dockStyle(), new Rows.Choice() {
             @Override
             public void onChoice(int i) {
                 p.putInt("dock_style", i);
                 if (HomeActivity.I.surface != null) HomeActivity.I.surface.applyDock();
             }
-        }), false);
-        dg.add(Rows.sliderRow(c, pal, "Strength", 0, 100, p.dockStrength(), "%", homeSetter("dock_strength", true)), false);
-        addGroup(dg);
+        }));
+        in.addView(Rows.sliderRow(c, pal, "Strength", 0, 100, p.dockStrength(), "%", homeSetter("dock_strength", true)));
+        g.add(Rows.folding(c, pal, 0, "Dock", null, in, open));
 
-        Rows.Group rg = new Rows.Group(c, pal);
-        LinearLayout reset = Rows.row(c, pal, Glyphs.REFRESH, "Reset to theme colours", null, false);
+        LinearLayout reset = Rows.row(c, pal, 0, "Reset to theme colours", null, false);
         reset.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -227,9 +223,19 @@ final class ColoursPane extends ListPane {
                 build();
             }
         });
-        rg.add(reset);
-        addGroup(rg);
+        g.add(reset);
+        addGroup(g);
         refreshPreview();
+    }
+
+    /** The open folds, kept as the page is built again after a choice. */
+    private final java.util.Set<String> open = new java.util.HashSet<String>();
+
+    private static LinearLayout inside(Context c) {
+        LinearLayout in = new LinearLayout(c);
+        in.setOrientation(LinearLayout.VERTICAL);
+        in.setPadding(0, 0, 0, Util.dp(c, 8));
+        return in;
     }
 
     private HorizontalScrollView looksRow, presetsRow;

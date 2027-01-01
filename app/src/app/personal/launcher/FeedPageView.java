@@ -9,7 +9,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
@@ -28,8 +27,9 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
     private final Ui.IconButton markBtn, manageBtn, searchBtn;
     private String query = "";
     private final Rows.Segmented segmented;
-    private final HorizontalScrollView chipScroll;
-    private final LinearLayout chips;
+    /** Whose articles are listed, over the unread count: a press picks another category or site. */
+    private final LinearLayout pick;
+    private final TextView scopeV;
     private final ListView list;
     private final LinearLayout emptyBox;
     private final TextView emptyTitle, emptySub, emptyBtn;
@@ -79,12 +79,38 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
         title.setTextSize(24f);
         title.setMinHeight(title.getLineHeight());
         countV = Ui.text(c, "", 12.5f, pal.accent, Ui.medium());
+        countV.setSingleLine();
+        scopeV = Ui.ellipsized(c, "", 12.5f, pal.accent, Ui.medium(), 1);
+        pick = new LinearLayout(c);
+        pick.setGravity(Gravity.CENTER_VERTICAL);
+        pick.setMinimumHeight(Util.dp(c, 40));
+        pick.addView(scopeV);
+        TextView dot = Ui.text(c, "·", 12.5f, pal.accent, Ui.medium());
+        dot.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-2, -2);
+        dl.leftMargin = dl.rightMargin = Util.dp(c, 6);
+        pick.addView(dot, dl);
+        pick.addView(countV);
+        Ui.IconButton down = new Ui.IconButton(c, Glyphs.CHEVRON, pal.accent, 14f);
+        down.setClickable(false);
+        down.setRotation(90f);
+        LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(Util.dp(c, 16), Util.dp(c, 16));
+        wl.leftMargin = Util.dp(c, 4);
+        pick.addView(down, wl);
+        Rows.dim(pick);
+        pick.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Util.tick(v);
+                showScopes();
+            }
+        });
+        pick.setVisibility(GONE);
         LinearLayout titleCol = new LinearLayout(c);
         titleCol.setOrientation(LinearLayout.VERTICAL);
         titleCol.addView(title, new LinearLayout.LayoutParams(-2, -2));
-        LinearLayout.LayoutParams cvl = new LinearLayout.LayoutParams(-2, -2);
-        cvl.topMargin = Util.dp(c, 2);
-        titleCol.addView(countV, cvl);
+        boolean own = Ui.bigText(c); // larger text needs the whole width for it
+        if (!own) titleCol.addView(pick, new LinearLayout.LayoutParams(-2, -2));
         head.addView(titleCol, new LinearLayout.LayoutParams(0, -2, 1f));
         searchBtn = new Ui.IconButton(c, Glyphs.SEARCH, pal.accent, 24f);
         searchBtn.setContentDescription("Search articles");
@@ -96,6 +122,11 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
         head.addView(markBtn, new LinearLayout.LayoutParams(Util.dp(c, 48), Util.dp(c, 48)));
         head.addView(manageBtn, new LinearLayout.LayoutParams(Util.dp(c, 48), Util.dp(c, 48)));
         column.addView(head, new LinearLayout.LayoutParams(-1, -2));
+        if (own) {
+            LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(-2, -2);
+            ol.leftMargin = ol.rightMargin = Util.dp(c, Aurora.PAD_DP);
+            column.addView(pick, ol);
+        }
 
         segmented = new Rows.Segmented(c, pal, FILTERS, LauncherApp.I.prefs.getInt("feed_filter", 0), new Rows.Choice() {
             @Override
@@ -110,20 +141,8 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
         slp.leftMargin = Util.dp(c, Aurora.PAD_DP);
         slp.rightMargin = Util.dp(c, Aurora.PAD_DP);
-        slp.topMargin = Util.dp(c, 10);
+        slp.topMargin = Util.dp(c, own ? 2 : 0);
         column.addView(segmented, slp);
-
-        chipScroll = new HorizontalScrollView(c);
-        chipScroll.setHorizontalScrollBarEnabled(false);
-        chipScroll.setOverScrollMode(OVER_SCROLL_IF_CONTENT_SCROLLS);
-        chips = new LinearLayout(c);
-        chips.setOrientation(LinearLayout.HORIZONTAL);
-        // the last chip already has 8dp after it
-        chips.setPadding(Util.dp(c, Aurora.PAD_DP), Util.dp(c, 4), Util.dp(c, Aurora.PAD_DP - 8), Util.dp(c, 4));
-        chipScroll.addView(chips, new FrameLayout.LayoutParams(-2, -2));
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, -2);
-        clp.topMargin = Util.dp(c, 6);
-        column.addView(chipScroll, clp);
 
         FrameLayout body = new FrameLayout(c);
         list = new ListView(c);
@@ -372,12 +391,6 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
         }
     }
 
-    public boolean isOverHScroller(float rawX, float rawY) {
-        int[] loc = new int[2];
-        chipScroll.getLocationOnScreen(loc);
-        return rawY >= loc[1] && rawY <= loc[1] + chipScroll.getHeight() && chipScroll.getWidth() > 0;
-    }
-
     // ---------------------------------------------------------------- data
 
     private String scopeCategory() {
@@ -419,7 +432,7 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
                 final List<Article> res = db.articles(filter, feedId, cat, q, most);
                 final List<Feed> feeds = db.feeds();
                 final List<String> cats = db.categories();
-                final int unreadN = db.countArticles(FeedDb.UNREAD, 0, null, null, 1000);
+                final int unreadN = db.countArticles(FeedDb.UNREAD, feedId, cat, null, 1000);
                 LauncherApp.I.main.post(new Runnable() {
                     @Override
                     public void run() {
@@ -429,13 +442,13 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
                         items = res;
                         agesAt = android.os.SystemClock.elapsedRealtime();
                         hasFeeds = !feeds.isEmpty();
-                        countV.setText(feeds.isEmpty() ? "" : (unreadN == 0 ? "All caught up" : (unreadN > 999 ? "999+" : unreadN) + " unread"));
+                        countV.setText(feeds.isEmpty() ? "" : (unreadN == 0 ? "all read" : (unreadN > 999 ? "999+" : unreadN) + " unread"));
                         adapter.notifyDataSetChanged();
                         if (place != null) {
                             topSeen = place[0]; // the new ones above haven't been scrolled past
                             list.setSelectionFromTop(place[0], place[1]);
                         }
-                        buildChips(feeds, cats);
+                        showScope(feeds, cats);
                         updateEmpty(feeds, filter);
                     }
                 });
@@ -488,90 +501,90 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
         }
     }
 
-    private void buildChips(List<Feed> feeds, List<String> cats) {
-        chips.removeAllViews();
-        String scope = LauncherApp.I.prefs.getString("feed_scope", "");
-        boolean feedGone = false;
-        if (scope.startsWith("f:")) {
-            feedGone = true;
-            for (Feed f : feeds) if (scope.equals("f:" + f.id)) feedGone = false;
+    private List<Feed> feedsNow = new ArrayList<Feed>();
+    private List<String> catsNow = new ArrayList<String>();
+
+    /** Says whose articles are listed: everyone's, a category's or one site's. */
+    private void showScope(List<Feed> feeds, List<String> cats) {
+        feedsNow = feeds;
+        catsNow = cats;
+        String scope = LauncherApp.I.prefs.getString("feed_scope", ""), name = "All feeds";
+        if (scope.startsWith("c:")) {
+            if (cats.contains(scope.substring(2))) name = scope.substring(2);
+            else scope = null;
+        } else if (scope.startsWith("f:")) {
+            String one = null;
+            for (Feed f : feeds) if (scope.equals("f:" + f.id)) one = f.displayTitle();
+            if (one == null) scope = null;
+            else name = one;
         }
-        if (feedGone || (scope.startsWith("c:") && !cats.contains(scope.substring(2)))) {
-            // the category was deleted or emptied
+        if (scope == null) {
+            // the category was deleted or emptied, or the feed is gone
             LauncherApp.I.prefs.putString("feed_scope", "");
-            scope = "";
             load();
         }
-        addChip("All", "", scope.length() == 0, false);
-        for (String cat : cats) addChip(cat, "c:" + cat, scope.equals("c:" + cat), false);
-        // muted feeds come last, dimmed with a small crossed-out eye, so they're easy to find and unmute
-        for (Feed f : feeds) if (!f.muted) addChip(f.displayTitle(), "f:" + f.id, scope.equals("f:" + f.id), false);
-        for (Feed f : feeds) if (f.muted) addChip(f.displayTitle(), "f:" + f.id, scope.equals("f:" + f.id), true);
-        chipScroll.setVisibility(feeds.isEmpty() ? GONE : VISIBLE);
+        // a long name gives way to the count beside it
+        Context c = getContext();
+        int room = (getWidth() > 0 ? getWidth() : getResources().getDisplayMetrics().widthPixels)
+                - Util.dp(c, Ui.bigText(c) ? 2 * Aurora.PAD_DP : Aurora.PAD_DP + 8 + 3 * 48);
+        scopeV.setMaxWidth(Math.max(Util.dp(c, 48), room - Math.round(countV.getPaint().measureText(countV.getText().toString())) - Util.dp(c, 42)));
+        scopeV.setText(name);
+        pick.setContentDescription(name + ", " + countV.getText() + ". Choose a category or a site");
+        pick.setVisibility(feeds.isEmpty() ? GONE : VISIBLE);
     }
 
-    private void addChip(String label, final String scope, boolean selected, final boolean muted) {
-        Context c = getContext();
-        int fg = selected ? pal.onAccent : muted ? pal.text3 : pal.text;
-        TextView t = Ui.ellipsized(c, label, 14f, fg, Ui.medium(), 1);
-        t.setMaxWidth(Util.dp(c, 180));
+    /** Everything, each category and each site. Holding one opens its own menu, as its chip did. */
+    private void showScopes() {
+        Sheet s = new Sheet(getContext(), "Show");
+        String scope = LauncherApp.I.prefs.getString("feed_scope", "");
+        addScope(s, Glyphs.GRID, "All feeds", "", scope, false);
+        for (String cat : catsNow) addScope(s, Glyphs.LIST, cat, "c:" + cat, scope, false);
+        // muted feeds come last, dimmed with a crossed-out eye, so they're easy to find and unmute
+        for (Feed f : feedsNow) if (!f.muted) addScope(s, Glyphs.RSS, f.displayTitle(), "f:" + f.id, scope, false);
+        for (Feed f : feedsNow) if (f.muted) addScope(s, Glyphs.EYEOFF, f.displayTitle(), "f:" + f.id, scope, true);
+        s.show();
+    }
+
+    private void addScope(final Sheet s, int glyph, final String label, final String scope, String now, final boolean muted) {
+        final Context c = getContext();
+        LinearLayout r = Rows.row(c, pal, glyph, label, null, false);
+        r.setMinimumHeight(Util.dp(c, 52));
         if (muted) {
-            t.setCompoundDrawables(glyphIcon(Glyphs.EYEOFF, fg, Util.dp(c, 15)), null, null, null);
-            t.setCompoundDrawablePadding(Util.dp(c, 6));
-            t.setContentDescription(label + ", muted in All");
+            ((TextView) r.findViewWithTag("title")).setTextColor(pal.text2);
+            r.setContentDescription(label + ", muted in All");
         }
-        t.setPadding(Util.dp(c, 16), Util.dp(c, 7), Util.dp(c, 16), Util.dp(c, 7));
-        // Duskfall chips: 12dp corners, a quiet white-6% fill; the chosen one carries the gradient
-        // (an active marker) with dark ink on it
-        t.setMinHeight(Util.dp(c, 44));
-        t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setSelected(selected);
-        if (!muted) t.setTypeface(Fonts.bai(selected ? 600 : 500));
-        t.setBackground(selected ? Aurora.stillFill(Util.dpf(c, Aurora.R_BTN)) : Aurora.chipOff(c));
-        t.setOnClickListener(new OnClickListener() {
+        if (scope.equals(now)) {
+            Ui.IconButton on = new Ui.IconButton(c, Glyphs.CHECK, pal.accent, 20f);
+            on.setClickable(false);
+            Rows.addTrailing(r, on);
+            r.setStateDescription("Selected");
+        }
+        r.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
+                if (s.isClosing()) return;
                 Util.tick(v);
                 LauncherApp.I.prefs.putString("feed_scope", scope);
                 FeedDb.clearKept();
                 list.setSelection(0);
                 load();
+                s.dismiss();
             }
         });
-        if (scope.startsWith("f:")) {
-            final long fid;
-            long parsed;
-            try {
-                parsed = Long.parseLong(scope.substring(2));
-            } catch (Exception e) {
-                parsed = 0;
-            }
-            fid = parsed;
-            final String name = label;
-            t.setOnLongClickListener(new Ui.LongPress() {
+        if (scope.length() > 0) {
+            r.setOnLongClickListener(new Ui.LongPress() {
                 @Override
                 public boolean onLongClick(View v) {
+                    if (s.isClosing()) return true;
                     Util.longPress(v);
-                    showFeedMenu(fid, name, muted);
+                    s.dismiss();
+                    if (scope.startsWith("c:")) showCategoryMenu(scope.substring(2));
+                    else showFeedMenu(Long.parseLong(scope.substring(2)), label, muted);
                     return true;
                 }
             });
         }
-        if (scope.startsWith("c:")) {
-            final String cat = scope.substring(2);
-            t.setOnLongClickListener(new Ui.LongPress() {
-                @Override
-                public boolean onLongClick(View v) {
-                    Util.longPress(v);
-                    showCategoryMenu(cat);
-                    return true;
-                }
-            });
-        }
-        Ui.pressable(t);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-        lp.rightMargin = Util.dp(c, 8);
-        chips.addView(t, lp);
+        s.body.addView(r, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private void unsubscribe(final long feedId, final String name) {
@@ -608,30 +621,6 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
         }, null);
     }
 
-    /** A Glyphs icon as a drawable, for a chip's leading icon. */
-    private static android.graphics.drawable.Drawable glyphIcon(final int glyph, final int color, final int size) {
-        android.graphics.drawable.Drawable d = new android.graphics.drawable.Drawable() {
-            @Override
-            public void draw(android.graphics.Canvas cv) {
-                android.graphics.Rect b = getBounds();
-                Glyphs.draw(cv, glyph, b.exactCenterX(), b.exactCenterY(), b.width(), color, false);
-            }
-
-            @Override
-            public void setAlpha(int a) {}
-
-            @Override
-            public void setColorFilter(android.graphics.ColorFilter f) {}
-
-            @Override
-            public int getOpacity() {
-                return android.graphics.PixelFormat.TRANSLUCENT;
-            }
-        };
-        d.setBounds(0, 0, size, size);
-        return d;
-    }
-
     /** Mutes or unmutes a feed in All, with Undo. */
     private void setMuted(final long feedId, final String name, final boolean mute) {
         LauncherApp.I.io.execute(new Runnable() {
@@ -656,7 +645,7 @@ public class FeedPageView extends FrameLayout implements Ui.InsetsAware, FeedDb.
     private void showFeedMenu(final long feedId, final String name, final boolean muted) {
         Sheet s = new Sheet(getContext(), name);
         s.row(muted ? Glyphs.EYE : Glyphs.EYEOFF, muted ? "Unmute" : "Mute in All",
-                muted ? "Show its articles in All again" : "Keep its articles out of All; tap its chip to read it", false, new Runnable() {
+                muted ? "Show its articles in All again" : "Keep its articles out of All; pick it in the list to read it", false, new Runnable() {
             @Override
             public void run() {
                 setMuted(feedId, name, !muted);

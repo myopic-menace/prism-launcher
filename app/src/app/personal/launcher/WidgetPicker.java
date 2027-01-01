@@ -83,45 +83,10 @@ public class WidgetPicker extends ListPane {
 
     private View prismRow(int glyph, String title, String sub, final String what) {
         final Context c = getContext();
-        int[] cell = cellPx();
-        int[] span = PrismCards.span(what);
-        int sx = span[0], sy = span[1];
-        LinearLayout r = new LinearLayout(c);
-        r.setOrientation(LinearLayout.VERTICAL);
-        r.setPadding(Util.dp(c, Rows.IN_DP), Util.dp(c, 14), Util.dp(c, Rows.IN_DP), Util.dp(c, 14));
-        // the card itself, as it will look on Home, with fictional content (Duskfall section 13: a
-        // picker never shows your notes or headlines)
-        int gap = 2 * Util.dp(c, CellLayout.INSET_DP);
-        PreviewBox box = new PreviewBox(c, sx * cell[0] - gap, sy * cell[1] - gap);
-        box.setBackground(previewWell(c));
-        box.setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
-        try {
-            box.showWidget(PrismCards.preview(c, what), false);
-        } catch (Throwable ignored) {
-            // no preview is better than no picker
-        }
-        r.addView(box, new LinearLayout.LayoutParams(-1, -2));
-        LinearLayout bottom = new LinearLayout(c);
-        bottom.setOrientation(LinearLayout.HORIZONTAL);
-        bottom.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout col = new LinearLayout(c);
-        col.setOrientation(LinearLayout.VERTICAL);
-        boolean big = Ui.bigText(c);
-        col.addView(Ui.ellipsized(c, title, 15f, pal.text, Fonts.jost(400), big ? 2 : 1));
-        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2);
-        sl.topMargin = Util.dp(c, 2);
-        col.addView(Ui.ellipsized(c, sub, 13f, pal.text2, null, big ? 5 : 2), sl);
-        bottom.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
-        bottom.addView(gridSize(c, sx, sy));
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
-        blp.topMargin = Util.dp(c, 12);
-        r.addView(bottom, blp);
-        r.setContentDescription(title + ", " + sx + " by " + sy + ". Add to Home");
-        r.setClickable(true);
-        Rows.dim(r);
-        r.setOnClickListener(new View.OnClickListener() {
+        final int[] span = PrismCards.span(what);
+        return pickRow(glyph, title, sub, span[0], span[1], new Runnable() {
             @Override
-            public void onClick(View v) {
+            public void run() {
                 dismiss();
                 HomeSurface hs = HomeActivity.I.surface;
                 if (stack != null) {
@@ -131,29 +96,86 @@ public class WidgetPicker extends ListPane {
                     hs.addPrismWidget(what);
                 }
             }
+        }, new Picture() {
+            @Override
+            public void draw(PreviewBox box) {
+                // the card itself, as it will look on Home, with fictional content (Duskfall section 13: a
+                // picker never shows your notes or headlines)
+                box.setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
+                try {
+                    box.showWidget(PrismCards.preview(c, what), false);
+                } catch (Throwable ignored) {
+                    // no preview is better than no picker
+                }
+            }
         });
-        return r;
+    }
+
+    /** Draws a widget's picture into its box, when its line is first pressed. */
+    private interface Picture {
+        void draw(PreviewBox box);
+    }
+
+    /** A widget on one line: pressing it shows its picture under it, and the plus adds it. */
+    private View pickRow(int glyph, final String title, String sub, final int sx, final int sy, final Runnable add, final Picture picture) {
+        final Context c = getContext();
+        LinearLayout both = new LinearLayout(c);
+        both.setOrientation(LinearLayout.VERTICAL);
+        final LinearLayout line = Rows.row(c, pal, glyph, title, null, false);
+        line.setPadding(Util.dp(c, Rows.IN_DP), Util.dp(c, 4), Util.dp(c, 8), Util.dp(c, 4));
+        android.widget.TextView size = Ui.text(c, sx + " × " + sy, 15f, pal.text2, Fonts.jost(400));
+        size.setFontFeatureSettings("tnum");
+        Rows.addTrailing(line, size);
+        Ui.IconButton plus = new Ui.IconButton(c, Glyphs.PLUS, pal.text, 22f);
+        plus.setContentDescription("Add " + title + ", " + sx + " by " + sy);
+        plus.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Util.tick(v);
+                add.run();
+            }
+        });
+        line.addView(plus, new LinearLayout.LayoutParams(Util.dp(c, 48), Util.dp(c, 48)));
+        both.addView(line, new LinearLayout.LayoutParams(-1, -2));
+
+        // the preview: the widget drawn at its real size on Home, scaled to fit
+        final LinearLayout in = new LinearLayout(c);
+        in.setOrientation(LinearLayout.VERTICAL);
+        in.setPadding(Util.dp(c, Rows.IN_DP), Util.dp(c, 4), Util.dp(c, Rows.IN_DP), Util.dp(c, 14));
+        int[] cell = cellPx();
+        int gap = 2 * Util.dp(c, CellLayout.INSET_DP);
+        final PreviewBox box = new PreviewBox(c, sx * cell[0] - gap, sy * cell[1] - gap);
+        box.setBackground(previewWell(c));
+        box.setClipToOutline(true);
+        in.addView(box, new LinearLayout.LayoutParams(-1, -2));
+        if (sub != null) {
+            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2);
+            sl.topMargin = Util.dp(c, 10);
+            in.addView(Ui.text(c, sub, 13f, pal.text2, null), sl);
+        }
+        in.setVisibility(GONE);
+        both.addView(in, new LinearLayout.LayoutParams(-1, -2));
+        line.setStateDescription("Picture hidden");
+        line.setOnClickListener(new View.OnClickListener() {
+            private boolean drawn;
+
+            @Override
+            public void onClick(View v) {
+                boolean show = in.getVisibility() != VISIBLE;
+                if (show && !drawn) {
+                    drawn = true;
+                    picture.draw(box);
+                }
+                in.setVisibility(show ? VISIBLE : GONE);
+                line.setStateDescription(show ? "Picture shown" : "Picture hidden");
+            }
+        });
+        return both;
     }
 
     /** The well a preview sits in: a quiet white-4% panel with 12dp corners. */
     private static android.graphics.drawable.Drawable previewWell(Context c) {
         return Gfx.round(0x0AFFFFFF, Util.dpf(c, Aurora.R_BTN));
-    }
-
-    /** The widget's grid size ("4 × 2") in tabular figures, then the add glyph. */
-    private View gridSize(Context c, int sx, int sy) {
-        LinearLayout g = new LinearLayout(c);
-        g.setOrientation(LinearLayout.HORIZONTAL);
-        g.setGravity(Gravity.CENTER_VERTICAL);
-        android.widget.TextView t = Ui.text(c, sx + " × " + sy, 15f, pal.text2, Fonts.jost(400));
-        t.setFontFeatureSettings("tnum");
-        g.addView(t);
-        Ui.IconButton plus = new Ui.IconButton(c, Glyphs.PLUS, pal.text, 22f);
-        plus.setClickable(false);
-        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(Util.dp(c, 30), Util.dp(c, 30));
-        pl.leftMargin = Util.dp(c, 10);
-        g.addView(plus, pl);
-        return g;
     }
 
     private static final class Group {
@@ -166,7 +188,7 @@ public class WidgetPicker extends ListPane {
 
     /**
      * The Prism section shows at once; the installed widgets are listed off the UI thread (asking
-     * every app for its widgets and labels is slow), and each preview image loads on its own.
+     * every app for its widgets and labels is slow), and each picture is drawn when its line is pressed.
      */
     private void build() {
         final Context c = getContext();
@@ -240,7 +262,6 @@ public class WidgetPicker extends ListPane {
                             return;
                         }
                         for (Group g : sorted) section(g);
-                        pump();
                     }
                 });
             }
@@ -268,26 +289,6 @@ public class WidgetPicker extends ListPane {
 
     // ---------------------------------------------------------------- previews
 
-    /** Previews still to be drawn, top first; one is drawn per frame so scrolling stays smooth. */
-    private final List<Runnable> pending = new ArrayList<Runnable>();
-    private final Runnable pumper = new Runnable() {
-        @Override
-        public void run() {
-            if (pending.isEmpty() || !isAttachedToWindow()) return;
-            try {
-                pending.remove(0).run();
-            } catch (Throwable t) {
-                // one app's broken preview never stops the others
-            }
-            if (!pending.isEmpty()) postOnAnimation(this);
-        }
-    };
-
-    private void pump() {
-        removeCallbacks(pumper);
-        if (!pending.isEmpty()) postOnAnimation(pumper);
-    }
-
     /** One cell on Home, in pixels, for drawing previews at their real size. */
     private int[] cellPx() {
         Context c = getContext();
@@ -300,81 +301,61 @@ public class WidgetPicker extends ListPane {
     private View widgetRow(final AppWidgetProviderInfo info, String label, final RemoteViews generated) {
         final Context c = getContext();
         final int[] sp = span(c, info);
-        int[] cell = cellPx();
-        LinearLayout row = new LinearLayout(c);
-        row.setOrientation(LinearLayout.VERTICAL);
-        row.setPadding(Util.dp(c, Rows.IN_DP), Util.dp(c, 14), Util.dp(c, Rows.IN_DP), Util.dp(c, 14));
-
-        // the preview: the widget drawn at its real size on Home, scaled to fit
-        int gap = 2 * Util.dp(c, CellLayout.INSET_DP);
-        final PreviewBox box = new PreviewBox(c, sp[0] * cell[0] - gap, sp[1] * cell[1] - gap);
-        box.setBackground(previewWell(c));
-        box.setClipToOutline(true);
-        row.addView(box, new LinearLayout.LayoutParams(-1, -2));
-        if (generated != null || info.previewLayout != 0) {
-            pending.add(new Runnable() {
-                @Override
-                public void run() {
-                    RemoteViews rv = generated != null ? generated : new RemoteViews(info.provider.getPackageName(), info.previewLayout);
-                    android.appwidget.AppWidgetHostView hv = new android.appwidget.AppWidgetHostView(c);
-                    hv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-                    hv.setAppWidget(-1, info);
-                    hv.setPadding(0, 0, 0, 0);
-                    hv.updateAppWidget(rv);
-                    box.showWidget(hv);
-                }
-            });
-        } else {
-            LauncherApp.I.io.execute(new Runnable() {
-                @Override
-                public void run() {
-                    Drawable d = null;
-                    boolean icon = false;
-                    try {
-                        d = info.loadPreviewImage(c, 0);
-                        if (d == null) {
-                            d = info.loadIcon(c, 0);
-                            icon = true;
-                        }
-                    } catch (Exception ignored) {
-                    }
-                    final Drawable dd = d;
-                    final boolean ic = icon;
-                    LauncherApp.I.main.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            // Duskfall section 13: a provider with no preview gets a clearly labelled
-                            // fallback (its icon, if any, and the words "No preview from this app")
-                            box.showImage(dd, ic || dd == null);
-                        }
-                    });
-                }
-            });
-        }
-
-        LinearLayout bottom = new LinearLayout(c);
-        bottom.setOrientation(LinearLayout.HORIZONTAL);
-        bottom.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout col = new LinearLayout(c);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.addView(Ui.ellipsized(c, label, 15f, pal.text, Fonts.jost(400), 2));
-        bottom.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
-        bottom.addView(gridSize(c, sp[0], sp[1]));
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
-        blp.topMargin = Util.dp(c, 12);
-        row.addView(bottom, blp);
-
-        row.setContentDescription(label + ", " + sp[0] + " by " + sp[1] + ". Add to Home");
-        row.setClickable(true);
-        Rows.dim(row);
-        row.setOnClickListener(new View.OnClickListener() {
+        return pickRow(0, label, null, sp[0], sp[1], new Runnable() {
             @Override
-            public void onClick(View v) {
+            public void run() {
                 dismiss();
                 HomeActivity.I.addWidget(info, sp[0], sp[1], stack);
             }
+        }, new Picture() {
+            @Override
+            public void draw(PreviewBox box) {
+                if (generated != null || info.previewLayout != 0) {
+                    try {
+                        RemoteViews rv = generated != null ? generated : new RemoteViews(info.provider.getPackageName(), info.previewLayout);
+                        android.appwidget.AppWidgetHostView hv = new android.appwidget.AppWidgetHostView(c);
+                        hv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+                        hv.setAppWidget(-1, info);
+                        hv.setPadding(0, 0, 0, 0);
+                        hv.updateAppWidget(rv);
+                        box.showWidget(hv);
+                        return;
+                    } catch (Throwable t) {
+                        // an app's broken preview: its picture or icon instead
+                    }
+                }
+                image(info, box);
+            }
         });
-        return row;
+    }
+
+    private void image(final AppWidgetProviderInfo info, final PreviewBox box) {
+        final Context c = getContext();
+        LauncherApp.I.io.execute(new Runnable() {
+            @Override
+            public void run() {
+                Drawable d = null;
+                boolean icon = false;
+                try {
+                    d = info.loadPreviewImage(c, 0);
+                    if (d == null) {
+                        d = info.loadIcon(c, 0);
+                        icon = true;
+                    }
+                } catch (Exception ignored) {
+                }
+                final Drawable dd = d;
+                final boolean ic = icon;
+                LauncherApp.I.main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        // Duskfall section 13: a provider with no preview gets a clearly labelled
+                        // fallback (its icon, if any, and the words "No preview from this app")
+                        box.showImage(dd, ic || dd == null);
+                    }
+                });
+            }
+        });
     }
 
     /**

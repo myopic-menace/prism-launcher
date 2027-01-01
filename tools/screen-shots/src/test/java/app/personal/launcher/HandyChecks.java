@@ -148,7 +148,6 @@ public class HandyChecks {
         while (started() != null) { }
         a.surface.openSearch();
         Shots.idle();
-        assertNotNull(says("LIKELY NOW"));
         picture("likely");
         List<AppIconView> icons = new ArrayList<AppIconView>();
         Shots.all(a.surface.search, AppIconView.class, icons);
@@ -162,7 +161,9 @@ public class HandyChecks {
         assertFalse("a tap opens it and search closes", a.surface.search.getVisibility() == View.VISIBLE && a.surface.search.getAlpha() > 0);
         a.surface.openSearchWith("mail");
         Shots.idle();
-        assertNull("only before you type", says("LIKELY NOW"));
+        icons.clear();
+        Shots.all(a.surface.search, AppIconView.class, icons);
+        for (AppIconView v : icons) assertFalse("only before you type: " + v.entry.label, v.entry.label.equals("Wallet"));
     }
 
     // ------------------------------------------------------------------ what's waiting
@@ -223,7 +224,7 @@ public class HandyChecks {
         hold("Signal");
         button("Don’t offer this again").performClick();
         Shots.settle(500);
-        assertNotNull("the menu stays", says("App Info"));
+        assertNotNull("the menu stays", says("More"));
         assertNull(says("Show What’s Waiting"));
         hold("Signal");
         assertNull(says("Show What’s Waiting"));
@@ -248,13 +249,13 @@ public class HandyChecks {
         assertNull("only this app's", says("Someone else"));
         View clear = button("Clear Lee");
         assertTrue(clear.getWidth() >= Util.dp(a, 48) && clear.getHeight() >= Util.dp(a, 48));
-        View infoRow = (View) says("App Info").getParent();
+        View infoRow = (View) says("More").getParent();
         clear.performClick();
         clear.performClick();
         Shots.settle(400);
         Shots.shot(root(), 1233, 2673);
         assertNull(says("Lee"));
-        assertNotNull("the menu stays, whole", says("App Info"));
+        assertNotNull("the menu stays, whole", says("More"));
         Set<String> left = new HashSet<String>();
         for (StatusBarNotification s : service.getActiveNotifications()) left.add(s.getKey());
         assertFalse(left.contains(lee.getKey()));
@@ -272,7 +273,7 @@ public class HandyChecks {
         hold("Signal");
         ((View) says("Only text").getParent()).performClick();
         Shots.settle(600);
-        assertNull("no crash and the menu is gone", says("App Info"));
+        assertNull("no crash and the menu is gone", says("More"));
         service.onListenerDisconnected();
         Shots.settle(400);
         hold("Signal");
