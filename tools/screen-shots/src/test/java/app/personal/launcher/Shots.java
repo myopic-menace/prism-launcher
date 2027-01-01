@@ -705,20 +705,28 @@ public class Shots {
     private static void presses(final HomeActivity a, final boolean hold, final String... names) {
         later(a, new Runnable() { public void run() {
             settle(400); // what is read first
-            View in = a.topPane() == null ? a.getWindow().getDecorView() : a.topPane();
-            for (String n : names) {
-                View v = null;
-                for (View x : views(in)) if (x instanceof android.widget.TextView && n.contentEquals(((android.widget.TextView) x).getText())) { v = x; break; }
-                while (v != null && !(hold ? v.isLongClickable() : v.hasOnClickListeners())) v = v.getParent() instanceof View ? (View) v.getParent() : null;
-                if (v == null) throw new AssertionError("nothing says " + n);
-                if (hold) v.performLongClick();
-                else v.performClick();
-            }
+            press(a, hold, names);
         } });
     }
-    static void open_appmenumore(HomeActivity a) { open_appmenu(a); a.surface.postDelayed(presser(a, "More"), 900); }
-    private static Runnable presser(final HomeActivity a, final String n) {
-        return new Runnable() { public void run() { presses(a, false, n); } };
+    private static void press(HomeActivity a, boolean hold, String... names) {
+        View in = a.topPane() == null ? a.getWindow().getDecorView() : a.topPane();
+        for (String n : names) {
+            View v = null;
+            for (View x : views(in)) if (x instanceof android.widget.TextView && n.contentEquals(((android.widget.TextView) x).getText())) { v = x; break; }
+            while (v != null && !(hold ? v.isLongClickable() : v.hasOnClickListeners())) v = v.getParent() instanceof View ? (View) v.getParent() : null;
+            if (v == null) throw new AssertionError("nothing says " + n);
+            if (hold) v.performLongClick();
+            else v.performClick();
+        }
+    }
+    static void open_appmenumore(final HomeActivity a) {
+        fillHome(a);
+        // in one go: leaving Home closes a menu, so a press that comes later may find it gone
+        later(a, new Runnable() { public void run() {
+            HomeItem f = first(a, HomeItem.APP);
+            a.surface.onItemLongPress(a.surface.viewOf(f), f);
+            press(a, false, "More");
+        } });
     }
     static void open_feedpick(HomeActivity a) { open_feedmany(a); presses(a, false, "All feeds"); }
     static void open_feedfolds(HomeActivity a) { open_feedmanmany(a); presses(a, false, "Categories", "Updates", "Suggestions"); }
